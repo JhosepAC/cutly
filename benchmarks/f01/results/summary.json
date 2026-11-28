@@ -1,0 +1,285 @@
+{
+  "generated": "2026-11-27",
+  "hardware": {
+    "cpu": "Intel Core i7-12700KF (12 cores / 20 logical threads)",
+    "ram_gb": 31.8,
+    "os": "Windows 11 Pro 10.0.26300",
+    "python": "3.12.2",
+    "rembg": "2.0.88",
+    "onnxruntime": "1.32.0",
+    "note": "2 vCPU is emulated with CPU affinity plus OMP/intra-op threads=2. It is a proxy, not a cloud VM measurement."
+  },
+  "quantitative": {
+    "native": [
+      {
+        "model": "birefnet-general",
+        "tolerance_px": 2,
+        "images_evaluated": 12,
+        "failures": 0,
+        "failure_rate": 0.0,
+        "latency_p50_s": 98.3844,
+        "latency_p95_s": 103.1484,
+        "latency_max_s": 106.0872,
+        "rss_peak_mb": 10849.8,
+        "mae_mean": 0.004783,
+        "iou_mean": 0.990473,
+        "boundary_f1_mean": 0.807433,
+        "boundary_f1_median": 0.81275,
+        "coverage_delta_mean": 0.001115,
+        "coverage_delta_abs_mean": 0.001314
+      },
+      {
+        "model": "birefnet-general-lite",
+        "tolerance_px": 2,
+        "images_evaluated": 20,
+        "failures": 0,
+        "failure_rate": 0.0,
+        "latency_p50_s": 23.0137,
+        "latency_p95_s": 51.2589,
+        "latency_max_s": 70.9943,
+        "rss_peak_mb": 12037.4,
+        "mae_mean": 0.004459,
+        "iou_mean": 0.990425,
+        "boundary_f1_mean": 0.799997,
+        "boundary_f1_median": 0.808716,
+        "coverage_delta_mean": 0.001523,
+        "coverage_delta_abs_mean": 0.001829
+      },
+      {
+        "model": "isnet-general-use",
+        "tolerance_px": 2,
+        "images_evaluated": 60,
+        "failures": 0,
+        "failure_rate": 0.0,
+        "latency_p50_s": 3.1974,
+        "latency_p95_s": 3.5234,
+        "latency_max_s": 3.8663,
+        "rss_peak_mb": 1645.8,
+        "mae_mean": 0.04998,
+        "iou_mean": 0.891927,
+        "boundary_f1_mean": 0.589159,
+        "boundary_f1_median": 0.656821,
+        "coverage_delta_mean": -0.023797,
+        "coverage_delta_abs_mean": 0.042233
+      },
+      {
+        "model": "u2net",
+        "tolerance_px": 2,
+        "images_evaluated": 60,
+        "failures": 0,
+        "failure_rate": 0.0,
+        "latency_p50_s": 1.7435,
+        "latency_p95_s": 1.9547,
+        "latency_max_s": 2.284,
+        "rss_peak_mb": 1028.4,
+        "mae_mean": 0.058676,
+        "iou_mean": 0.896907,
+        "boundary_f1_mean": 0.554641,
+        "boundary_f1_median": 0.610706,
+        "coverage_delta_mean": -0.046137,
+        "coverage_delta_abs_mean": 0.052758
+      }
+    ],
+    "2cpu_threads2": [
+      {
+        "model": "birefnet-general-lite",
+        "tolerance_px": 2,
+        "images_evaluated": 4,
+        "failures": 0,
+        "failure_rate": 0.0,
+        "latency_p50_s": 10.6301,
+        "latency_p95_s": 11.2328,
+        "latency_max_s": 11.2328,
+        "rss_peak_mb": 12052.5,
+        "mae_mean": 0.005835,
+        "iou_mean": 0.989008,
+        "boundary_f1_mean": 0.774649,
+        "boundary_f1_median": 0.803305,
+        "coverage_delta_mean": 0.001943,
+        "coverage_delta_abs_mean": 0.001976
+      },
+      {
+        "model": "isnet-general-use",
+        "tolerance_px": 2,
+        "images_evaluated": 15,
+        "failures": 0,
+        "failure_rate": 0.0,
+        "latency_p50_s": 1.6442,
+        "latency_p95_s": 1.6785,
+        "latency_max_s": 1.6789,
+        "rss_peak_mb": 1677.2,
+        "mae_mean": 0.067432,
+        "iou_mean": 0.861706,
+        "boundary_f1_mean": 0.522772,
+        "boundary_f1_median": 0.587358,
+        "coverage_delta_mean": -0.014364,
+        "coverage_delta_abs_mean": 0.054331
+      },
+      {
+        "model": "u2net",
+        "tolerance_px": 2,
+        "images_evaluated": 15,
+        "failures": 0,
+        "failure_rate": 0.0,
+        "latency_p50_s": 0.6645,
+        "latency_p95_s": 0.7037,
+        "latency_max_s": 0.7571,
+        "rss_peak_mb": 1019.7,
+        "mae_mean": 0.099063,
+        "iou_mean": 0.817973,
+        "boundary_f1_mean": 0.48855,
+        "boundary_f1_median": 0.568018,
+        "coverage_delta_mean": -0.086139,
+        "coverage_delta_abs_mean": 0.094364
+      }
+    ],
+    "2cpu_affinity_only": [
+      {
+        "model": "birefnet-general-lite",
+        "tolerance_px": 2,
+        "images_evaluated": 10,
+        "failures": 0,
+        "failure_rate": 0.0,
+        "latency_p50_s": 25.0543,
+        "latency_p95_s": 26.6413,
+        "latency_max_s": 26.6413,
+        "rss_peak_mb": 12044.2,
+        "mae_mean": 0.004653,
+        "iou_mean": 0.990308,
+        "boundary_f1_mean": 0.796642,
+        "boundary_f1_median": 0.822604,
+        "coverage_delta_mean": 0.001578,
+        "coverage_delta_abs_mean": 0.00159
+      },
+      {
+        "model": "isnet-general-use",
+        "tolerance_px": 2,
+        "images_evaluated": 30,
+        "failures": 0,
+        "failure_rate": 0.0,
+        "latency_p50_s": 3.8282,
+        "latency_p95_s": 4.1302,
+        "latency_max_s": 4.2205,
+        "rss_peak_mb": 1700.4,
+        "mae_mean": 0.058741,
+        "iou_mean": 0.882523,
+        "boundary_f1_mean": 0.562635,
+        "boundary_f1_median": 0.62995,
+        "coverage_delta_mean": -0.027424,
+        "coverage_delta_abs_mean": 0.05245
+      },
+      {
+        "model": "u2net",
+        "tolerance_px": 2,
+        "images_evaluated": 30,
+        "failures": 0,
+        "failure_rate": 0.0,
+        "latency_p50_s": 2.3711,
+        "latency_p95_s": 2.7491,
+        "latency_max_s": 2.7601,
+        "rss_peak_mb": 1021.6,
+        "mae_mean": 0.069136,
+        "iou_mean": 0.874847,
+        "boundary_f1_mean": 0.534302,
+        "boundary_f1_median": 0.588027,
+        "coverage_delta_mean": -0.058266,
+        "coverage_delta_abs_mean": 0.064813
+      }
+    ],
+    "smt_affinity_only": [
+      {
+        "model": "isnet-general-use",
+        "tolerance_px": 2,
+        "images_evaluated": 20,
+        "failures": 0,
+        "failure_rate": 0.0,
+        "latency_p50_s": 4.9675,
+        "latency_p95_s": 5.2373,
+        "latency_max_s": 5.2761,
+        "rss_peak_mb": 1675.0,
+        "mae_mean": 0.052809,
+        "iou_mean": 0.889009,
+        "boundary_f1_mean": 0.560064,
+        "boundary_f1_median": 0.648251,
+        "coverage_delta_mean": -0.010974,
+        "coverage_delta_abs_mean": 0.042345
+      },
+      {
+        "model": "u2net",
+        "tolerance_px": 2,
+        "images_evaluated": 20,
+        "failures": 0,
+        "failure_rate": 0.0,
+        "latency_p50_s": 2.8426,
+        "latency_p95_s": 3.022,
+        "latency_max_s": 3.1385,
+        "rss_peak_mb": 1022.3,
+        "mae_mean": 0.0766,
+        "iou_mean": 0.85429,
+        "boundary_f1_mean": 0.514666,
+        "boundary_f1_median": 0.568788,
+        "coverage_delta_mean": -0.064245,
+        "coverage_delta_abs_mean": 0.071992
+      }
+    ]
+  },
+  "qualitative": {
+    "birefnet-general-lite": {
+      "images": 11,
+      "failures": 0,
+      "latency_p50_s": 6.6255,
+      "latency_p95_s": 7.6395,
+      "rss_peak_mb": 12034.2
+    },
+    "isnet-general-use": {
+      "images": 11,
+      "failures": 0,
+      "latency_p50_s": 0.7118,
+      "latency_p95_s": 0.8454,
+      "rss_peak_mb": 1628.9
+    },
+    "u2net": {
+      "images": 11,
+      "failures": 0,
+      "latency_p50_s": 0.2687,
+      "latency_p95_s": 0.3595,
+      "rss_peak_mb": 999.8
+    }
+  },
+  "large_source": {
+    "isnet-general-use": {
+      "image": "large-20mp.jpg",
+      "image_sha256": "a797c43528ffdb0ab287f8cac6a153882db96f6a1f2d5607939d61571159aad8",
+      "original_size": [
+        5472,
+        3648
+      ],
+      "inference_size": [
+        2048,
+        1365
+      ],
+      "decode_resize_p50_s": 0.8258,
+      "inference_p50_s": 1.4953,
+      "total_p50_s": 2.333,
+      "total_p95_s": 2.3545,
+      "rss_peak_mb": 1677.2
+    },
+    "u2net": {
+      "image": "large-20mp.jpg",
+      "image_sha256": "a797c43528ffdb0ab287f8cac6a153882db96f6a1f2d5607939d61571159aad8",
+      "original_size": [
+        5472,
+        3648
+      ],
+      "inference_size": [
+        2048,
+        1365
+      ],
+      "decode_resize_p50_s": 0.6709,
+      "inference_p50_s": 0.6068,
+      "total_p50_s": 1.2801,
+      "total_p95_s": 1.2919,
+      "rss_peak_mb": 1106.1
+    }
+  }
+}

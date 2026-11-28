@@ -1,0 +1,50 @@
+{
+  "model": "u2net",
+  "image": "C:\\Users\\nub\\AppData\\Local\\Temp\\opencode\\cutly-f01-large\\images\\large-20mp.jpg",
+  "image_sha256": "a797c43528ffdb0ab287f8cac6a153882db96f6a1f2d5607939d61571159aad8",
+  "image_bytes": 4732487,
+  "original_size": [
+    5472,
+    3648
+  ],
+  "inference_size": [
+    2048,
+    1365
+  ],
+  "max_edge": 2048,
+  "repeats": 3,
+  "affinity": [
+    0,
+    2
+  ],
+  "threads_env": 2,
+  "load_seconds": 0.323,
+  "python": "3.12.2 (tags/v3.12.2:6abddd9, Feb  6 2024, 21:26:36) [MSC v.1937 64 bit (AMD64)]",
+  "onnxruntime": "1.32.0",
+  "rembg": "2.0.88",
+  "decode_resize_p50_s": 0.6709,
+  "inference_p50_s": 0.6068,
+  "total_p50_s": 1.2801,
+  "total_p95_s": 1.2919,
+  "rss_peak_mb": 1106.1,
+  "runs": [
+    {
+      "decode_resize_s": 0.6694,
+      "inference_s": 0.6225,
+      "total_s": 1.2919,
+      "rss_peak_mb": 1005.7
+    },
+    {
+      "decode_resize_s": 0.6732,
+      "inference_s": 0.6068,
+      "total_s": 1.2801,
+      "rss_peak_mb": 1106.1
+    },
+    {
+      "decode_resize_s": 0.6709,
+      "inference_s": 0.6047,
+      "total_s": 1.2756,
+      "rss_peak_mb": 1097.7
+    }
+  ]
+}

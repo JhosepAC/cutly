@@ -1,0 +1,13 @@
+config,model,images,iou_mean,boundary_f1_mean,mae_mean,latency_p50_s,latency_p95_s,rss_peak_mb,failure_rate
+native,birefnet-general,12,0.990473,0.807433,0.004783,98.3844,103.1484,10849.8,0.0
+native,birefnet-general-lite,20,0.990425,0.799997,0.004459,23.0137,51.2589,12037.4,0.0
+native,isnet-general-use,60,0.891927,0.589159,0.04998,3.1974,3.5234,1645.8,0.0
+native,u2net,60,0.896907,0.554641,0.058676,1.7435,1.9547,1028.4,0.0
+2cpu_threads2,birefnet-general-lite,4,0.989008,0.774649,0.005835,10.6301,11.2328,12052.5,0.0
+2cpu_threads2,isnet-general-use,15,0.861706,0.522772,0.067432,1.6442,1.6785,1677.2,0.0
+2cpu_threads2,u2net,15,0.817973,0.48855,0.099063,0.6645,0.7037,1019.7,0.0
+2cpu_affinity_only,birefnet-general-lite,10,0.990308,0.796642,0.004653,25.0543,26.6413,12044.2,0.0
+2cpu_affinity_only,isnet-general-use,30,0.882523,0.562635,0.058741,3.8282,4.1302,1700.4,0.0
+2cpu_affinity_only,u2net,30,0.874847,0.534302,0.069136,2.3711,2.7491,1021.6,0.0
+smt_affinity_only,isnet-general-use,20,0.889009,0.560064,0.052809,4.9675,5.2373,1675.0,0.0
+smt_affinity_only,u2net,20,0.85429,0.514666,0.0766,2.8426,3.022,1022.3,0.0
