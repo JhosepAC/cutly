@@ -1,0 +1,9 @@
+# F01 benchmark dependencies — Cutly
+# Python 3.12. Pinned for reproducibility; not application dependencies.
+rembg[cpu]==2.0.88
+onnxruntime==1.32.0
+pillow==13.0.0
+numpy==2.5.5
+psutil==7.2.2
+pyarrow==26.0.1
+requests==2.34.2
