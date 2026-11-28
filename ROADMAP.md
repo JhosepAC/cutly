@@ -5,7 +5,7 @@
 > cada cambio relevante de alcance, arquitectura o prioridades.
 >
 > - **Proyecto:** Cutly — eliminación de fondos con IA y composición de nuevos fondos.
-> - **Versión del plan:** 0.3.0
+> - **Versión del plan:** 0.3.1
 > - **Fecha:** 2026-11-26
 > - **Estado global:** F00 aprobada; F01 con cierre técnico y en revisión (falta preferencia humana ciega). **No hay implementación de producto todavía.**
 > - **Documentación de contexto:** `docs/` (excluida de Git por decisión del proyecto).
@@ -67,7 +67,7 @@ de fecha.
 
 | Elemento | Estado |
 |---|---|
-| Repositorio | Inicializado en local (`main`), sin commits de producto. |
+| Repositorio | Inicializado en local (`main`) con 4 commits: tooling, docs base, arnés de F01 e informe/panel. Sin código de aplicación. |
 | Código de aplicación | **No iniciado** (por diseño en esta etapa). |
 | Documentación | Aprobada por el usuario el 2026-11-25 (F00 cerrada); actualizada con la evidencia de F01. |
 | `.gitignore` | Configurado; `docs/` ignorado y `ROADMAP.md` versionable. |
@@ -1470,3 +1470,4 @@ Una fase se considera **Finalizada** solo si se cumplen todos estos puntos:
 | 2026-11-25 | 0.1.0 | Creación del roadmap, documentación base, ADRs y `.gitignore`. F00 en revisión. | Planificación inicial |
 | 2026-11-25 | 0.2.0 | F00 aprobada y finalizada; inicio de F01 (spike y benchmark de IA). | Aprobación del usuario |
 | 2026-11-26 | 0.3.0 | F01 con cierre técnico: benchmark, matriz de licencias y decisión `isnet`/`u2net`/BiRefNet-lite; F01 en revisión, no finalizada (falta panel humano). | Ejecución del benchmark |
+| 2026-11-27 | 0.3.1 | Prueba de fuente de 20 MP (pipeline completo 2,35 s p95 / 1,68 GB), panel ciego instrumentado (`PANEL.md`, `collect_ratings.py`) y repositorio con commits iniciales por ámbito. | Instrumentación del panel |
