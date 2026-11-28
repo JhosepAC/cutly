@@ -1,0 +1,1472 @@
+# ROADMAP — Cutly
+
+> **Documento vivo.** Plan maestro de ejecución desde la planificación hasta el
+> despliegue, operación y mantenimiento. Se actualiza al cerrar cada fase y en
+> cada cambio relevante de alcance, arquitectura o prioridades.
+>
+> - **Proyecto:** Cutly — eliminación de fondos con IA y composición de nuevos fondos.
+> - **Versión del plan:** 0.3.0
+> - **Fecha:** 2026-11-26
+> - **Estado global:** F00 aprobada; F01 con cierre técnico y en revisión (falta preferencia humana ciega). **No hay implementación de producto todavía.**
+> - **Documentación de contexto:** `docs/` (excluida de Git por decisión del proyecto).
+> - **Este archivo:** versionado en la raíz del repositorio.
+
+---
+
+## 1. Resumen ejecutivo
+
+Cutly es una aplicación web anónima para quitar el fondo de una imagen con IA y
+reemplazarlo por un color, un degradado, una imagen de biblioteca, una imagen
+propia o un fondo generado por IA. El producto prioriza rapidez, privacidad y
+simplicidad: sin cuentas, sin base de datos para el flujo principal y sin
+persistencia de imágenes por defecto.
+
+La arquitectura recomendada (modelo de IA decidido en F01; arquitectura
+pendiente de F02) es un **monorepo** con una aplicación web/BFF en Next.js y un
+**servicio de inferencia en Python** aislado, con un adaptador de proveedores de
+IA. La composición y la exportación se realizan en el navegador con Canvas/Web
+Worker. El modelo baseline se eligió con un benchmark reproducible (F01):
+`isnet-general-use`, con `u2net` como fallback y BiRefNet-lite solo como modo
+calidad en hardware mayor.
+
+El plan se organiza en **21 fases (F00–F20)**, con dependencias explícitas,
+criterios de aceptación verificables y una tabla de seguimiento. La estimación
+es de **80–111 días ideales** (sin F11 opcional: 76–105), asumiendo un
+desarrollador senior full-stack con apoyo parcial de ML/UX. No es un compromiso
+de fecha.
+
+---
+
+## 2. Principios rectores del plan
+
+1. **Privacidad por defecto:** procesar en memoria, no persistir imágenes, no
+   pedir cuentas y no enviar imágenes a terceros sin consentimiento explícito.
+2. **Simplicidad primero (KISS/YAGNI):** monorepo, monolito web + servicio de
+   inferencia, sin base de datos, sin colas en el MVP salvo que el benchmark
+   demuestre que son imprescindibles.
+3. **Decisiones justificadas:** toda decisión relevante queda en un ADR con
+   alternativas, consecuencias y estado. Lo pendiente se marca como pendiente.
+4. **Calidad verificable:** una fase no se cierra por “código escrito”, sino por
+   criterios de aceptación, pruebas, revisión y documentación actualizada.
+5. **Trunk Based Development:** `main` siempre desplegable; ramas de vida corta;
+   integración frecuente; feature flags para trabajo incompleto.
+6. **Seguridad y abuso desde el diseño:** validación real de archivos, límites de
+   recursos, rate limiting y aislamiento del motor de IA.
+7. **Rendimiento medido:** presupuestos explícitos y pruebas de carga; no
+   optimizaciones especulativas.
+8. **Accesibilidad como requisito:** WCAG 2.2 AA, teclado, lectores de pantalla
+   y alternativas al canvas.
+9. **Documentación operativa:** runbooks, rollback, observabilidad y costos
+   antes de lanzar.
+10. **Alcance protegido:** nada de auth, perfiles, suscripciones, panel admin o
+    base de datos para el flujo principal.
+
+---
+
+## 3. Estado actual
+
+| Elemento | Estado |
+|---|---|
+| Repositorio | Inicializado en local (`main`), sin commits de producto. |
+| Código de aplicación | **No iniciado** (por diseño en esta etapa). |
+| Documentación | Aprobada por el usuario el 2026-11-25 (F00 cerrada); actualizada con la evidencia de F01. |
+| `.gitignore` | Configurado; `docs/` ignorado y `ROADMAP.md` versionable. |
+| Decisiones críticas | Modelo/proveedor **decidido en F01** (`isnet-general-use`); despliegue, sync/async y alta resolución pendientes. |
+| Siguiente fase | **F01 — Spike y benchmark de IA** (en revisión; falta panel humano). |
+
+---
+
+## 4. Leyenda de estados
+
+| Estado | Significado |
+|---|---|
+| **Pendiente** | No iniciada; depende de fases previas o de una decisión. |
+| **En progreso** | Trabajo activo con responsable y fecha objetivo. |
+| **Bloqueada** | No puede avanzar por una dependencia externa o decisión pendiente; requiere registro del bloqueo. |
+| **En revisión** | Entregables completos; pendiente de validación, pruebas finales o aprobación. |
+| **Finalizada** | Todos los criterios de aceptación cumplidos, pruebas verdes y aprobación registrada. |
+
+La columna **Finalizada** usa valores explícitos: **Sí** / **No**. El estado
+“En revisión” **no** equivale a finalizada.
+
+---
+
+## 5. Tabla de seguimiento
+
+| ID | Fase | Entregables principales | Depende de | Esfuerzo (días ideales) | Estado | Finalizada |
+|---|---|---|---|---|---|---|
+| F00 | Planificación y documentación | Roadmap, requisitos, arquitectura, ADRs, riesgos, `.gitignore` | — | 2–3 | Finalizada | ✅ Sí |
+| F01 | Spike y benchmark de IA | Benchmark reproducible, matriz de licencias, recomendación de modelo/proveedor | F00 | 5–8 | En revisión | ⬜ No |
+| F02 | Arquitectura detallada y contratos | Diagramas finales, OpenAPI, threat model, ADRs, modelo de capacidad | F01 | 3–4 | Pendiente | ⬜ No |
+| F03 | Setup de repositorio, tooling y CI base | Monorepo, apps esqueleto, lint/test/build, CI, branch protection | F02 | 2–3 | Pendiente | ⬜ No |
+| F04 | UX/UI y design system | Flujos, wireframes, prototipo, tokens, componentes, test de usabilidad | F00 | 5–7 | Pendiente | ⬜ No |
+| F05 | Shell de aplicación y máquina de estados | Layout, rutas, estados, error boundaries, flags, páginas de error | F03, F04 | 3–4 | Pendiente | ⬜ No |
+| F06 | Carga, validación y normalización de imágenes | Dropzone, validadores, EXIF, preview, downscale, limpieza | F05 | 4–5 | Pendiente | ⬜ No |
+| F07 | BFF, sesión anónima y límites | API, cookies, CSRF/origen, rate limit, timeouts, errores, config | F03, F06 | 4–5 | Pendiente | ⬜ No |
+| F08 | Motor de eliminación de fondos | Servicio Python, adaptador rembg, modelo, Docker, fallback | F01, F07 | 6–8 | Pendiente | ⬜ No |
+| F09 | Refinado de alpha y bordes | Post-proceso, despill, feather, golden images, calidad | F08 | 5–7 | Pendiente | ⬜ No |
+| F10 | Editor de fondos y composición | Canvas, capas, color/degradado/biblioteca/propia, transformación, undo/redo | F06, F09 | 6–8 | Pendiente | ⬜ No |
+| F11 | Fondos generados por IA (opcional) | Feature flag, prompt, moderación, costo, divulgación | F10 | 4–6 | Pendiente | ⬜ No |
+| F12 | Exportación y descarga | PNG/JPG/WebP, calidad, tamaños, filename, flatten, iOS | F10 | 3–4 | Pendiente | ⬜ No |
+| F13 | Comparación, estados y recuperación | Antes/después, progreso, toasts, reintento, unsaved warning | F10 | 3–4 | Pendiente | ⬜ No |
+| F14 | Rendimiento, memoria y alta resolución | Code splitting, workers, warm pool, tiled inference, load test | F09, F12 | 4–6 | Pendiente | ⬜ No |
+| F15 | Seguridad, privacidad y antiabuso | CSP/headers, hardening, políticas, retención, ZAP, legal | F07 | 4–5 | Pendiente | ⬜ No |
+| F16 | Accesibilidad y compatibilidad | Auditoría WCAG 2.2 AA, teclado, lectores, matriz de navegadores | F10 | 3–4 | Pendiente | ⬜ No |
+| F17 | Testing y QA integral | Suite completa, cobertura, E2E, visual, perf, seguridad, a11y | F14, F15, F16 | 5–7 | Pendiente | ⬜ No |
+| F18 | CI/CD y despliegue | Pipelines, entornos, secretos, deploy, rollback, smoke tests | F17 | 4–6 | Pendiente | ⬜ No |
+| F19 | Observabilidad, operación y lanzamiento | Sentry, métricas, dashboards, alertas, SLOs, runbooks, beta | F18 | 3–4 | Pendiente | ⬜ No |
+| F20 | Documentación final y handover | Docs sincronizadas, handover, mantenimiento, backlog, postmortem | F19 | 2–3 | Pendiente | ⬜ No |
+
+**Total estimado:** 80–111 días ideales (76–105 sin F11). No incluye esperas de
+terceros, revisiones legales ni tiempo de aprendizaje del modelo.
+
+---
+
+## 6. Dependencias y camino crítico
+
+```mermaid
+flowchart TD
+  F00[F00 Planificación] --> F01[F01 Benchmark IA]
+  F00 --> F04[F04 UX/UI]
+  F01 --> F02[F02 Arquitectura]
+  F02 --> F03[F03 Setup]
+  F03 --> F05[F05 Shell]
+  F04 --> F05
+  F03 --> F06[F06 Upload]
+  F05 --> F06
+  F06 --> F07[F07 BFF]
+  F07 --> F08[F08 Motor IA]
+  F01 --> F08
+  F08 --> F09[F09 Alpha]
+  F06 --> F10[F10 Editor]
+  F09 --> F10
+  F10 --> F11[F11 Fondos IA opcional]
+  F10 --> F12[F12 Export]
+  F10 --> F13[F13 Comparación]
+  F12 --> F14[F14 Rendimiento]
+  F09 --> F14
+  F07 --> F15[F15 Seguridad]
+  F10 --> F16[F16 Accesibilidad]
+  F14 --> F17[F17 QA]
+  F15 --> F17
+  F16 --> F17
+  F17 --> F18[F18 CI/CD y deploy]
+  F18 --> F19[F19 Observabilidad]
+  F19 --> F20[F20 Handover]
+```
+
+**Camino crítico:**
+`F00 → F01 → F02 → F03 → F05 → F06 → F07 → F08 → F09 → F10 → F12 → F14 → F17 → F18 → F19 → F20`.
+
+F04 puede ejecutarse en paralelo con F01/F02. F11 es opcional y no bloquea el
+MVP. F13, F15 y F16 pueden solaparse con F12/F14 si hay capacidad.
+
+---
+
+## 7. Hitos
+
+| Hito | Nombre | Fases | Criterio de salida |
+|---|---|---|---|
+| **M0** | Plan aprobado | F00 | Documentación revisada, sin contradicciones, decisiones pendientes identificadas y aprobación del usuario. |
+| **M1** | Walking skeleton | F03–F05 | Monorepo desplegado en preview, CI verde, shell navegable con estados simulados. |
+| **M2** | Cutout real | F06–F09 | Subida validada → PNG con transparencia de calidad aceptable, con métricas y límites. |
+| **M3** | Editor MVP | F10, F12, F13 | Fondos, transformación, comparación y exportación PNG/JPG funcionando end-to-end. |
+| **M4** | Hardening | F14–F17 | Presupuestos de rendimiento, seguridad, accesibilidad y QA cumplidos. |
+| **M5** | Lanzamiento | F18–F19 | Producción estable, observabilidad, rollback probado y checklist de lanzamiento firmado. |
+| **M6** | Iteración | F20+ | Handover, backlog priorizado y ciclo de mantenimiento activo. |
+
+---
+
+## 8. Fases
+
+Cada ficha contiene los campos obligatorios: identificador, nombre, objetivo,
+descripción, actividades, entregables, dependencias, criterios de aceptación,
+pruebas necesarias, estado de finalización y observaciones.
+
+### F00 — Planificación y documentación base
+
+| Campo | Valor |
+|---|---|
+| **Identificador** | F00 |
+| **Nombre** | Planificación y documentación base |
+| **Objetivo** | Definir alcance, requisitos, arquitectura recomendada, stack, estándares, riesgos y plan de ejecución antes de escribir código de producto. |
+| **Dependencias** | Ninguna. |
+| **Trazabilidad** | Todos los requisitos (definición). |
+| **Esfuerzo estimado** | 2–3 días ideales. |
+| **Estado** | Finalizada |
+| **Finalizada** | ✅ Sí |
+
+**Descripción.** Etapa exclusivamente documental. Se analiza el repositorio
+(vacío), se definen requisitos funcionales y no funcionales, historias de uso,
+casos de uso, arquitectura, alternativas tecnológicas, ADRs, estrategia de
+desarrollo, testing, despliegue, riesgos y Definition of Done. No se implementa
+la aplicación ni se instalan dependencias de producto.
+
+**Actividades**
+- [x] Analizar el repositorio y confirmar que está vacío.
+- [x] Definir alcance, no-alcance, personas, casos de uso e historias.
+- [x] Redactar requisitos funcionales y no funcionales medibles.
+- [x] Comparar modelos/proveedores de eliminación de fondos y alternativas.
+- [x] Proponer arquitectura, stack y diagramas Mermaid.
+- [x] Documentar Trunk Based Development, Conventional Commits y estándares.
+- [x] Crear `.gitignore` y verificar que `docs/` está ignorado.
+- [x] Crear el registro de riesgos, deuda técnica y mejoras futuras.
+- [x] Crear la plantilla de ADR y los ADRs iniciales.
+- [x] Revisión y aprobación explícita del usuario (cierre de F00).
+
+**Entregables**
+- `ROADMAP.md` en la raíz (versionado).
+- `.gitignore`, `.editorconfig`, `.gitattributes`, `README.md`.
+- `docs/README.md` y toda la estructura documental de producto, arquitectura,
+  diseño, desarrollo, operaciones, planificación y decisiones.
+- Requisitos, historias, casos de uso, arquitectura, comparativa de stack,
+  diagramas, estrategia de testing, despliegue, riesgos y DoD.
+- Lista explícita de decisiones pendientes con recomendación y justificación.
+
+**Criterios de aceptación**
+- [x] Todos los documentos existen, tienen contenido útil y no están vacíos.
+- [x] No hay contradicciones entre roadmap, requisitos, arquitectura y stack.
+- [x] `docs/` está ignorado por Git; `ROADMAP.md` **no** está ignorado.
+- [x] Las decisiones no confirmadas están marcadas como pendientes/propuestas.
+- [x] El roadmap permite iniciar F01 sin redescubrir requisitos.
+- [x] El usuario aprueba la planificación.
+
+**Pruebas necesarias**
+- `git check-ignore -v docs/README.md` (debe coincidir con la regla `/docs/`).
+- `git check-ignore -v ROADMAP.md` (no debe coincidir; exit code 1).
+- Verificación de enlaces relativos y bloques Mermaid equilibrados.
+- Revisión cruzada de límites, estados, IDs y decisiones.
+- Confirmar que no se ha añadido código de aplicación ni dependencias.
+
+**Observaciones.** Documentación generada, validada técnicamente y aprobada por
+el usuario el 2026-11-25. F00 se cierra con esta aprobación; el siguiente paso es
+F01 (spike y benchmark de IA).
+
+---
+
+### F01 — Spike y benchmark de IA
+
+| Campo | Valor |
+|---|---|
+| **Identificador** | F01 |
+| **Nombre** | Spike y benchmark de modelos/proveedores de eliminación de fondos |
+| **Objetivo** | Elegir con evidencia el modelo/proveedor base y la estrategia de inferencia (local, gestionada o híbrida), verificando calidad, latencia, memoria, costo y licencia comercial. |
+| **Dependencias** | F00. |
+| **Trazabilidad** | FR-AI, NFR-PERF, NFR-COST, NFR-PRIV. |
+| **Esfuerzo estimado** | 5–8 días ideales (time-box). |
+| **Estado** | En revisión (cierre técnico; falta preferencia humana ciega) |
+| **Finalizada** | ⬜ No |
+
+**Descripción.** Spike aislado, sin código de producción, con un arnés
+reproducible. Se evaluaron cuatro modelos locales de `rembg` + ONNX Runtime
+(`u2net`, `isnet-general-use`, `birefnet-general-lite`, `birefnet-general`) sobre
+60 retratos de P3M-10K con alpha matte y 11 imágenes cualitativas sin ground
+truth (mascotas, productos, cristal, logos, niebla, multitud, paisaje). Se
+midieron latencia p50/p95, RSS, tasa de fallo, IoU/boundary F1/MAE y se verificó
+la licencia comercial de cada artefacto. Las APIs gestionadas y la alternativa
+WASM no se benchmarkearon: quedan como fallback opcional y experimento. La
+preferencia humana ciega está preparada pero **no ejecutada**.
+
+**Actividades**
+- [x] Definir el set de evaluación y su licencia/consentimiento (P3M-10K MIT + Wikimedia CC; sin imágenes de usuarios).
+- [x] Definir métricas: IoU/boundary F1/MAE, preferencia humana, latencia, memoria, fallos.
+- [x] Implementar arnés de benchmark reproducible (`prepare_dataset.py`, `benchmark.py`, `metrics.py`, `report.py`, `summarize.py`, `run_all.ps1`).
+- [x] Ejecutar en CPU (2 vCPU/4 GB emulado con afinidad + 2 hilos); GPU no disponible.
+- [ ] Evaluar APIs gestionadas y su coste por imagen/volumen (diferido a F08/F15 como fallback).
+- [x] Construir matriz de licencias (código, pesos, uso comercial, atribución) con evidencia de GitHub/Hugging Face.
+- [x] Analizar fallos: pelo, transparencias, logos, bajo contraste, imágenes grandes.
+- [x] Recomendar modelo base, modelo de calidad y fallback; actualizar ADR-0003/0008.
+- [x] Actualizar el modelo de costos con datos medidos (≈0,0007 USD/imagen a 50k).
+
+**Entregables**
+- Informe de benchmark reproducible con datos crudos y conclusiones.
+- Matriz de licencias y riesgos legales.
+- Recomendación de modelo/proveedor y estrategia (local-first/híbrida/gestionada).
+- ADR-0003 y ADR-0008 actualizados; modelo de costos revisado.
+- Go/No-Go para F08 y para fondos generados por IA (F11).
+
+**Criterios de aceptación**
+- [x] Cualquier persona puede repetir el benchmark siguiendo `benchmarks/f01/REPORT.md`.
+- [ ] La opción recomendada cumple el umbral de calidad acordado en el set de evaluación. **Condicionado:** boundary F1 de `isnet` 0,589 vs BiRefNet 0,807 (−27 %); se acepta la brecha con mitigación en F09 o modo calidad en ≥16 GB/GPU. Falta la preferencia humana.
+- [x] La licencia permite uso comercial o se documenta la alternativa/negociación (Apache-2.0/MIT; RMBG bloqueado).
+- [ ] Latencia y memoria medidas en hardware objetivo, no estimadas. **Parcial:** medidas en 2 vCPU emulado; falta VM real en F02/F18.
+- [x] Decisión registrada con alternativas y consecuencias (ADR-0003 aceptada).
+- [x] No se añade código de producto ni se despliega nada.
+
+**Pruebas necesarias**
+- [x] Reproducibilidad del arnés (scripts, pins, hashes y manifiestos).
+- [x] Doble ejecución/warmup por modelo para verificar estabilidad.
+- [x] Perfilado de memoria y CPU; fuente sintética de 20 MP (5472×3648) con pipeline completo: 2,35 s p95 y 1,68 GB con `isnet`.
+- [ ] Revisión legal de licencias (interna o externa): verificación técnica hecha; revisión formal en F15.
+- [ ] Revisión ciega por al menos 2 evaluadores: panel listo (`review.html` con puntuación 1–5, orden aleatorio y export JSON; `collect_ratings.py` calcula el gate), no ejecutada con personas.
+
+**Observaciones.** Cierre técnico el 2026-11-26. Evidencia en
+`benchmarks/f01/REPORT.md` y `benchmarks/f01/results/`. Decisión: `isnet-general-use`
+baseline, `u2net` fallback de carga, BiRefNet-lite solo en ≥16 GB/GPU, RMBG
+bloqueado por licencia y `birefnet-general` descartado en CPU. La fase **no se
+marca finalizada** porque falta la preferencia humana ciega (panel ya
+instrumentado) y la validación en VM real. Bloquea F08; el resultado ajusta
+F08/F09 y los costos.
+
+---
+
+### F02 — Arquitectura detallada y contratos
+
+| Campo | Valor |
+|---|---|
+| **Identificador** | F02 |
+| **Nombre** | Arquitectura detallada, contratos y ADRs finales |
+| **Objetivo** | Congelar la arquitectura ejecutable, los contratos API, el modelo de datos efímero, el threat model y las decisiones de despliegue antes de codificar. |
+| **Dependencias** | F01. |
+| **Trazabilidad** | Todos los requisitos; NFR-SEC, NFR-PERF, NFR-REL. |
+| **Esfuerzo estimado** | 3–4 días ideales. |
+| **Estado** | Pendiente |
+| **Finalizada** | ⬜ No |
+
+**Descripción.** Se convierten las propuestas en contratos verificables: C4
+(contexto/contenedores/componentes), flujo de datos, OpenAPI borrador, taxonomía
+de errores, modelo de sesión anónima, límites, rate limiting, decisión
+sync/async, estrategia de alta resolución, despliegue y capacidad. Se cierran
+las decisiones P0 que bloquean la implementación.
+
+**Actividades**
+- [ ] Finalizar diagramas de contexto, contenedores y componentes.
+- [ ] Especificar OpenAPI de `/api/v1` y el contrato interno web ↔ IA.
+- [ ] Definir taxonomía de errores (`problem+json`) y códigos estables.
+- [ ] Decidir sync vs. async para el MVP y su plan de evolución.
+- [ ] Decidir estrategia de alta resolución (máscara escalada vs. tiled inference).
+- [ ] Definir sesión anónima, cookies, CSRF/origen y rate limiting.
+- [ ] Actualizar threat model y controles de seguridad.
+- [ ] Cerrar decisión de despliegue (web, IA, Redis, CDN) y modelo de capacidad.
+- [ ] Revisar ADRs y eliminar decisiones obsoletas.
+
+**Entregables**
+- `SYSTEM_ARCHITECTURE.md`, `DATA_FLOW.md`, `API_DESIGN.md`, `SECURITY_ARCHITECTURE.md` actualizados.
+- OpenAPI borrador y ejemplos de request/response/error.
+- ADRs finales (0001–0008) con estado y fecha.
+- Modelo de capacidad y costos por escenario.
+- Lista de decisiones P0 cerradas y P1 pendientes.
+
+**Criterios de aceptación**
+- [ ] No queda ninguna decisión P0 abierta que impida F03–F08.
+- [ ] Los contratos cubren éxito, errores, límites y timeouts.
+- [ ] Los diagramas renderizan y coinciden con el texto.
+- [ ] El threat model identifica activos, fronteras y controles.
+- [ ] El modelo de capacidad justifica el hardware y el costo.
+- [ ] Revisión técnica registrada.
+
+**Pruebas necesarias**
+- Validación del OpenAPI (lint/parse).
+- Render de todos los diagramas Mermaid.
+- Sesión de threat modeling (STRIDE simplificado).
+- Revisión cruzada API ↔ frontend ↔ IA ↔ operaciones.
+
+**Observaciones.** La decisión de despliegue puede revalidarse en F18 con datos
+reales, pero debe existir una recomendación firme para F03.
+
+---
+
+### F03 — Setup de repositorio, tooling y CI base
+
+| Campo | Valor |
+|---|---|
+| **Identificador** | F03 |
+| **Nombre** | Setup del repositorio, tooling y CI base |
+| **Objetivo** | Crear un monorepo reproducible con estándares, pruebas, hooks, CI y protección de `main`, sin funcionalidades de producto. |
+| **Dependencias** | F02. |
+| **Trazabilidad** | NFR-MAINT, NFR-REL. |
+| **Esfuerzo estimado** | 2–3 días ideales. |
+| **Estado** | Pendiente |
+| **Finalizada** | ⬜ No |
+
+**Descripción.** Se inicializa el monorepo (pnpm + Turborepo), `apps/web`
+(Next.js) y `services/ai` (FastAPI) como esqueletos con health checks. Se
+configuran TypeScript estricto, ESLint/Prettier, Ruff/mypy, Vitest/Playwright,
+pytest, Husky/lint-staged/commitlint, `.env.example`, Docker Compose local, CI
+en GitHub Actions, plantillas de PR/issue y branch protection.
+
+**Actividades**
+- [ ] Crear workspace pnpm + Turborepo y fijar versiones (Node 24 LTS, pnpm, Python 3.12).
+- [ ] Crear esqueletos `apps/web` y `services/ai` con `/health` y `/ready`.
+- [ ] Configurar TypeScript estricto, ESLint flat, Prettier y Ruff/mypy.
+- [ ] Configurar Vitest, React Testing Library, Playwright y pytest.
+- [ ] Configurar Husky, lint-staged y commitlint (Conventional Commits).
+- [ ] Crear `.env.example` sin secretos y validación de variables al arrancar.
+- [ ] Crear Docker Compose para desarrollo local (web + IA + Redis opcional).
+- [ ] Configurar CI base y branch protection de `main`.
+- [ ] Crear plantillas de PR, issue, bug y ADR.
+- [ ] Verificar instalación desde cero y actualizar docs.
+
+**Entregables**
+- Monorepo funcional con apps/servicios esqueleto.
+- Configuración de lint, formato, tipos, tests y hooks.
+- CI base y protección de rama.
+- Docker Compose local y `.env.example`.
+- Documentación de setup actualizada.
+
+**Criterios de aceptación**
+- [ ] Un clon limpio instala y arranca con los comandos documentados.
+- [ ] `lint`, `typecheck`, `test`, `build` y tests de Python pasan en local y CI.
+- [ ] El preview de la web y el health check de IA funcionan.
+- [ ] `main` está protegida y requiere checks.
+- [ ] No hay secretos ni artefactos generados versionados.
+- [ ] No se implementó ninguna funcionalidad de producto.
+
+**Pruebas necesarias**
+- Instalación desde cero en Windows y Linux (o CI Linux).
+- Ejecución de todos los comandos de calidad.
+- `docker compose up` y health checks.
+- Escaneo de secretos y dependencias.
+- Verificación de que `docs/` sigue ignorado.
+
+**Observaciones.** Las versiones exactas se fijan aquí y se registran en
+`TECH_STACK.md`. No añadir dependencias sin justificación.
+
+---
+
+### F04 — UX/UI y design system
+
+| Campo | Valor |
+|---|---|
+| **Identificador** | F04 |
+| **Nombre** | Diseño de experiencia, interfaz y design system |
+| **Objetivo** | Diseñar el flujo completo, los estados, la interfaz responsive y el sistema visual accesible antes de implementar pantallas. |
+| **Dependencias** | F00. |
+| **Trazabilidad** | FR-UI, NFR-A11Y, NFR-COMPAT. |
+| **Esfuerzo estimado** | 5–7 días ideales. |
+| **Estado** | Pendiente |
+| **Finalizada** | ⬜ No |
+
+**Descripción.** Se documentan flujos (primera visita, carga, procesamiento,
+error, editor, exportación, móvil), wireframes, prototipo navegable, tokens,
+inventario de componentes, microcopy en español, especificaciones responsive y
+anotaciones de accesibilidad. Se valida con 5 usuarios representativos.
+
+**Actividades**
+- [ ] Mapear los 10 estados principales y sus transiciones.
+- [ ] Diseñar flujos desktop y móvil (drag & drop, bottom sheet, gestos).
+- [ ] Crear wireframes y prototipo navegable de alta fidelidad.
+- [ ] Definir tokens de color, tipografía, espaciado, radios, sombras y motion.
+- [ ] Inventariar componentes y sus estados (hover, focus, disabled, error).
+- [ ] Especificar comparación antes/después, checkerboard y progreso por etapas.
+- [ ] Redactar microcopy y mensajes de error comprensibles.
+- [ ] Anotar accesibilidad (foco, teclado, contraste, lectores, reduced motion).
+- [ ] Ejecutar test de usabilidad con 5 usuarios y registrar hallazgos.
+- [ ] Revisar consistencia con límites técnicos (tamaños, tiempos, formatos).
+
+**Entregables**
+- `UX_UI_GUIDELINES.md`, `DESIGN_SYSTEM.md`, `USER_FLOWS.md`.
+- Wireframes/prototipo y especificaciones responsive.
+- Inventario de componentes con estados y tokens.
+- Informe de usabilidad y cambios aplicados.
+
+**Criterios de aceptación**
+- [ ] Todos los estados de la aplicación tienen diseño y copy.
+- [ ] Los flujos cubren errores, reintento, cancelación y reinicio.
+- [ ] Contraste y foco cumplen WCAG 2.2 AA en las pantallas clave.
+- [ ] El diseño es usable a 320 px y con zoom 200%.
+- [ ] Test de usabilidad completado; hallazgos críticos resueltos o registrados.
+- [ ] Revisión de producto y técnica aprobada.
+
+**Pruebas necesarias**
+- Revisión heurística y de consistencia.
+- Medición de contraste de tokens y componentes.
+- Recorrido de teclado sobre el prototipo.
+- Test de usabilidad (5 usuarios) y análisis de fricción.
+- Revisión en viewports móvil/tablet/desktop.
+
+**Observaciones.** Puede solaparse con F01/F02. No se implementa UI todavía; el
+objetivo es especificación y prototipo.
+
+---
+
+### F05 — Shell de aplicación y máquina de estados
+
+| Campo | Valor |
+|---|---|
+| **Identificador** | F05 |
+| **Nombre** | Shell de aplicación, navegación y máquina de estados |
+| **Objetivo** | Implementar la estructura base de la app, el estado global tipado y los estados de UI con mocks, sin IA real. |
+| **Dependencias** | F03, F04. |
+| **Trazabilidad** | FR-UI, FR-SYS. |
+| **Esfuerzo estimado** | 3–4 días ideales. |
+| **Estado** | Pendiente |
+| **Finalizada** | ⬜ No |
+
+**Descripción.** Se construye el layout, las rutas, los error boundaries, la
+máquina de estados (discriminated union + store), el cliente de configuración,
+el módulo de feature flags, la analítica mínima sin PII y las páginas 404/500.
+El flujo se navega con mocks de carga/procesamiento/resultado.
+
+**Actividades**
+- [ ] Implementar layout, header, footer, skip link y tema.
+- [ ] Definir y tipar la máquina de estados y sus transiciones válidas.
+- [ ] Implementar store (Zustand o equivalente) sin lógica de dominio.
+- [ ] Crear error boundaries y páginas 404/500/offline.
+- [ ] Implementar cliente de `/api/v1/config` y feature flags.
+- [ ] Crear mocks de upload/procesamiento/resultado para navegar el flujo.
+- [ ] Añadir analítica privacy-friendly (sin imágenes ni PII) tras consentimiento si aplica.
+- [ ] Cubrir transiciones y componentes con tests.
+
+**Entregables**
+- Shell navegable y responsive.
+- Máquina de estados tipada y documentada.
+- Cliente de configuración y flags.
+- Páginas de error y estados vacíos.
+- Tests de transiciones y smoke E2E.
+
+**Criterios de aceptación**
+- [ ] Todos los estados se alcanzan con mocks y no hay callejones sin salida.
+- [ ] Las transiciones inválidas están bloqueadas y testeadas.
+- [ ] La app funciona con teclado y tiene foco visible.
+- [ ] El shell no incluye lógica de IA ni composición.
+- [ ] Tests y build verdes.
+
+**Pruebas necesarias**
+- Unit tests de la máquina de estados (todas las transiciones).
+- Component tests de estados y errores.
+- Smoke E2E del flujo con mocks.
+- Auditoría axe inicial.
+- Revisión responsive.
+
+**Observaciones.** Los mocks deben ser explícitos y no confundirse con
+funcionalidad real. La máquina de estados será la base de F06–F13.
+
+---
+
+### F06 — Carga, validación y normalización de imágenes
+
+| Campo | Valor |
+|---|---|
+| **Identificador** | F06 |
+| **Nombre** | Carga, validación y normalización de imágenes |
+| **Objetivo** | Permitir seleccionar una imagen de forma segura, validarla, previsualizarla y prepararla para inferencia, con errores claros y sin fugas de memoria. |
+| **Dependencias** | F05. |
+| **Trazabilidad** | FR-U. |
+| **Esfuerzo estimado** | 4–5 días ideales. |
+| **Estado** | Pendiente |
+| **Finalizada** | ⬜ No |
+
+**Descripción.** Se implementa drag & drop, selector de archivo y pegado desde
+portapapeles; validación de MIME real (magic bytes), tamaño (15 MB), píxeles
+(20 MP), dimensiones mínimas (64×64) y decodificación; corrección de orientación
+EXIF; preview; downscale cliente para inferencia (2048 px de lado mayor);
+cancelación, reemplazo y limpieza de object URLs. Formatos MVP: JPEG, PNG y WebP.
+HEIC, GIF y SVG quedan fuera del MVP (ver observaciones).
+
+**Actividades**
+- [ ] Implementar dropzone accesible y selector de archivo.
+- [ ] Soportar pegado desde portapapeles y arrastre en móvil.
+- [ ] Validar extensión, MIME declarado, magic bytes y decodificación real.
+- [ ] Aplicar límites de tamaño, píxeles y dimensiones mínimas.
+- [ ] Corregir orientación EXIF y normalizar a sRGB para preview.
+- [ ] Generar preview y versión de inferencia (2048 px) sin bloquear la UI.
+- [ ] Implementar progreso de lectura, cancelación y reemplazo.
+- [ ] Limpiar object URLs, bitmaps y listeners; evitar fugas.
+- [ ] Crear fixtures de prueba (corruptos, polyglot, EXIF, grandes).
+- [ ] Redactar mensajes de error y estados de carga.
+
+**Entregables**
+- Componente de carga y validadores reutilizables.
+- Utilidades de imagen (orientación, dimensiones, downscale).
+- Fixtures y tests unitarios/E2E.
+- Documentación del comportamiento y límites.
+
+**Criterios de aceptación**
+- [ ] Acepta JPEG/PNG/WebP válidos dentro de límites.
+- [ ] Rechaza archivos corruptos, MIME falso, SVG, GIF animado, >15 MB y >20 MP.
+- [ ] Corrige orientación EXIF y no muestra imágenes rotadas.
+- [ ] No hay fugas de memoria al reemplazar/cancelar repetidamente.
+- [ ] Funciona con teclado, lector de pantalla y en móvil.
+- [ ] Los mensajes de error explican qué hacer.
+
+**Pruebas necesarias**
+- Unit tests de validadores con fixtures maliciosos.
+- Test de decodificación y orientación EXIF.
+- E2E de selección, drag & drop, pegado, cancelación y reemplazo.
+- Prueba de memoria con 20 ciclos de carga/reemplazo.
+- Auditoría axe del dropzone.
+- Prueba en Safari iOS y Chrome Android.
+
+**Observaciones.** HEIC no se soporta en el MVP por complejidad de decodificación
+y soporte de navegador; se evaluará en el futuro. La validación de magic bytes
+se repite en servidor (defensa en profundidad). El downscale cliente reduce
+tiempo de subida, pero el servidor vuelve a validar y limitar.
+
+---
+
+### F07 — BFF, sesión anónima y límites
+
+| Campo | Valor |
+|---|---|
+| **Identificador** | F07 |
+| **Nombre** | BFF, sesión anónima, límites y cliente de IA |
+| **Objetivo** | Exponer una API segura y estable entre el navegador y el servicio de IA, con sesión anónima, rate limiting, timeouts y errores normalizados. |
+| **Dependencias** | F03, F06. |
+| **Trazabilidad** | FR-SYS, NFR-SEC, NFR-REL. |
+| **Esfuerzo estimado** | 4–5 días ideales. |
+| **Estado** | Pendiente |
+| **Finalizada** | ⬜ No |
+
+**Descripción.** Se implementan las Route Handlers del BFF: configuración,
+eliminación de fondo (proxy multipart), health, y (si aplica) autorización de
+subida directa al servicio de IA. Se añade cookie anónima firmada (24 h),
+verificación de `Origin`/`Sec-Fetch-Site`, CSRF cuando corresponda, rate limiting
+por sesión/IP, request IDs, timeouts, reintentos acotados, mapeo de errores
+`problem+json`, cabeceras de seguridad y logs sin PII.
+
+**Actividades**
+- [ ] Implementar `GET /api/v1/config` y `GET /api/v1/health`.
+- [ ] Implementar `POST /api/v1/background-removal` con multipart y límites.
+- [ ] Implementar cookie anónima firmada, HttpOnly, SameSite=Lax y expiración 24 h.
+- [ ] Verificar `Origin`/`Sec-Fetch-Site` y CSRF en mutaciones.
+- [ ] Implementar rate limiting (memoria local y adaptador Redis opcional).
+- [ ] Añadir request ID, timeouts, reintentos solo para 5xx idempotentes y `Retry-After`.
+- [ ] Definir y mapear la taxonomía de errores.
+- [ ] Integrar el cliente del servicio de IA con autenticación interna.
+- [ ] Redactar logs y excluir contenido de imagen/nombres de archivo.
+- [ ] Documentar el contrato y actualizar OpenAPI.
+
+**Entregables**
+- Rutas BFF y cliente de IA.
+- Middleware de sesión, CSRF/origen y rate limiting.
+- Taxonomía de errores y ejemplos.
+- Tests de contrato, integración y carga.
+- OpenAPI actualizado.
+
+**Criterios de aceptación**
+- [ ] Los códigos 200/400/413/415/422/429/500/503/504 están cubiertos y son estables.
+- [ ] Ninguna imagen se escribe en disco ni en almacenamiento persistente.
+- [ ] Los límites se aplican por sesión e IP y devuelven `Retry-After`.
+- [ ] Las mutaciones rechazan orígenes no permitidos.
+- [ ] Los logs no contienen imágenes, base64, nombres de archivo ni IP completa.
+- [ ] La API soporta el timeout y la cancelación del cliente.
+
+**Pruebas necesarias**
+- Contract tests contra OpenAPI.
+- Integración con un servicio de IA mock (éxito, timeout, 5xx, respuesta inválida).
+- Pruebas de 413/415/422/429 y CSRF/origen.
+- Load test básico (50 req concurrentes, límites activos).
+- Revisión de cabeceras y logs.
+
+**Observaciones.** Redis es opcional en el MVP; si no está, el rate limiting es
+por instancia y debe documentarse la limitación. La subida directa al servicio
+de IA solo se adopta si el hosting web impone límites de body/timeout.
+
+---
+
+### F08 — Motor de eliminación de fondos
+
+| Campo | Valor |
+|---|---|
+| **Identificador** | F08 |
+| **Nombre** | Integración del motor de eliminación de fondos con IA |
+| **Objetivo** | Procesar una imagen válida y devolver un PNG con transparencia de calidad aceptable, con latencia y memoria controladas. |
+| **Dependencias** | F01, F07. |
+| **Trazabilidad** | FR-AI, NFR-PERF, NFR-REL. |
+| **Esfuerzo estimado** | 6–8 días ideales. |
+| **Estado** | Pendiente |
+| **Finalizada** | ⬜ No |
+
+**Descripción.** Se implementa el servicio FastAPI con un puerto de proveedor y
+un adaptador local basado en `rembg`/ONNX Runtime (modelo elegido en F01), carga
+y warmup del modelo, semáforo de concurrencia, timeout duro, health/ready,
+autenticación interna, Docker multi-stage no-root, límites de entrada y salida,
+manejo de OOM y fallback gestionado opcional. Se devuelve un PNG RGBA a 2048 px
+de lado mayor (configurable) con metadatos en cabeceras.
+
+**Actividades**
+- [ ] Crear el esqueleto FastAPI con `/health`, `/ready` y `/v1/remove-background`.
+- [ ] Implementar el puerto `BackgroundRemovalProvider` y el adaptador local.
+- [ ] Cargar el modelo al arrancar, hacer warmup y fijar versión.
+- [ ] Aplicar límites de entrada (bytes, píxeles, formatos) y decodificación segura.
+- [ ] Implementar semáforo, timeout, cancelación y reciclado de workers.
+- [ ] Manejar OOM, modelo no disponible y salida inválida (máscara vacía/llena).
+- [ ] Implementar autenticación interna (token/HMAC) y CORS restringido.
+- [ ] Crear Dockerfile multi-stage, non-root, read-only y modelo horneado.
+- [ ] Añadir fallback gestionado detrás de flag (si F01 lo recomienda).
+- [ ] Medir latencia, memoria y tasa de error; registrar métricas sin imagen.
+
+**Entregables**
+- Servicio de inferencia funcional y dockerizado.
+- Adaptador local y puerto de proveedor.
+- Contrato interno y pruebas.
+- Runbook de operación y límites.
+- Regresión de calidad contra el set de F01.
+
+**Criterios de aceptación**
+- [ ] Devuelve PNG RGBA válido para JPEG/PNG/WebP dentro de límites.
+- [ ] Cumple el umbral de calidad y el p95 de latencia acordado en F01.
+- [ ] No se cae con timeout, OOM o imagen corrupta; devuelve error estable.
+- [ ] No persiste imágenes ni escribe en disco fuera de tmp efímero.
+- [ ] El contenedor pasa escaneo de vulnerabilidades sin críticos.
+- [ ] `/ready` refleja el estado real del modelo.
+
+**Pruebas necesarias**
+- Unit tests del adaptador y del mapeo de errores.
+- Integración con imágenes reales y corruptas.
+- Golden-image regression (calidad) y medición de latencia.
+- Pruebas de carga/concurrencia y timeout.
+- Inyección de OOM/fallo de modelo.
+- Escaneo de imagen Docker y dependencias.
+
+**Observaciones.** La licencia del modelo es un gate de lanzamiento, no solo de
+F08. Si se usa un proveedor gestionado, se requiere consentimiento, DPA y
+divulgación en la política de privacidad.
+
+---
+
+### F09 — Refinado de alpha y calidad de bordes
+
+| Campo | Valor |
+|---|---|
+| **Identificador** | F09 |
+| **Nombre** | Refinado de alpha, bordes y decontaminación de color |
+| **Objetivo** | Mejorar la calidad percibida del recorte (pelo, pelaje, transparencias, bordes) sin introducir halos ni artefactos. |
+| **Dependencias** | F08. |
+| **Trazabilidad** | FR-AI (calidad), NFR-PERF. |
+| **Esfuerzo estimado** | 5–7 días ideales. |
+| **Estado** | Pendiente |
+| **Finalizada** | ⬜ No |
+
+**Descripción.** Se añade un post-proceso de la máscara alpha: limpieza de
+ruido, erode/feather controlado, filtro guiado/bilateral, decontaminación de
+color del primer plano (despill), comprobación de sanidad (área de máscara,
+componentes conectados) y, opcionalmente, matting con `pymatting` para casos
+difíciles. Se construye un set de imágenes doradas y se comparan métricas de
+borde y revisión visual.
+
+**Actividades**
+- [ ] Definir pipeline de post-proceso y parámetros conservadores.
+- [ ] Implementar limpieza, erode/feather y filtro guiado.
+- [ ] Implementar despill/decontaminación de color.
+- [ ] Añadir comprobaciones de sanidad y fallback a máscara base.
+- [ ] Evaluar matting opcional (pymatting) y su costo.
+- [ ] Crear set dorado con pelo, pelaje, cristal, logos y bajo contraste.
+- [ ] Medir boundary F1/S-measure y preferencia humana antes/después.
+- [ ] Documentar parámetros y límites.
+
+**Entregables**
+- Módulo de refinado con parámetros versionados.
+- Set dorado y regresión visual.
+- Informe de calidad antes/después.
+- Tests y documentación.
+
+**Criterios de aceptación**
+- [ ] La métrica de borde mejora o se mantiene en el set dorado.
+- [ ] No aparecen halos en al menos 20 fixtures críticos.
+- [ ] El refinado no supera el presupuesto de latencia acordado.
+- [ ] La máscara sigue siendo válida (sin agujeros/artefactos graves).
+- [ ] Revisión visual de producto/ML aprobada.
+
+**Pruebas necesarias**
+- Golden-image regression con umbral de diferencia.
+- Métricas de borde e IoU sobre el set dorado.
+- Revisión visual ciega.
+- Perfilado de CPU/memoria del post-proceso.
+- Pruebas con imágenes 4K y transparencias.
+
+**Observaciones.** Evitar sobre-procesar: un refinado agresivo puede destruir
+detalles finos. El matting completo puede posponerse si el costo/beneficio no
+justifica en el MVP.
+
+---
+
+### F10 — Editor de fondos y composición
+
+| Campo | Valor |
+|---|---|
+| **Identificador** | F10 |
+| **Nombre** | Editor de fondos y composición en canvas |
+| **Objetivo** | Permitir reemplazar el fondo por color, degradado, imagen de biblioteca o imagen propia, y ajustar escala/posición del objeto con feedback inmediato. |
+| **Dependencias** | F06, F09. |
+| **Trazabilidad** | FR-ED, FR-UI. |
+| **Esfuerzo estimado** | 6–8 días ideales. |
+| **Estado** | Pendiente |
+| **Finalizada** | ⬜ No |
+
+**Descripción.** Se implementa el editor con dos capas (fondo y sujeto), canvas
+responsive, checkerboard para transparencia, pestañas de fondo (Color,
+Degradado, Biblioteca, Subir), controles de encuadre (fit/cover, escala, X/Y,
+reset), undo/redo acotado, atajos de teclado y bottom sheet en móvil. La
+composición usa Canvas 2D con `imageSmoothingQuality: high` y alpha
+premultiplicado cuando corresponda.
+
+**Actividades**
+- [ ] Implementar el motor de composición (capas, orden, transformaciones).
+- [ ] Implementar fondo sólido con selector de color y entrada hex.
+- [ ] Implementar degradados (2–3 stops, ángulo, presets).
+- [ ] Integrar biblioteca curada (manifest, thumbs, licencias, atribución).
+- [ ] Permitir subir imagen propia con validación y encuadre cover/contain.
+- [ ] Implementar escala, posición, fit, cover, reset y bloqueo de límites.
+- [ ] Añadir checkerboard, zoom de preview y comparación antes/después.
+- [ ] Implementar undo/redo y atajos de teclado.
+- [ ] Diseñar la experiencia móvil (bottom sheet, gestos, targets 44 px).
+- [ ] Añadir tests de matemática de transformación y composición.
+
+**Entregables**
+- Editor funcional con todos los tipos de fondo del MVP.
+- Motor de composición reutilizable y testeado.
+- Biblioteca de fondos con manifest y licencias.
+- Tests unitarios, de componente, visuales y E2E.
+- Documentación de atajos y comportamiento.
+
+**Criterios de aceptación**
+- [ ] Color, degradado, biblioteca e imagen propia funcionan en desktop y móvil.
+- [ ] La transformación respeta límites y se puede resetear.
+- [ ] El checkerboard y la comparación reflejan el estado real.
+- [ ] Undo/redo funciona para cambios de fondo y transformación.
+- [ ] La interacción mantiene 60 fps en el hardware objetivo.
+- [ ] No hay fugas de memoria al cambiar fondos repetidamente.
+- [ ] La UI es operable con teclado y lector de pantalla.
+
+**Pruebas necesarias**
+- Unit tests de transformación, encuadre y composición.
+- Component tests de controles y pestañas.
+- E2E de cada tipo de fondo y undo/redo.
+- Visual regression de composiciones.
+- Perfilado de FPS/memoria.
+- Auditoría axe del editor.
+
+**Observaciones.** La biblioteca debe tener licencia clara para uso comercial y
+atribución cuando aplique. Los fondos generados por IA se abordan en F11. La
+composición en servidor para alta resolución se evalúa en F14.
+
+---
+
+### F11 — Fondos generados por IA (opcional, feature flag)
+
+| Campo | Valor |
+|---|---|
+| **Identificador** | F11 |
+| **Nombre** | Fondos generados por IA |
+| **Objetivo** | Evaluar e implementar, si es viable, la generación de fondos por IA con control de costos, seguridad y divulgación. |
+| **Dependencias** | F10. |
+| **Trazabilidad** | FR-ED (AI), NFR-COST, NFR-SEC, NFR-PRIV. |
+| **Esfuerzo estimado** | 4–6 días ideales. |
+| **Estado** | Pendiente (opcional; no bloquea el MVP) |
+| **Finalizada** | ⬜ No |
+
+**Descripción.** Detrás de un feature flag, se añade un campo de prompt,
+moderación de contenido, proveedor de generación, límites de uso, tope de costo,
+divulgación de que el fondo es generado por IA y fallback a fondos estáticos. Se
+decide go/no-go con datos de F01/F02 y revisión legal.
+
+**Actividades**
+- [ ] Evaluar proveedores, calidad, latencia, costo y licencia de uso comercial.
+- [ ] Definir contrato API y modo sync/async.
+- [ ] Implementar UI de prompt y presets, con advertencia de uso.
+- [ ] Implementar moderación de prompts y manejo de rechazos.
+- [ ] Implementar rate limit y tope de costo por sesión/IP.
+- [ ] Añadir feature flag (off por defecto) y kill switch.
+- [ ] Añadir divulgación y metadatos de origen.
+- [ ] Documentar limitaciones y política de contenido.
+
+**Entregables**
+- Funcionalidad tras flag, o decisión documentada de no implementar.
+- Contrato API y pruebas.
+- Control de costo y rate limit.
+- Revisión de seguridad/legal.
+- ADR de la decisión.
+
+**Criterios de aceptación**
+- [ ] El flag está off por defecto y se puede desactivar sin deploy.
+- [ ] El costo por sesión/día está acotado y monitorizado.
+- [ ] Los prompts inseguros se rechazan con mensaje claro.
+- [ ] La UI divulga el origen IA del fondo.
+- [ ] No se compromete la privacidad ni se envían imágenes sin consentimiento.
+- [ ] Go/no-go registrado con evidencia.
+
+**Pruebas necesarias**
+- Pruebas de moderación y prompts adversarios.
+- Pruebas de rate limit y tope de costo.
+- E2E con flag on/off y fallback.
+- Revisión de latencia y errores del proveedor.
+- Revisión legal de términos y licencias.
+
+**Observaciones.** Si no es viable, se marca como no implementada y se mantiene
+en mejoras futuras. No debe retrasar M3/M4 ni el lanzamiento del MVP.
+
+---
+
+### F12 — Exportación y descarga
+
+| Campo | Valor |
+|---|---|
+| **Identificador** | F12 |
+| **Nombre** | Exportación y descarga de la imagen final |
+| **Objetivo** | Exportar el resultado en PNG (transparente) y JPG (con fondo) con calidad controlada, tamaños previsibles y compatibilidad móvil. |
+| **Dependencias** | F10. |
+| **Trazabilidad** | FR-EX. |
+| **Esfuerzo estimado** | 3–4 días ideales. |
+| **Estado** | Pendiente |
+| **Finalizada** | ⬜ No |
+
+**Descripción.** Se implementa la exportación en Canvas/OffscreenCanvas:
+PNG con alpha, JPG aplanado sobre el fondo elegido, WebP opcional, selección de
+calidad y tamaño máximo (4096 px de lado mayor), nombre de archivo seguro,
+eliminación de metadatos y descarga. Se manejan límites de canvas de Safari/iOS
+y se ofrece fallback (reducir tamaño o composición en servidor) si es necesario.
+
+**Actividades**
+- [ ] Implementar pipeline de exportación PNG/JPG/WebP.
+- [ ] Aplanar JPG sobre el fondo y evitar alpha.
+- [ ] Implementar selección de tamaño (original/2048/4096) y calidad.
+- [ ] Generar nombre de archivo seguro y descriptivo.
+- [ ] Eliminar metadatos y normalizar sRGB.
+- [ ] Manejar límites de canvas (Safari/iOS) y errores de memoria.
+- [ ] Implementar descarga y estado de exportación.
+- [ ] Añadir tests de píxeles/formato y E2E de descarga.
+
+**Entregables**
+- Motor de exportación y UI de descarga.
+- Tests de formato, alpha, tamaño y calidad.
+- Documentación de límites y compatibilidad.
+
+**Criterios de aceptación**
+- [ ] PNG conserva transparencia y color esperado.
+- [ ] JPG se aplana sobre el fondo y no contiene alpha.
+- [ ] El tamaño máximo se respeta y se informa al usuario.
+- [ ] Funciona en Chrome, Firefox, Safari y iOS dentro de la matriz.
+- [ ] No se incluyen metadatos EXIF/XMP.
+- [ ] La descarga tiene nombre y extensión correctos.
+
+**Pruebas necesarias**
+- Comparación de píxeles para alpha/color.
+- Validación de MIME y cabeceras del archivo descargado.
+- Pruebas en Safari/iOS con imágenes grandes.
+- E2E de exportación PNG/JPG.
+- Pruebas de memoria y tiempo de exportación.
+
+**Observaciones.** La exportación de alta resolución puede requerir composición
+en servidor (F14) si el navegador no soporta el canvas necesario. El MVP puede
+limitar a 4096 px y documentarlo.
+
+---
+
+### F13 — Comparación, estados y recuperación de errores
+
+| Campo | Valor |
+|---|---|
+| **Identificador** | F13 |
+| **Nombre** | Comparación antes/después, estados y recuperación |
+| **Objetivo** | Dar feedback claro en cada estado, permitir comparar y recuperarse de errores sin perder el trabajo. |
+| **Dependencias** | F10. |
+| **Trazabilidad** | FR-UI, FR-SYS. |
+| **Esfuerzo estimado** | 3–4 días ideales. |
+| **Estado** | Pendiente |
+| **Finalizada** | ⬜ No |
+
+**Descripción.** Se implementa el slider antes/después, la vista de transparencia,
+el progreso por etapas (validando, subiendo, eliminando fondo, refinando,
+listo), toasts, reintento/cancelación, advertencia de cambios sin exportar,
+estados vacíos y anuncios para lectores de pantalla. No se muestra un porcentaje
+falso: se usan etapas e indicadores indeterminados.
+
+**Actividades**
+- [ ] Implementar comparación antes/después accesible (slider/teclado).
+- [ ] Implementar progreso por etapas y cancelación.
+- [ ] Mapear errores a mensajes accionables y reintento.
+- [ ] Añadir toasts y regiones `aria-live`.
+- [ ] Añadir advertencia de salida con cambios sin exportar.
+- [ ] Implementar estados vacíos y de reintento.
+- [ ] Cubrir la matriz de estados con tests.
+
+**Entregables**
+- Componente de comparación y estados de progreso.
+- Mapa de errores y copy.
+- Tests de estados, accesibilidad y E2E.
+
+**Criterios de aceptación**
+- [ ] Todos los estados tienen UI, copy y acción de recuperación.
+- [ ] El slider funciona con teclado y lector de pantalla.
+- [ ] Los errores no dejan la app bloqueada.
+- [ ] La advertencia de cambios sin exportar funciona.
+- [ ] No hay porcentajes de progreso inventados.
+
+**Pruebas necesarias**
+- Matriz de estados y transiciones.
+- E2E de errores (timeout, 429, 5xx, archivo inválido) y reintento.
+- Auditoría de `aria-live` y teclado.
+- Visual regression de estados.
+
+**Observaciones.** La copia debe ser comprensible para usuarios no técnicos y
+evitar culpar al usuario.
+
+---
+
+### F14 — Rendimiento, memoria y alta resolución
+
+| Campo | Valor |
+|---|---|
+| **Identificador** | F14 |
+| **Nombre** | Optimización de rendimiento, memoria y alta resolución |
+| **Objetivo** | Cumplir presupuestos de carga, interacción, inferencia y memoria, y decidir la estrategia de alta resolución. |
+| **Dependencias** | F09, F12. |
+| **Trazabilidad** | NFR-PERF, NFR-COST. |
+| **Esfuerzo estimado** | 4–6 días ideales. |
+| **Estado** | Pendiente |
+| **Finalizada** | ⬜ No |
+
+**Descripción.** Se analiza el bundle, se aplica code splitting y lazy loading
+del editor, se mueve composición/exportación a Web Worker/OffscreenCanvas, se
+optimiza la decodificación y el cacheo, se ajusta el warm pool/concurrencia del
+servicio de IA y se ejecutan pruebas de carga y soak. Se evalúa tiled inference
+o composición en servidor para alta resolución.
+
+**Actividades**
+- [ ] Medir baseline con Lighthouse, bundle analyzer y WebPageTest.
+- [ ] Aplicar code splitting y lazy load del editor.
+- [ ] Mover composición/exportación a worker cuando aporte.
+- [ ] Optimizar decodificación, memoria y liberación de bitmaps.
+- [ ] Ajustar warm pool, concurrencia y timeouts del servicio de IA.
+- [ ] Evaluar tiled inference/composición servidor para >4096 px.
+- [ ] Ejecutar load test (50 concurrentes) y soak de memoria.
+- [ ] Documentar presupuestos y resultados.
+
+**Entregables**
+- Informe de rendimiento antes/después.
+- Optimizaciones implementadas y presupuestos en CI.
+- Pruebas de carga y soak.
+- Decisión documentada de alta resolución.
+
+**Criterios de aceptación**
+- [ ] LCP ≤ 2.5 s p75 móvil; INP ≤ 200 ms; CLS ≤ 0.1.
+- [ ] JS inicial ≤ 200 KB gzip; chunk del editor ≤ 350 KB gzip.
+- [ ] Inferencia p95 ≤ 15 s en CPU objetivo (12 MP→2048) o el umbral de F01.
+- [ ] Exportación ≤ 2 s para 4096 px en hardware objetivo.
+- [ ] Sin fugas de memoria en soak de 100 ciclos.
+- [ ] 50 concurrentes sin errores 5xx por encima del umbral.
+
+**Pruebas necesarias**
+- Lighthouse CI y bundle analyzer.
+- k6/artillery de carga y soak.
+- Perfilado de memoria del navegador.
+- Pruebas de exportación grande en Safari/iOS.
+- Comparación de calidad alta resolución.
+
+**Observaciones.** No optimizar antes de medir. Si tiled inference no es viable
+en el MVP, documentar la limitación y moverla a mejoras futuras.
+
+---
+
+### F15 — Seguridad, privacidad y antiabuso
+
+| Campo | Valor |
+|---|---|
+| **Identificador** | F15 |
+| **Nombre** | Seguridad, privacidad y prevención de abuso |
+| **Objetivo** | Endurecer la aplicación, proteger recursos, cumplir promesas de privacidad y reducir el riesgo de abuso. |
+| **Dependencias** | F07 (y transversal a F08–F14). |
+| **Trazabilidad** | NFR-SEC, NFR-PRIV. |
+| **Esfuerzo estimado** | 4–5 días ideales. |
+| **Estado** | Pendiente |
+| **Finalizada** | ⬜ No |
+
+**Descripción.** Se actualiza el threat model, se implementan cabeceras/CSP,
+límites y cuotas, validación en profundidad, hardening de contenedores, escaneo
+de dependencias/secretos, protección antiabuso (rate limit, WAF, Turnstile solo
+si hay evidencia), políticas de privacidad/retención, DPA/subprocesadores y
+consentimiento si se usa un proveedor externo. Se ejecuta ZAP baseline y revisión
+legal.
+
+**Actividades**
+- [ ] Revisar threat model y actores/activos/fronteras.
+- [ ] Implementar CSP con nonce, HSTS, nosniff, Referrer-Policy, Permissions-Policy, frame-ancestors.
+- [ ] Endurecer validación de archivos y límites de recursos.
+- [ ] Implementar cuotas y bloqueo progresivo ante abuso.
+- [ ] Evaluar WAF/Turnstile con datos de abuso; no añadir fricción sin evidencia.
+- [ ] Hardening de contenedores (non-root, read-only, capabilities, egress).
+- [ ] Escaneo de dependencias, secretos, imágenes y SBOM.
+- [ ] Redactar política de privacidad, cookies, retención y subprocesadores.
+- [ ] Revisar licencias de modelos/fondos y términos de uso.
+- [ ] Ejecutar ZAP baseline y corregir hallazgos.
+
+**Entregables**
+- Checklist de seguridad y cabeceras implementadas.
+- Políticas de privacidad/retención y lista de subprocesadores.
+- Informe ZAP y remediaciones.
+- SBOM y resultados de escaneo.
+- Revisión legal registrada.
+
+**Criterios de aceptación**
+- [ ] Sin vulnerabilidades altas/críticas abiertas en el escaneo acordado.
+- [ ] Cabeceras de seguridad verificadas en producción/staging.
+- [ ] Rate limits y cuotas funcionan y están monitorizados.
+- [ ] No se persisten imágenes; la retención documentada coincide con la realidad.
+- [ ] Consentimiento/DPA si hay proveedor externo.
+- [ ] Política de privacidad y términos publicados antes del lanzamiento.
+
+**Pruebas necesarias**
+- ZAP baseline/active controlado.
+- Escaneo de dependencias, secretos e imagen Docker.
+- Pruebas de abuso (rate limit, payloads grandes, polyglots, bombas de descompresión).
+- Verificación de cabeceras/CSP.
+- Auditoría de logs y retención.
+- Revisión legal.
+
+**Observaciones.** La seguridad es continua, pero F15 es el gate formal antes
+del lanzamiento. Si se usa IA gestionada, la privacidad de las imágenes cambia y
+debe reflejarse en la UI y en la política.
+
+---
+
+### F16 — Accesibilidad y compatibilidad
+
+| Campo | Valor |
+|---|---|
+| **Identificador** | F16 |
+| **Nombre** | Accesibilidad y compatibilidad entre navegadores |
+| **Objetivo** | Cumplir WCAG 2.2 AA en los flujos clave y funcionar en la matriz de navegadores/dispositivos soportada. |
+| **Dependencias** | F10. |
+| **Trazabilidad** | NFR-A11Y, NFR-COMPAT. |
+| **Esfuerzo estimado** | 3–4 días ideales. |
+| **Estado** | Pendiente |
+| **Finalizada** | ⬜ No |
+
+**Descripción.** Se audita y corrige teclado, foco, contraste, lectores de
+pantalla, zoom 200%, reflow a 320 px, reduced motion y alternativas al canvas.
+Se prueba la matriz Chrome/Edge/Firefox/Safari (últimas 2 versiones), iOS 16.4+,
+Android Chrome y se documentan limitaciones.
+
+**Actividades**
+- [ ] Ejecutar axe en todas las pantallas y corregir critical/serious.
+- [ ] Recorrer todos los flujos solo con teclado.
+- [ ] Probar con NVDA (Windows) y VoiceOver (macOS/iOS).
+- [ ] Verificar contraste, foco visible y targets de 44 px.
+- [ ] Verificar zoom 200% y reflow 320 px.
+- [ ] Implementar reduced motion y alternativas al canvas.
+- [ ] Ejecutar matriz de navegadores/dispositivos.
+- [ ] Documentar limitaciones y declaración de accesibilidad.
+
+**Entregables**
+- Informe de auditoría y correcciones.
+- Matriz de compatibilidad y resultados.
+- Declaración de accesibilidad.
+- Tests automatizados de a11y.
+
+**Criterios de aceptación**
+- [ ] axe sin critical/serious en pantallas clave.
+- [ ] Flujos completos operables con teclado y lector.
+- [ ] Contraste AA y foco visible.
+- [ ] Reflow correcto a 320 px y zoom 200%.
+- [ ] Matriz de navegadores sin bloqueos P0/P1.
+- [ ] Limitaciones documentadas.
+
+**Pruebas necesarias**
+- axe-core/Playwright en CI.
+- Pruebas manuales de teclado y lectores.
+- Zoom/reflow y reduced motion.
+- Matriz cross-browser y dispositivos reales o emulados.
+- Pruebas de orientación y tamaños táctiles.
+
+**Observaciones.** El canvas del editor necesita una representación textual y
+controles accesibles; no basta con `alt`. Safari/iOS puede imponer límites de
+canvas que afecten la exportación.
+
+---
+
+### F17 — Testing y aseguramiento de calidad
+
+| Campo | Valor |
+|---|---|
+| **Identificador** | F17 |
+| **Nombre** | Testing integral y aseguramiento de calidad |
+| **Objetivo** | Verificar el producto end-to-end, cubrir casos límite y establecer gates de calidad antes del despliegue. |
+| **Dependencias** | F14, F15, F16. |
+| **Trazabilidad** | Todos los requisitos; NFR-REL. |
+| **Esfuerzo estimado** | 5–7 días ideales. |
+| **Estado** | Pendiente |
+| **Finalizada** | ⬜ No |
+
+**Descripción.** Se completa la pirámide de pruebas: unitarias, integración,
+contrato, E2E, visuales, rendimiento, seguridad y accesibilidad. Se definen
+gates de cobertura, política de tests flaky, datos de prueba con licencia y un
+release candidate. Se ejecuta la matriz cross-browser y se triagean bugs.
+
+**Actividades**
+- [ ] Completar unit tests de dominio y utilidades críticas.
+- [ ] Completar integración BFF ↔ IA con mocks y real.
+- [ ] Completar E2E de los flujos P0/P1 en desktop y móvil.
+- [ ] Añadir visual regression de editor/exportación.
+- [ ] Ejecutar pruebas de carga, soak y seguridad.
+- [ ] Ejecutar auditoría a11y y cross-browser.
+- [ ] Verificar cobertura (80% core, 70% global, 90% crítico).
+- [ ] Definir cuarentena de flaky (<2%) y política de corrección.
+- [ ] Triage de bugs y criterios de release candidate.
+- [ ] Revisar datos de prueba y licencias.
+
+**Entregables**
+- Suite de pruebas completa y estable.
+- Informe de cobertura y calidad.
+- Release candidate y lista de bugs conocidos.
+- Gates de CI y documentación de testing actualizada.
+
+**Criterios de aceptación**
+- [ ] Todos los gates de CI verdes.
+- [ ] Cobertura objetivo cumplida.
+- [ ] Sin bugs P0/P1 abiertos.
+- [ ] Flaky rate <2% en 10 ejecuciones.
+- [ ] Matriz cross-browser y a11y aprobada.
+- [ ] Datos de prueba con licencia y sin PII.
+
+**Pruebas necesarias**
+- Unit, integration, contract, E2E, visual, perf, security, a11y.
+- 10 ejecuciones de la suite para detectar flakiness.
+- Pruebas de recuperación y caos (timeout, 5xx, red lenta).
+- Revisión de logs y datos de prueba.
+
+**Observaciones.** F17 es un gate, no solo una fase de “escribir tests”. Si un
+bug crítico aparece, se corrige y se repite la validación.
+
+---
+
+### F18 — CI/CD y despliegue
+
+| Campo | Valor |
+|---|---|
+| **Identificador** | F18 |
+| **Nombre** | CI/CD, entornos y despliegue |
+| **Objetivo** | Automatizar validación, build y despliegue reproducible con rollback y smoke tests. |
+| **Dependencias** | F17. |
+| **Trazabilidad** | NFR-REL, NFR-MAINT. |
+| **Esfuerzo estimado** | 4–6 días ideales. |
+| **Estado** | Pendiente |
+| **Finalizada** | ⬜ No |
+
+**Descripción.** Se completan los pipelines de GitHub Actions, la separación de
+entornos (preview/staging/production), la gestión de secretos con OIDC, el build
+de imágenes Docker, el despliegue de web/IA, el rollback y los smoke tests. Se
+documenta el release checklist y se ensaya un rollback real.
+
+**Actividades**
+- [ ] Completar pipeline PR: lint, tipos, tests, build, escaneos, commitlint.
+- [ ] Completar pipeline main: E2E, build, push de imagen, deploy staging.
+- [ ] Configurar promoción a producción con aprobación y smoke tests.
+- [ ] Configurar secretos con OIDC y mínimo privilegio.
+- [ ] Configurar entornos, dominios, TLS y CDN.
+- [ ] Implementar rollback de web e IA y feature flag kill switch.
+- [ ] Documentar runbook de deploy/rollback.
+- [ ] Ensayar rollback y fallo inyectado.
+- [ ] Verificar paridad staging/producción.
+
+**Entregables**
+- Pipelines CI/CD completos.
+- Entornos preview/staging/production.
+- Runbooks de deploy/rollback.
+- Smoke tests y checklist de release.
+- Evidencia de rollback exitoso.
+
+**Criterios de aceptación**
+- [ ] Deploy a producción repetible y documentado.
+- [ ] Rollback probado en <15 minutos.
+- [ ] Secretos no expuestos y rotables.
+- [ ] Smoke tests cubren health, upload y procesamiento.
+- [ ] Staging representa producción (mismas imágenes/config).
+- [ ] `main` siempre desplegable.
+
+**Pruebas necesarias**
+- Dry run de pipelines y deploy a staging.
+- Rollback drill y fallo inyectado.
+- Smoke tests post-deploy.
+- Escaneo de secretos/SBOM.
+- Verificación de paridad de configuración.
+
+**Observaciones.** La decisión de hosting se cierra en F02 y se valida aquí. Si
+Vercel impone límites de body/timeout, se usa subida directa al servicio de IA o
+un contenedor propio.
+
+---
+
+### F19 — Observabilidad, operación y lanzamiento
+
+| Campo | Valor |
+|---|---|
+| **Identificador** | F19 |
+| **Nombre** | Observabilidad, operación y lanzamiento |
+| **Objetivo** | Operar el producto con visibilidad, alertas, SLOs, runbooks y un lanzamiento controlado. |
+| **Dependencias** | F18. |
+| **Trazabilidad** | NFR-OBS, NFR-REL, NFR-COST. |
+| **Esfuerzo estimado** | 3–4 días ideales. |
+| **Estado** | Pendiente |
+| **Finalizada** | ⬜ No |
+
+**Descripción.** Se integran Sentry (web/IA), logs estructurados, métricas,
+trazas y dashboards; se definen SLOs y alertas; se añaden chequeos sintéticos,
+alertas de costo y runbooks. Se ejecuta una beta cerrada, un game day de
+incidentes y el checklist de lanzamiento.
+
+**Actividades**
+- [ ] Integrar Sentry con scrubbing de PII/imágenes.
+- [ ] Implementar logs JSON con request ID y sin contenido sensible.
+- [ ] Definir métricas y dashboards (latencia, errores, inferencia, costo).
+- [ ] Definir SLOs y alertas con umbrales y runbooks.
+- [ ] Añadir chequeos sintéticos y alertas de costo.
+- [ ] Ejecutar beta cerrada y recoger feedback.
+- [ ] Ejecutar game day (timeout, 5xx, modelo caído, rate limit).
+- [ ] Completar checklist de lanzamiento y plan de comunicación.
+- [ ] Documentar on-call y escalado (equipo pequeño).
+
+**Entregables**
+- Sentry, logs, métricas, trazas y dashboards.
+- SLOs, alertas y runbooks.
+- Informe de beta y game day.
+- Checklist de lanzamiento firmado.
+
+**Criterios de aceptación**
+- [ ] Las alertas se disparan en el drill y llegan al responsable.
+- [ ] Dashboards cubren golden signals y calidad de IA.
+- [ ] SLOs definidos y medidos.
+- [ ] Runbooks probados.
+- [ ] Beta sin bugs P0/P1 abiertos.
+- [ ] Checklist de lanzamiento completo.
+
+**Pruebas necesarias**
+- Drill de alertas y fallo sintético.
+- Game day de incidentes.
+- Verificación de scrubbing de PII.
+- Revisión de costos y presupuesto.
+- Beta con usuarios reales y consentimiento.
+
+**Observaciones.** El equipo puede ser un solo desarrollador; el on-call debe ser
+realista y basado en alertas asíncronas, no en guardias 24/7 sin respaldo.
+
+---
+
+### F20 — Documentación final, handover y mantenimiento
+
+| Campo | Valor |
+|---|---|
+| **Identificador** | F20 |
+| **Nombre** | Documentación final, handover y mantenimiento |
+| **Objetivo** | Dejar el proyecto comprensible, operable y mantenible, con backlog priorizado y ciclo de mejora. |
+| **Dependencias** | F19. |
+| **Trazabilidad** | NFR-MAINT. |
+| **Esfuerzo estimado** | 2–3 días ideales. |
+| **Estado** | Pendiente |
+| **Finalizada** | ⬜ No |
+
+**Descripción.** Se sincronizan documentos y diagramas, se actualiza el README,
+se indexan ADRs, se realiza una sesión de handover, se define el calendario de
+mantenimiento (dependencias, modelos, costos, seguridad), se prioriza el backlog
+y se documenta el postmortem del lanzamiento.
+
+**Actividades**
+- [ ] Sincronizar docs con la implementación real.
+- [ ] Actualizar README, diagramas y ADR index.
+- [ ] Crear guía de handover y mantenimiento.
+- [ ] Definir calendario de dependencias/seguridad/modelos.
+- [ ] Priorizar backlog post-lanzamiento.
+- [ ] Documentar postmortem y lecciones aprendidas.
+- [ ] Actualizar ROADMAP y marcar fases finalizadas.
+- [ ] Verificar que docs/ sigue ignorado y ROADMAP versionado.
+
+**Entregables**
+- Documentación final coherente.
+- Guía de handover y mantenimiento.
+- Backlog priorizado y postmortem.
+- Roadmap actualizado.
+
+**Criterios de aceptación**
+- [ ] Docs sin contradicciones y con enlaces válidos.
+- [ ] Handover realizado con una persona que no participó.
+- [ ] Calendario de mantenimiento definido.
+- [ ] Backlog priorizado con criterios.
+- [ ] Roadmap actualizado y fases cerradas correctamente.
+- [ ] `docs/` ignorado y `ROADMAP.md` versionado.
+
+**Pruebas necesarias**
+- Link check y revisión de docs.
+- Setup desde cero siguiendo el README.
+- Walkthrough de runbooks.
+- Revisión de backlog con producto.
+
+**Observaciones.** `docs/` no se versiona; el handover debe incluir una copia
+segura de la documentación o un mecanismo de sincronización acordado. Esto es
+una deuda/riesgo consciente del proyecto.
+
+---
+
+## 9. Decisiones pendientes que afectan al plan
+
+| ID | Decisión | Recomendación | Justificación | Bloquea | Fecha límite |
+|---|---|---|---|---|---|
+| D2 | Hosting web/IA | Web en Vercel + IA en Fly.io/Render con 2 vCPU/4 GB; alternativa Docker | Simplicidad y proximidad; validar límites de body/timeout | F03/F18 | F02 |
+| D3 | Sync vs. async | Síncrono con timeout 60 s en MVP; cola Redis solo si las métricas lo exigen | Menos complejidad, sin estado persistente | F07 | F02 |
+| D4 | Alta resolución | Máscara/cutout a 2048 y exportación hasta 4096; tiled inference post-MVP | Equilibrio calidad/costo/tiempo | F14 | F09 |
+| D5 | Fondos IA | Feature flag, go/no-go tras F10; no bloquear MVP | Costo, seguridad y valor incierto | F11 | F10 |
+| D6 | Revisión legal de licencias | Licencias técnicas verificadas en F01; revisión formal y DPA si aplica | Evitar riesgo legal | Lanzamiento | F15 |
+| D7 | Analítica/consentimiento | Analítica privacy-friendly sin cookies o con consentimiento | Privacidad y GDPR | F19 | F15 |
+| D8 | Antiabuso | Rate limit + WAF; Turnstile solo con evidencia de abuso | Evitar fricción innecesaria | F15 | F15 |
+
+**D1 cerrada en F01** (ADR-0003): `isnet-general-use` baseline, `u2net` fallback,
+BiRefNet-lite como modo calidad en ≥16 GB/GPU y RMBG bloqueado por licencia no
+comercial. Las decisiones cerradas se registran en
+`docs/architecture/ARCHITECTURE_DECISIONS.md` y en ADRs individuales.
+
+---
+
+## 10. Riesgos que pueden afectar al calendario
+
+| Riesgo | Impacto | Mitigación | Fase |
+|---|---|---|---|
+| Licencia no comercial del modelo elegido | Bloquea lanzamiento | Matriz verificada en F01; RMBG bloqueado; revisión legal F15 | F01/F15 |
+| Calidad insuficiente en pelo/transparencias | Percepción de producto | Set dorado, refinado en F09, modo calidad BiRefNet-lite en ≥16 GB/GPU | F01/F09 |
+| Cold start/memoria del servicio IA | Latencia y costo | Warm pool, límites, modelo optimizado, GPU selectiva | F08/F14 |
+| Límites de body/timeout del hosting | Bloquea uploads | Subida directa firmada o contenedor propio | F02/F18 |
+| Abuso/costos descontrolados | Costo y disponibilidad | Rate limit, cuotas, alertas, WAF | F15/F19 |
+| Canvas limitado en Safari/iOS | Exportación fallida | Límite 4096, fallback servidor, pruebas reales | F12/F14 |
+| Documentación no versionada | Pérdida de contexto | Copia segura/sincronización y handover | F20 |
+| Equipo unipersonal | Bus factor | Docs, runbooks, automatización, revisión externa | Todas |
+
+El registro completo está en `docs/planning/RISKS.md`.
+
+---
+
+## 11. Definition of Done global
+
+Una fase se considera **Finalizada** solo si se cumplen todos estos puntos:
+
+1. **Implementación terminada** según el alcance y los criterios de aceptación.
+2. **Código revisado** (PR, self-review guiada o revisión externa) y comentarios resueltos.
+3. **Convenciones respetadas**: Trunk Based Development, Conventional Commits, lint, formato y tipos.
+4. **Pruebas ejecutadas**: unitarias, integración y E2E aplicables; cobertura objetivo; sin flaky crítico.
+5. **Sin errores críticos conocidos** (P0/P1) abiertos.
+6. **Documentación actualizada**: docs, ADRs, OpenAPI, runbooks y ROADMAP.
+7. **Seguridad y privacidad**: sin secretos, validación, límites, logs sin PII y revisión aplicable.
+8. **Accesibilidad y rendimiento**: criterios de la fase y presupuestos medidos.
+9. **Observabilidad**: métricas/logs/errores necesarios para operar el cambio.
+10. **Rollback/feature flag** definido cuando el cambio es riesgoso.
+11. **Criterios de aceptación marcados** y evidencia adjunta.
+12. **Aprobación** de producto/técnica registrada.
+
+**No se marca una fase como finalizada solo porque el código esté escrito.**
+
+---
+
+## 12. Reglas de actualización del roadmap
+
+1. Actualizar la tabla de seguimiento y la ficha de la fase en el mismo cambio.
+2. Pasar a **En revisión** solo cuando los entregables existan y las pruebas
+   aplicables se hayan ejecutado.
+3. Pasar a **Finalizada** solo con todos los criterios de aceptación cumplidos y
+   aprobación registrada; cambiar **Finalizada** a **Sí**.
+4. Si una fase se bloquea, registrar causa, responsable de desbloqueo y fecha
+   objetivo en Observaciones.
+5. No reescribir la historia de fases cerradas; añadir una entrada en el registro
+   de cambios.
+6. Reestimar al cierre de cada hito (M0–M6) y cuando cambie una decisión P0.
+7. Mantener consistencia con `docs/`; si hay contradicción, prevalece la
+   decisión registrada en el ADR y se corrige el resto.
+8. Los cambios incompletos se integran detrás de feature flags, no en ramas
+   largas.
+
+---
+
+## 13. Registro de cambios
+
+| Fecha | Versión | Cambio | Autor |
+|---|---|---|---|
+| 2026-11-25 | 0.1.0 | Creación del roadmap, documentación base, ADRs y `.gitignore`. F00 en revisión. | Planificación inicial |
+| 2026-11-25 | 0.2.0 | F00 aprobada y finalizada; inicio de F01 (spike y benchmark de IA). | Aprobación del usuario |
+| 2026-11-26 | 0.3.0 | F01 con cierre técnico: benchmark, matriz de licencias y decisión `isnet`/`u2net`/BiRefNet-lite; F01 en revisión, no finalizada (falta panel humano). | Ejecución del benchmark |
