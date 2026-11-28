@@ -1,0 +1,152 @@
+# =============================================================================
+# Cutly — .gitignore
+# =============================================================================
+# Regla intencional: la documentación de contexto vive en /docs y NO se
+# versiona. El ROADMAP.md de la raíz SÍ se versiona (no ignorar).
+# =============================================================================
+
+# --- Documentación local (no versionada) --------------------------------------
+/docs/
+
+# --- AGENTS ---
+.agents/
+
+# --- Dependencias -------------------------------------------------------------
+node_modules/
+.pnpm-store/
+.pnp/
+.pnp.*
+.yarn/
+jspm_packages/
+
+# --- Builds y artefactos generados (JS/TS) -----------------------------------
+.next/
+out/
+dist/
+build/
+.turbo/
+.vercel/
+.netlify/
+*.tsbuildinfo
+next-env.d.ts
+.swc/
+.eslintcache
+.stylelintcache
+
+# --- Python -------------------------------------------------------------------
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.pyre/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+*.egg-info/
+.eggs/
+.uv/
+.tox/
+.nox/
+build/
+dist/
+
+# --- F01: datos de evaluación y resultados (nunca versionar) -----------------
+# Las imágenes de P3M-10K son datos de evaluación con licencia MIT, pero no
+# deben redistribuirse desde este repositorio. Los resultados son regenerables.
+benchmarks/f01/data/
+benchmarks/f01/out/
+
+# --- Modelos de IA y pesos (nunca versionar) ---------------------------------
+models/
+*.onnx
+*.ort
+*.pth
+*.pt
+*.ckpt
+*.safetensors
+*.h5
+*.tflite
+
+# --- Entornos y secretos ------------------------------------------------------
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+secrets/
+credentials/
+*.secret
+
+# --- Logs ---------------------------------------------------------------------
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# --- Archivos temporales de imágenes y resultados de IA ----------------------
+tmp/
+temp/
+.tmp/
+uploads/
+tmp-images/
+ai-outputs/
+processed/
+*.tmp
+*.temp
+*.part
+*.crdownload
+*.download
+
+# --- Testing y QA -------------------------------------------------------------
+playwright-report/
+blob-report/
+test-results/
+playwright/.cache/
+coverage/
+.nyc_output/
+__diff_output__/
+
+# --- Herramientas y editores --------------------------------------------------
+.vscode/
+.idea/
+.fleet/
+*.swp
+*.swo
+*~
+.history/
+
+# --- Sistema operativo --------------------------------------------------------
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+Thumbs.db
+ehthumbs.db
+desktop.ini
+
+# --- Docker / infra local -----------------------------------------------------
+.docker/
+docker-compose.override.yml
+*.local
+
+# --- Cachés y temporales genéricos -------------------------------------------
+.cache/
+.temp/
+*.pid
+*.seed
+*.pid.lock
+
+# --- Cobertura de herramientas de agentes/IDE (local) ------------------------
+.opencode/
