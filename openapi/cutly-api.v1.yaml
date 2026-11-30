@@ -1,0 +1,828 @@
+openapi: 3.1.0
+info:
+  title: Cutly Public API
+  version: 1.0.0
+  summary: Contrato público del BFF de Cutly (eliminación de fondos anónima).
+  description: |
+    Contrato congelado en F02. El BFF (Next.js) expone `/api/v1` al navegador y
+    habla con el servicio de IA por una API interna (`cutly-ai.v1.yaml`).
+
+    Reglas del contrato:
+
+    - El navegador **nunca** sube el original completo: normaliza a 2048 px y
+      envía un payload de como máximo 4 MiB (límite de 4,5 MB de Vercel).
+    - La respuesta de `background-removal` se **streamea**; el PNG puede superar
+      el límite de 4,5 MB de Vercel si se bufferizara.
+    - Todos los errores usan `application/problem+json` (RFC 9457) con `code`
+      estable y `requestId`.
+    - No hay autenticación de usuario; la cookie anónima solo sirve para cuotas.
+  contact:
+    name: Cutly
+    url: https://cutly.app
+  license:
+    name: Proprietary
+servers:
+  - url: https://cutly.app
+    description: Producción
+  - url: http://localhost:3000
+    description: Desarrollo local
+tags:
+  - name: config
+    description: Configuración pública y límites.
+  - name: removal
+    description: Eliminación de fondo.
+  - name: backgrounds
+    description: Biblioteca de fondos curada.
+  - name: ops
+    description: Salud y disponibilidad.
+
+paths:
+  /api/v1/config:
+    get:
+      tags: [config]
+      operationId: getConfig
+      summary: Límites, formatos y feature flags
+      description: |
+        Fuente de verdad para que el cliente adapte la UI. El servidor vuelve a
+        validar todos los límites; esta respuesta no es una autorización.
+      responses:
+        "200":
+          description: Configuración pública
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+            Cache-Control:
+              description: Cacheable 5 minutos; sin datos sensibles.
+              schema:
+                type: string
+                const: public, max-age=300
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Config"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/v1/background-removal:
+    post:
+      tags: [removal]
+      operationId: removeBackground
+      summary: Quitar el fondo de una imagen
+      description: |
+        Recibe la imagen **ya normalizada** por el cliente (lado mayor ≤ 2048 px,
+        sin EXIF, ≤ 4 MiB) y devuelve un PNG RGBA del mismo tamaño.
+
+        La respuesta se streamea al navegador sin bufferizar en el BFF. Si el
+        servicio de IA tarda más de 60 s, el BFF corta y devuelve `504`.
+
+        Idempotencia (P1): con `Idempotency-Key`, un reintento idéntico dentro de
+        10 minutos devuelve la misma respuesta. Sin Redis el header se ignora.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [image]
+              additionalProperties: false
+              properties:
+                image:
+                  type: string
+                  format: binary
+                  description: |
+                    JPEG, PNG o WebP normalizado a ≤2048 px de lado mayor y
+                    ≤4 MiB. El servidor revalida magic bytes y dimensiones.
+                refine:
+                  type: string
+                  enum: [auto, on, off]
+                  default: auto
+                  description: Refinado de alpha en servidor (no en el cliente).
+                maxEdge:
+                  type: integer
+                  minimum: 512
+                  maximum: 2048
+                  default: 2048
+                  description: Lado mayor de inferencia solicitado.
+            encoding:
+              image:
+                contentType: image/jpeg, image/png, image/webp
+      responses:
+        "200":
+          description: PNG RGBA con transparencia (respuesta streameada)
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+            X-Cutly-Model:
+              $ref: "#/components/headers/X-Cutly-Model"
+            X-Cutly-Model-Version:
+              $ref: "#/components/headers/X-Cutly-Model-Version"
+            X-Cutly-Inference-Ms:
+              $ref: "#/components/headers/X-Cutly-Inference-Ms"
+            X-Cutly-Input-Width:
+              $ref: "#/components/headers/X-Cutly-Input-Width"
+            X-Cutly-Input-Height:
+              $ref: "#/components/headers/X-Cutly-Input-Height"
+            X-Cutly-Output-Width:
+              $ref: "#/components/headers/X-Cutly-Output-Width"
+            X-Cutly-Output-Height:
+              $ref: "#/components/headers/X-Cutly-Output-Height"
+            X-Cutly-Refined:
+              $ref: "#/components/headers/X-Cutly-Refined"
+            RateLimit-Limit:
+              $ref: "#/components/headers/RateLimit-Limit"
+            RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimit-Remaining"
+            RateLimit-Reset:
+              $ref: "#/components/headers/RateLimit-Reset"
+            Cache-Control:
+              description: Nunca cachear resultados de usuario.
+              schema:
+                type: string
+                const: no-store
+            Content-Disposition:
+              description: Nombre de archivo seguro, sin datos del original.
+              schema:
+                type: string
+                const: inline; filename="cutly-cutout.png"
+          content:
+            image/png:
+              schema:
+                type: string
+                format: binary
+        "400":
+          $ref: "#/components/responses/InvalidRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/UnprocessableImage"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "502":
+          $ref: "#/components/responses/BadGateway"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+        "504":
+          $ref: "#/components/responses/Timeout"
+
+  /api/v1/backgrounds:
+    get:
+      tags: [backgrounds]
+      operationId: listBackgrounds
+      summary: Manifest de la biblioteca de fondos
+      description: |
+        Lista versionada de fondos curados con licencia y atribución. Los assets
+        viven en CDN; este endpoint no sirve imágenes de usuarios.
+      responses:
+        "200":
+          description: Manifest de fondos
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+            Cache-Control:
+              description: Cacheable una hora; la versión invalida cambios.
+              schema:
+                type: string
+                const: public, max-age=3600
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BackgroundManifest"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/v1/health:
+    get:
+      tags: [ops]
+      operationId: getHealth
+      summary: Liveness del BFF
+      description: No consulta dependencias. Usado por el hosting y el uptime check.
+      security: []
+      responses:
+        "200":
+          description: Proceso vivo
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+
+  /api/v1/ready:
+    get:
+      tags: [ops]
+      operationId: getReady
+      summary: Readiness (BFF + servicio de IA)
+      description: |
+        Devuelve `200` solo si el BFF puede atender y el servicio de IA tiene el
+        modelo cargado. `503` con el detalle por dependencia.
+      security: []
+      responses:
+        "200":
+          description: Listo para tráfico
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ready"
+        "503":
+          description: Alguna dependencia no está lista
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Ready"
+              examples:
+                aiDown:
+                  value:
+                    status: degraded
+                    checks:
+                      web: ok
+                      ai: unavailable
+                    version: 1.0.0
+
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: cutly_sid
+      description: |
+        ID anónimo aleatorio (≥128 bits) firmado con HMAC. No identifica personas
+        y no autoriza acceso a datos; solo agrupa cuotas. `HttpOnly`, `Secure`,
+        `SameSite=Lax`, `Max-Age=86400`.
+
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: |
+        P1. Clave opaca (8–64 caracteres) para deduplicar reintentos. Requiere
+        Redis; sin Redis se ignora y se documenta en la respuesta de config.
+      schema:
+        type: string
+        minLength: 8
+        maxLength: 64
+        pattern: "^[A-Za-z0-9._~-]+$"
+    CsrfToken:
+      name: X-CSRF-Token
+      in: header
+      required: true
+      description: Token double-submit; coincide con la cookie `cutly_csrf`.
+      schema:
+        type: string
+        minLength: 16
+        maxLength: 128
+
+  headers:
+    X-Request-Id:
+      description: Identificador de correlación (ULID). Se devuelve siempre.
+      schema:
+        type: string
+        pattern: "^req_[0-9A-HJKMNP-TV-Z]{26}$"
+    X-Cutly-Model:
+      description: Modelo usado. Se puede ocultar en producción si se considera sensible.
+      schema:
+        type: string
+        examples: [isnet-general-use]
+    X-Cutly-Model-Version:
+      description: Hash corto del artefacto del modelo.
+      schema:
+        type: string
+        pattern: "^[a-f0-9]{8,64}$"
+    X-Cutly-Inference-Ms:
+      description: Duración de la inferencia en milisegundos (sin red).
+      schema:
+        type: integer
+        minimum: 0
+    X-Cutly-Input-Width:
+      description: Ancho de la imagen recibida.
+      schema:
+        type: integer
+        minimum: 64
+    X-Cutly-Input-Height:
+      description: Alto de la imagen recibida.
+      schema:
+        type: integer
+        minimum: 64
+    X-Cutly-Output-Width:
+      description: Ancho del PNG devuelto.
+      schema:
+        type: integer
+        minimum: 64
+    X-Cutly-Output-Height:
+      description: Alto del PNG devuelto.
+      schema:
+        type: integer
+        minimum: 64
+    X-Cutly-Refined:
+      description: Indica si se aplicó refinado de alpha.
+      schema:
+        type: boolean
+    RateLimit-Limit:
+      description: Cuota aplicable en la ventana actual.
+      schema:
+        type: integer
+        minimum: 0
+    RateLimit-Remaining:
+      description: Peticiones restantes en la ventana.
+      schema:
+        type: integer
+        minimum: 0
+    RateLimit-Reset:
+      description: Segundos hasta reiniciar la ventana.
+      schema:
+        type: integer
+        minimum: 0
+
+  responses:
+    InvalidRequest:
+      description: Petición mal formada (falta `image`, multipart inválido, campos extra).
+      headers:
+        X-Request-Id:
+          $ref: "#/components/headers/X-Request-Id"
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          examples:
+            missingImage:
+              value:
+                type: https://cutly.app/errors/invalid-request
+                title: Petición inválida
+                status: 400
+                detail: Falta el campo obligatorio "image".
+                instance: /api/v1/background-removal
+                code: INVALID_REQUEST
+                requestId: req_01JQ8Z3K4M5N6P7Q8R9S0T1V2W
+    Forbidden:
+      description: Origen no permitido o CSRF inválido.
+      headers:
+        X-Request-Id:
+          $ref: "#/components/headers/X-Request-Id"
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          examples:
+            origin:
+              value:
+                type: https://cutly.app/errors/origin-not-allowed
+                title: Origen no permitido
+                status: 403
+                detail: La petición no proviene de un origen autorizado.
+                instance: /api/v1/background-removal
+                code: ORIGIN_NOT_ALLOWED
+                requestId: req_01JQ8Z3K4M5N6P7Q8R9S0T1V2W
+            csrf:
+              value:
+                type: https://cutly.app/errors/csrf-failed
+                title: Verificación CSRF fallida
+                status: 403
+                detail: Recarga la página e inténtalo de nuevo.
+                instance: /api/v1/background-removal
+                code: CSRF_FAILED
+                requestId: req_01JQ8Z3K4M5N6P7Q8R9S0T1V2W
+    PayloadTooLarge:
+      description: El payload normalizado supera 4 MiB (o el original 15 MB en cliente).
+      headers:
+        X-Request-Id:
+          $ref: "#/components/headers/X-Request-Id"
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          examples:
+            tooLarge:
+              value:
+                type: https://cutly.app/errors/file-too-large
+                title: El archivo es demasiado grande
+                status: 413
+                detail: El límite de subida es 4 MiB. Normaliza la imagen a 2048 px antes de enviarla.
+                instance: /api/v1/background-removal
+                code: FILE_TOO_LARGE
+                requestId: req_01JQ8Z3K4M5N6P7Q8R9S0T1V2W
+                maxBytes: 4194304
+    UnsupportedMediaType:
+      description: Formato no permitido (SVG, GIF animado, HEIC, AVIF, PDF…).
+      headers:
+        X-Request-Id:
+          $ref: "#/components/headers/X-Request-Id"
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          examples:
+            format:
+              value:
+                type: https://cutly.app/errors/unsupported-media-type
+                title: Formato no soportado
+                status: 415
+                detail: Usa JPEG, PNG o WebP.
+                instance: /api/v1/background-removal
+                code: UNSUPPORTED_MEDIA_TYPE
+                requestId: req_01JQ8Z3K4M5N6P7Q8R9S0T1V2W
+    UnprocessableImage:
+      description: La imagen no se puede decodificar o sus dimensiones están fuera de rango.
+      headers:
+        X-Request-Id:
+          $ref: "#/components/headers/X-Request-Id"
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          examples:
+            decode:
+              value:
+                type: https://cutly.app/errors/image-decode-failed
+                title: No pudimos leer la imagen
+                status: 422
+                detail: El archivo está dañado o no es una imagen válida.
+                instance: /api/v1/background-removal
+                code: IMAGE_DECODE_FAILED
+                requestId: req_01JQ8Z3K4M5N6P7Q8R9S0T1V2W
+            dimensions:
+              value:
+                type: https://cutly.app/errors/image-dimensions
+                title: Dimensiones no válidas
+                status: 422
+                detail: La imagen debe medir entre 64×64 y 20 MP.
+                instance: /api/v1/background-removal
+                code: IMAGE_DIMENSIONS
+                requestId: req_01JQ8Z3K4M5N6P7Q8R9S0T1V2W
+    RateLimited:
+      description: Cuota de sesión o IP superada.
+      headers:
+        X-Request-Id:
+          $ref: "#/components/headers/X-Request-Id"
+        RateLimit-Limit:
+          $ref: "#/components/headers/RateLimit-Limit"
+        RateLimit-Remaining:
+          $ref: "#/components/headers/RateLimit-Remaining"
+        RateLimit-Reset:
+          $ref: "#/components/headers/RateLimit-Reset"
+        Retry-After:
+          description: Segundos hasta poder reintentar.
+          schema:
+            type: integer
+            minimum: 1
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          examples:
+            limited:
+              value:
+                type: https://cutly.app/errors/rate-limited
+                title: Demasiadas peticiones
+                status: 429
+                detail: Has alcanzado el límite. Espera 42 segundos.
+                instance: /api/v1/background-removal
+                code: RATE_LIMITED
+                requestId: req_01JQ8Z3K4M5N6P7Q8R9S0T1V2W
+                retryAfter: 42
+    InternalError:
+      description: Error inesperado; no revela detalles internos.
+      headers:
+        X-Request-Id:
+          $ref: "#/components/headers/X-Request-Id"
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          examples:
+            internal:
+              value:
+                type: https://cutly.app/errors/internal-error
+                title: Error interno
+                status: 500
+                detail: Algo salió mal. Usa el identificador para reportarlo.
+                instance: /api/v1/background-removal
+                code: INTERNAL_ERROR
+                requestId: req_01JQ8Z3K4M5N6P7Q8R9S0T1V2W
+    BadGateway:
+      description: El servicio de IA devolvió una respuesta inválida o falló.
+      headers:
+        X-Request-Id:
+          $ref: "#/components/headers/X-Request-Id"
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          examples:
+            invalidOutput:
+              value:
+                type: https://cutly.app/errors/invalid-output
+                title: No pudimos generar un resultado válido
+                status: 502
+                detail: Reintenta con otra imagen o en unos segundos.
+                instance: /api/v1/background-removal
+                code: INVALID_OUTPUT
+                requestId: req_01JQ8Z3K4M5N6P7Q8R9S0T1V2W
+    Unavailable:
+      description: Modelo no cargado, saturación o dependencia caída.
+      headers:
+        X-Request-Id:
+          $ref: "#/components/headers/X-Request-Id"
+        Retry-After:
+          description: Segundos hasta poder reintentar.
+          schema:
+            type: integer
+            minimum: 1
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          examples:
+            model:
+              value:
+                type: https://cutly.app/errors/model-unavailable
+                title: Servicio de IA no disponible
+                status: 503
+                detail: El modelo todavía no está listo. Reintenta en unos segundos.
+                instance: /api/v1/background-removal
+                code: MODEL_UNAVAILABLE
+                requestId: req_01JQ8Z3K4M5N6P7Q8R9S0T1V2W
+                retryAfter: 10
+            saturated:
+              value:
+                type: https://cutly.app/errors/resource-exhausted
+                title: Estamos saturados
+                status: 503
+                detail: Hay demasiadas peticiones en curso. Reintenta en unos segundos.
+                instance: /api/v1/background-removal
+                code: RESOURCE_EXHAUSTED
+                requestId: req_01JQ8Z3K4M5N6P7Q8R9S0T1V2W
+                retryAfter: 5
+    Timeout:
+      description: La inferencia superó 60 s en el servicio de IA.
+      headers:
+        X-Request-Id:
+          $ref: "#/components/headers/X-Request-Id"
+        Retry-After:
+          description: Segundos hasta poder reintentar.
+          schema:
+            type: integer
+            minimum: 1
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          examples:
+            timeout:
+              value:
+                type: https://cutly.app/errors/inference-timeout
+                title: La operación tardó demasiado
+                status: 504
+                detail: El procesamiento superó el tiempo máximo. Reintenta.
+                instance: /api/v1/background-removal
+                code: INFERENCE_TIMEOUT
+                requestId: req_01JQ8Z3K4M5N6P7Q8R9S0T1V2W
+                retryAfter: 5
+
+  schemas:
+    Config:
+      type: object
+      additionalProperties: false
+      required: [version, limits, formats, features, session, timeouts]
+      properties:
+        version:
+          type: string
+          examples: ["1.0.0"]
+        limits:
+          $ref: "#/components/schemas/Limits"
+        formats:
+          type: object
+          additionalProperties: false
+          required: [input, output]
+          properties:
+            input:
+              type: array
+              items:
+                type: string
+                enum: [image/jpeg, image/png, image/webp]
+            output:
+              type: array
+              items:
+                type: string
+                enum: [image/png]
+        features:
+          type: object
+          additionalProperties: false
+          required: [aiBackgrounds, managedFallback, idempotency]
+          properties:
+            aiBackgrounds:
+              type: boolean
+              default: false
+            managedFallback:
+              type: boolean
+              default: false
+            idempotency:
+              type: boolean
+              default: false
+        session:
+          type: object
+          additionalProperties: false
+          required: [cookieName, maxAgeSeconds]
+          properties:
+            cookieName:
+              type: string
+              const: cutly_sid
+            maxAgeSeconds:
+              type: integer
+              const: 86400
+        timeouts:
+          type: object
+          additionalProperties: false
+          required: [clientMs, bffMs, aiMs]
+          properties:
+            clientMs:
+              type: integer
+              const: 75000
+            bffMs:
+              type: integer
+              const: 70000
+            aiMs:
+              type: integer
+              const: 60000
+    Limits:
+      type: object
+      additionalProperties: false
+      required:
+        - maxSourceBytes
+        - maxUploadBytes
+        - maxInputPixels
+        - minWidth
+        - minHeight
+        - inferenceMaxEdge
+        - exportMaxEdge
+      properties:
+        maxSourceBytes:
+          type: integer
+          description: Tamaño máximo del archivo original en el navegador.
+          const: 15728640
+        maxUploadBytes:
+          type: integer
+          description: |
+            Tamaño máximo del payload normalizado que llega al BFF. 4 MiB deja
+            margen bajo el límite de 4,5 MB de las funciones de Vercel.
+          const: 4194304
+        maxInputPixels:
+          type: integer
+          const: 20000000
+        minWidth:
+          type: integer
+          const: 64
+        minHeight:
+          type: integer
+          const: 64
+        inferenceMaxEdge:
+          type: integer
+          const: 2048
+        exportMaxEdge:
+          type: integer
+          const: 4096
+    Problem:
+      type: object
+      description: |
+        Error RFC 9457. `code` es estable y lo usa la UI; `detail` es texto para
+        la persona y puede cambiar.
+      additionalProperties: true
+      required: [type, title, status, code, requestId]
+      properties:
+        type:
+          type: string
+          format: uri
+          examples: ["https://cutly.app/errors/file-too-large"]
+        title:
+          type: string
+        status:
+          type: integer
+          minimum: 400
+          maximum: 599
+        detail:
+          type: string
+        instance:
+          type: string
+          examples: ["/api/v1/background-removal"]
+        code:
+          $ref: "#/components/schemas/ErrorCode"
+        requestId:
+          type: string
+          pattern: "^req_[0-9A-HJKMNP-TV-Z]{26}$"
+        retryAfter:
+          type: integer
+          minimum: 0
+          description: Segundos hasta poder reintentar (solo 429/503/504).
+    ErrorCode:
+      type: string
+      description: Taxonomía estable de errores del contrato.
+      enum:
+        - INVALID_REQUEST
+        - ORIGIN_NOT_ALLOWED
+        - CSRF_FAILED
+        - FILE_TOO_LARGE
+        - UNSUPPORTED_MEDIA_TYPE
+        - IMAGE_DECODE_FAILED
+        - IMAGE_DIMENSIONS
+        - RATE_LIMITED
+        - FEATURE_DISABLED
+        - CONSENT_REQUIRED
+        - PROMPT_REJECTED
+        - INFERENCE_TIMEOUT
+        - MODEL_UNAVAILABLE
+        - RESOURCE_EXHAUSTED
+        - INVALID_OUTPUT
+        - PROVIDER_ERROR
+        - BUDGET_EXCEEDED
+        - INTERNAL_ERROR
+    BackgroundManifest:
+      type: object
+      additionalProperties: false
+      required: [version, items]
+      properties:
+        version:
+          type: string
+          description: Versión del manifest (fecha o hash).
+          examples: ["2026-11-27"]
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/BackgroundItem"
+    BackgroundItem:
+      type: object
+      additionalProperties: false
+      required: [id, type, url, thumbUrl, width, height, license]
+      properties:
+        id:
+          type: string
+          pattern: "^[a-z0-9-]{2,64}$"
+        type:
+          type: string
+          enum: [image]
+        url:
+          type: string
+          format: uri
+        thumbUrl:
+          type: string
+          format: uri
+        width:
+          type: integer
+          minimum: 1
+        height:
+          type: integer
+          minimum: 1
+        tags:
+          type: array
+          items:
+            type: string
+            maxLength: 32
+        license:
+          type: string
+        attribution:
+          type: string
+        attributionUrl:
+          type: string
+          format: uri
+    Health:
+      type: object
+      additionalProperties: false
+      required: [status, version]
+      properties:
+        status:
+          type: string
+          const: ok
+        version:
+          type: string
+        commit:
+          type: string
+          maxLength: 40
+    Ready:
+      type: object
+      additionalProperties: false
+      required: [status, checks]
+      properties:
+        status:
+          type: string
+          enum: [ok, degraded]
+        version:
+          type: string
+        checks:
+          type: object
+          additionalProperties:
+            type: string
+            enum: [ok, unavailable, degraded]
+          properties:
+            web:
+              type: string
+              enum: [ok]
+            ai:
+              type: string
+              enum: [ok, unavailable, degraded]
