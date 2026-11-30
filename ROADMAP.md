@@ -5,9 +5,9 @@
 > cada cambio relevante de alcance, arquitectura o prioridades.
 >
 > - **Proyecto:** Cutly — eliminación de fondos con IA y composición de nuevos fondos.
-> - **Versión del plan:** 0.3.1
-> - **Fecha:** 2026-11-26
-> - **Estado global:** F00 aprobada; F01 con cierre técnico y en revisión (falta preferencia humana ciega). **No hay implementación de producto todavía.**
+> - **Versión del plan:** 0.4.0
+> - **Fecha:** 2026-11-27
+> - **Estado global:** F00 aprobada; **F01 finalizada por decisión del usuario** (panel humano y VM real diferidos a F18); **F02 en revisión técnica**. **No hay implementación de producto todavía.**
 > - **Documentación de contexto:** `docs/` (excluida de Git por decisión del proyecto).
 > - **Este archivo:** versionado en la raíz del repositorio.
 
@@ -21,13 +21,12 @@ propia o un fondo generado por IA. El producto prioriza rapidez, privacidad y
 simplicidad: sin cuentas, sin base de datos para el flujo principal y sin
 persistencia de imágenes por defecto.
 
-La arquitectura recomendada (modelo de IA decidido en F01; arquitectura
-pendiente de F02) es un **monorepo** con una aplicación web/BFF en Next.js y un
-**servicio de inferencia en Python** aislado, con un adaptador de proveedores de
-IA. La composición y la exportación se realizan en el navegador con Canvas/Web
-Worker. El modelo baseline se eligió con un benchmark reproducible (F01):
-`isnet-general-use`, con `u2net` como fallback y BiRefNet-lite solo como modo
-calidad en hardware mayor.
+La arquitectura (decidida en F02) es un **monorepo** con una aplicación web/BFF en
+Next.js desplegada en Vercel Pro y un **servicio de inferencia en Python**
+aislado en Fly.io, con un adaptador de proveedores de IA. La composición y la
+exportación se realizan en el navegador con Canvas/Web Worker. El modelo baseline
+se eligió con un benchmark reproducible (F01): `isnet-general-use`, con `u2net`
+como fallback y BiRefNet-lite solo como modo calidad en hardware mayor.
 
 El plan se organiza en **21 fases (F00–F20)**, con dependencias explícitas,
 criterios de aceptación verificables y una tabla de seguimiento. La estimación
@@ -67,12 +66,12 @@ de fecha.
 
 | Elemento | Estado |
 |---|---|
-| Repositorio | Inicializado en local (`main`) con 4 commits: tooling, docs base, arnés de F01 e informe/panel. Sin código de aplicación. |
+| Repositorio | Inicializado en local (`main`) con commits por ámbito: tooling, docs base, arnés de F01, informe/panel, contratos OpenAPI y estado del roadmap. Sin código de aplicación. |
 | Código de aplicación | **No iniciado** (por diseño en esta etapa). |
-| Documentación | Aprobada por el usuario el 2026-11-25 (F00 cerrada); actualizada con la evidencia de F01. |
+| Documentación | Aprobada por el usuario el 2026-11-25 (F00 cerrada); actualizada con F01 y F02. |
 | `.gitignore` | Configurado; `docs/` ignorado y `ROADMAP.md` versionable. |
-| Decisiones críticas | Modelo/proveedor **decidido en F01** (`isnet-general-use`); despliegue, sync/async y alta resolución pendientes. |
-| Siguiente fase | **F01 — Spike y benchmark de IA** (en revisión; falta panel humano). |
+| Decisiones críticas | Modelo/proveedor (F01), hosting, sync/async y alta resolución (F02) **decididos**. Abiertas: fondos IA, legal, analítica y antiabuso fino. |
+| Siguiente fase | **F02 — Arquitectura detallada y contratos** (en revisión técnica; F03 bloqueada hasta aprobación). |
 
 ---
 
@@ -96,8 +95,8 @@ La columna **Finalizada** usa valores explícitos: **Sí** / **No**. El estado
 | ID | Fase | Entregables principales | Depende de | Esfuerzo (días ideales) | Estado | Finalizada |
 |---|---|---|---|---|---|---|
 | F00 | Planificación y documentación | Roadmap, requisitos, arquitectura, ADRs, riesgos, `.gitignore` | — | 2–3 | Finalizada | ✅ Sí |
-| F01 | Spike y benchmark de IA | Benchmark reproducible, matriz de licencias, recomendación de modelo/proveedor | F00 | 5–8 | En revisión | ⬜ No |
-| F02 | Arquitectura detallada y contratos | Diagramas finales, OpenAPI, threat model, ADRs, modelo de capacidad | F01 | 3–4 | Pendiente | ⬜ No |
+| F01 | Spike y benchmark de IA | Benchmark reproducible, matriz de licencias, recomendación de modelo/proveedor | F00 | 5–8 | Finalizada | ✅ Sí |
+| F02 | Arquitectura detallada y contratos | Diagramas finales, OpenAPI, threat model, ADRs, modelo de capacidad | F01 | 3–4 | En revisión | ⬜ No |
 | F03 | Setup de repositorio, tooling y CI base | Monorepo, apps esqueleto, lint/test/build, CI, branch protection | F02 | 2–3 | Pendiente | ⬜ No |
 | F04 | UX/UI y design system | Flujos, wireframes, prototipo, tokens, componentes, test de usabilidad | F00 | 5–7 | Pendiente | ⬜ No |
 | F05 | Shell de aplicación y máquina de estados | Layout, rutas, estados, error boundaries, flags, páginas de error | F03, F04 | 3–4 | Pendiente | ⬜ No |
@@ -109,7 +108,7 @@ La columna **Finalizada** usa valores explícitos: **Sí** / **No**. El estado
 | F11 | Fondos generados por IA (opcional) | Feature flag, prompt, moderación, costo, divulgación | F10 | 4–6 | Pendiente | ⬜ No |
 | F12 | Exportación y descarga | PNG/JPG/WebP, calidad, tamaños, filename, flatten, iOS | F10 | 3–4 | Pendiente | ⬜ No |
 | F13 | Comparación, estados y recuperación | Antes/después, progreso, toasts, reintento, unsaved warning | F10 | 3–4 | Pendiente | ⬜ No |
-| F14 | Rendimiento, memoria y alta resolución | Code splitting, workers, warm pool, tiled inference, load test | F09, F12 | 4–6 | Pendiente | ⬜ No |
+| F14 | Rendimiento, memoria y alta resolución | Code splitting, workers, warm pool, refinado 4096, load test | F09, F12 | 4–6 | Pendiente | ⬜ No |
 | F15 | Seguridad, privacidad y antiabuso | CSP/headers, hardening, políticas, retención, ZAP, legal | F07 | 4–5 | Pendiente | ⬜ No |
 | F16 | Accesibilidad y compatibilidad | Auditoría WCAG 2.2 AA, teclado, lectores, matriz de navegadores | F10 | 3–4 | Pendiente | ⬜ No |
 | F17 | Testing y QA integral | Suite completa, cobertura, E2E, visual, perf, seguridad, a11y | F14, F15, F16 | 5–7 | Pendiente | ⬜ No |
@@ -254,8 +253,8 @@ F01 (spike y benchmark de IA).
 | **Dependencias** | F00. |
 | **Trazabilidad** | FR-AI, NFR-PERF, NFR-COST, NFR-PRIV. |
 | **Esfuerzo estimado** | 5–8 días ideales (time-box). |
-| **Estado** | En revisión (cierre técnico; falta preferencia humana ciega) |
-| **Finalizada** | ⬜ No |
+| **Estado** | Finalizada por decisión del usuario (panel humano y VM real diferidos a F18) |
+| **Finalizada** | ✅ Sí |
 
 **Descripción.** Spike aislado, sin código de producción, con un arnés
 reproducible. Se evaluaron cuatro modelos locales de `rembg` + ONNX Runtime
@@ -287,9 +286,9 @@ preferencia humana ciega está preparada pero **no ejecutada**.
 
 **Criterios de aceptación**
 - [x] Cualquier persona puede repetir el benchmark siguiendo `benchmarks/f01/REPORT.md`.
-- [ ] La opción recomendada cumple el umbral de calidad acordado en el set de evaluación. **Condicionado:** boundary F1 de `isnet` 0,589 vs BiRefNet 0,807 (−27 %); se acepta la brecha con mitigación en F09 o modo calidad en ≥16 GB/GPU. Falta la preferencia humana.
+- [ ] La opción recomendada cumple el umbral de calidad acordado en el set de evaluación. **Condicionado:** boundary F1 de `isnet` 0,589 vs BiRefNet 0,807 (−27 %); se acepta la brecha con mitigación en F09 o modo calidad en ≥16 GB/GPU. **Panel humano diferido a F18 por decisión del usuario (R-20).**
 - [x] La licencia permite uso comercial o se documenta la alternativa/negociación (Apache-2.0/MIT; RMBG bloqueado).
-- [ ] Latencia y memoria medidas en hardware objetivo, no estimadas. **Parcial:** medidas en 2 vCPU emulado; falta VM real en F02/F18.
+- [ ] Latencia y memoria medidas en hardware objetivo, no estimadas. **Parcial:** medidas en 2 vCPU emulado; **VM real diferida a F18 (R-20)**.
 - [x] Decisión registrada con alternativas y consecuencias (ADR-0003 aceptada).
 - [x] No se añade código de producto ni se despliega nada.
 
@@ -300,13 +299,13 @@ preferencia humana ciega está preparada pero **no ejecutada**.
 - [ ] Revisión legal de licencias (interna o externa): verificación técnica hecha; revisión formal en F15.
 - [ ] Revisión ciega por al menos 2 evaluadores: panel listo (`review.html` con puntuación 1–5, orden aleatorio y export JSON; `collect_ratings.py` calcula el gate), no ejecutada con personas.
 
-**Observaciones.** Cierre técnico el 2026-11-26. Evidencia en
-`benchmarks/f01/REPORT.md` y `benchmarks/f01/results/`. Decisión: `isnet-general-use`
-baseline, `u2net` fallback de carga, BiRefNet-lite solo en ≥16 GB/GPU, RMBG
-bloqueado por licencia y `birefnet-general` descartado en CPU. La fase **no se
-marca finalizada** porque falta la preferencia humana ciega (panel ya
-instrumentado) y la validación en VM real. Bloquea F08; el resultado ajusta
-F08/F09 y los costos.
+**Observaciones.** Cierre técnico el 2026-11-26; **finalizada por decisión del
+usuario el 2026-11-27**. Evidencia en `benchmarks/f01/REPORT.md` y
+`benchmarks/f01/results/`. Decisión: `isnet-general-use` baseline, `u2net`
+fallback de carga, BiRefNet-lite solo en ≥16 GB/GPU, RMBG bloqueado por licencia
+y `birefnet-general` descartado en CPU. El panel humano ciego y la validación en
+VM real **no se ejecutaron**; quedan diferidos a F18 y registrados como riesgo
+R-20, no como hechos. F02 reutiliza las mediciones como proxy de planificación.
 
 ---
 
@@ -320,7 +319,7 @@ F08/F09 y los costos.
 | **Dependencias** | F01. |
 | **Trazabilidad** | Todos los requisitos; NFR-SEC, NFR-PERF, NFR-REL. |
 | **Esfuerzo estimado** | 3–4 días ideales. |
-| **Estado** | Pendiente |
+| **Estado** | En revisión (entregables completos; pendiente aprobación técnica) |
 | **Finalizada** | ⬜ No |
 
 **Descripción.** Se convierten las propuestas en contratos verificables: C4
@@ -330,39 +329,45 @@ sync/async, estrategia de alta resolución, despliegue y capacidad. Se cierran
 las decisiones P0 que bloquean la implementación.
 
 **Actividades**
-- [ ] Finalizar diagramas de contexto, contenedores y componentes.
-- [ ] Especificar OpenAPI de `/api/v1` y el contrato interno web ↔ IA.
-- [ ] Definir taxonomía de errores (`problem+json`) y códigos estables.
-- [ ] Decidir sync vs. async para el MVP y su plan de evolución.
-- [ ] Decidir estrategia de alta resolución (máscara escalada vs. tiled inference).
-- [ ] Definir sesión anónima, cookies, CSRF/origen y rate limiting.
-- [ ] Actualizar threat model y controles de seguridad.
-- [ ] Cerrar decisión de despliegue (web, IA, Redis, CDN) y modelo de capacidad.
-- [ ] Revisar ADRs y eliminar decisiones obsoletas.
+- [x] Finalizar diagramas de contexto, contenedores y componentes.
+- [x] Especificar OpenAPI de `/api/v1` y el contrato interno web ↔ IA.
+- [x] Definir taxonomía de errores (`problem+json`) y códigos estables.
+- [x] Decidir sync vs. async para el MVP y su plan de evolución.
+- [x] Decidir estrategia de alta resolución (máscara escalada vs. tiled inference).
+- [x] Definir sesión anónima, cookies, CSRF/origen y rate limiting.
+- [x] Actualizar threat model y controles de seguridad.
+- [x] Cerrar decisión de despliegue (web, IA, Redis, CDN) y modelo de capacidad.
+- [x] Revisar ADRs y eliminar decisiones obsoletas.
 
 **Entregables**
-- `SYSTEM_ARCHITECTURE.md`, `DATA_FLOW.md`, `API_DESIGN.md`, `SECURITY_ARCHITECTURE.md` actualizados.
-- OpenAPI borrador y ejemplos de request/response/error.
-- ADRs finales (0001–0008) con estado y fecha.
-- Modelo de capacidad y costos por escenario.
+- `SYSTEM_ARCHITECTURE.md`, `DATA_FLOW.md`, `API_DESIGN.md`, `SECURITY_ARCHITECTURE.md`, `TECH_STACK.md`, `IMAGE_PROCESSING.md` actualizados.
+- `openapi/cutly-api.v1.yaml` y `openapi/cutly-ai.v1.yaml` validados con `openapi-spec-validator`.
+- Taxonomía `problem+json` con códigos estables y ejemplos.
+- ADRs 0001–0009 con estado y fecha; índice actualizado.
+- `docs/planning/CAPACITY.md` con memoria, concurrencia, escenarios y umbrales.
+- `docs/planning/COSTS.md` con precios de lista y escenarios.
 - Lista de decisiones P0 cerradas y P1 pendientes.
 
 **Criterios de aceptación**
-- [ ] No queda ninguna decisión P0 abierta que impida F03–F08.
-- [ ] Los contratos cubren éxito, errores, límites y timeouts.
-- [ ] Los diagramas renderizan y coinciden con el texto.
-- [ ] El threat model identifica activos, fronteras y controles.
-- [ ] El modelo de capacidad justifica el hardware y el costo.
+- [x] No queda ninguna decisión P0 abierta que impida F03–F08.
+- [x] Los contratos cubren éxito, errores, límites y timeouts.
+- [x] Los diagramas renderizan y coinciden con el texto.
+- [x] El threat model identifica activos, fronteras y controles.
+- [x] El modelo de capacidad justifica el hardware y el costo.
 - [ ] Revisión técnica registrada.
 
 **Pruebas necesarias**
-- Validación del OpenAPI (lint/parse).
-- Render de todos los diagramas Mermaid.
-- Sesión de threat modeling (STRIDE simplificado).
-- Revisión cruzada API ↔ frontend ↔ IA ↔ operaciones.
+- [x] Validación del OpenAPI (lint/parse): ambos YAML pasan `openapi-spec-validator`.
+- [x] Render de todos los diagramas Mermaid.
+- [x] Sesión de threat modeling (STRIDE simplificado).
+- [x] Revisión cruzada API ↔ frontend ↔ IA ↔ operaciones.
 
-**Observaciones.** La decisión de despliegue puede revalidarse en F18 con datos
-reales, pero debe existir una recomendación firme para F03.
+**Observaciones.** Entregables completos el 2026-11-27. Decisiones cerradas: D2
+(hosting, ADR-0008), D3 (sync/async, ADR-0006) y D4 (alta resolución, ADR-0009).
+El contrato fija payload ≤4 MiB, respuesta PNG streameada, 1 slot por instancia de
+4 GB y errores `problem+json`. La fase queda **En revisión** hasta que el usuario
+registre la aprobación técnica; F03 no debe empezar antes. La validación en VM
+real sigue en F18 (R-20).
 
 ---
 
@@ -1011,8 +1016,8 @@ evitar culpar al usuario.
 **Descripción.** Se analiza el bundle, se aplica code splitting y lazy loading
 del editor, se mueve composición/exportación a Web Worker/OffscreenCanvas, se
 optimiza la decodificación y el cacheo, se ajusta el warm pool/concurrencia del
-servicio de IA y se ejecutan pruebas de carga y soak. Se evalúa tiled inference
-o composición en servidor para alta resolución.
+servicio de IA y se ejecutan pruebas de carga y soak. Se valida la estrategia de
+alta resolución decidida en F02 (máscara escalada + refinado guiado, ADR-0009).
 
 **Actividades**
 - [ ] Medir baseline con Lighthouse, bundle analyzer y WebPageTest.
@@ -1020,7 +1025,7 @@ o composición en servidor para alta resolución.
 - [ ] Mover composición/exportación a worker cuando aporte.
 - [ ] Optimizar decodificación, memoria y liberación de bitmaps.
 - [ ] Ajustar warm pool, concurrencia y timeouts del servicio de IA.
-- [ ] Evaluar tiled inference/composición servidor para >4096 px.
+- [ ] Implementar y medir el refinado guiado para export 4096 (ADR-0009).
 - [ ] Ejecutar load test (50 concurrentes) y soak de memoria.
 - [ ] Documentar presupuestos y resultados.
 
@@ -1028,7 +1033,8 @@ o composición en servidor para alta resolución.
 - Informe de rendimiento antes/después.
 - Optimizaciones implementadas y presupuestos en CI.
 - Pruebas de carga y soak.
-- Decisión documentada de alta resolución.
+- Validación de calidad/tiempo del export 4096; decisión de revertir a teselas
+  solo si se cumple el criterio de ADR-0009.
 
 **Criterios de aceptación**
 - [ ] LCP ≤ 2.5 s p75 móvil; INP ≤ 200 ms; CLS ≤ 0.1.
@@ -1043,10 +1049,11 @@ o composición en servidor para alta resolución.
 - k6/artillery de carga y soak.
 - Perfilado de memoria del navegador.
 - Pruebas de exportación grande en Safari/iOS.
-- Comparación de calidad alta resolución.
+- Comparación de calidad alta resolución (2048 nativo vs. 4096 refinado).
 
-**Observaciones.** No optimizar antes de medir. Si tiled inference no es viable
-en el MVP, documentar la limitación y moverla a mejoras futuras.
+**Observaciones.** No optimizar antes de medir. La estrategia de alta resolución
+ya está decidida (ADR-0009); F14 valida calidad y coste. Si el export 4096 no
+alcanza el umbral de F09, se abre un ADR de teselas con hardware ≥16 GB.
 
 ---
 
@@ -1391,9 +1398,6 @@ una deuda/riesgo consciente del proyecto.
 
 | ID | Decisión | Recomendación | Justificación | Bloquea | Fecha límite |
 |---|---|---|---|---|---|
-| D2 | Hosting web/IA | Web en Vercel + IA en Fly.io/Render con 2 vCPU/4 GB; alternativa Docker | Simplicidad y proximidad; validar límites de body/timeout | F03/F18 | F02 |
-| D3 | Sync vs. async | Síncrono con timeout 60 s en MVP; cola Redis solo si las métricas lo exigen | Menos complejidad, sin estado persistente | F07 | F02 |
-| D4 | Alta resolución | Máscara/cutout a 2048 y exportación hasta 4096; tiled inference post-MVP | Equilibrio calidad/costo/tiempo | F14 | F09 |
 | D5 | Fondos IA | Feature flag, go/no-go tras F10; no bloquear MVP | Costo, seguridad y valor incierto | F11 | F10 |
 | D6 | Revisión legal de licencias | Licencias técnicas verificadas en F01; revisión formal y DPA si aplica | Evitar riesgo legal | Lanzamiento | F15 |
 | D7 | Analítica/consentimiento | Analítica privacy-friendly sin cookies o con consentimiento | Privacidad y GDPR | F19 | F15 |
@@ -1401,7 +1405,18 @@ una deuda/riesgo consciente del proyecto.
 
 **D1 cerrada en F01** (ADR-0003): `isnet-general-use` baseline, `u2net` fallback,
 BiRefNet-lite como modo calidad en ≥16 GB/GPU y RMBG bloqueado por licencia no
-comercial. Las decisiones cerradas se registran en
+comercial.
+
+**D2 cerrada en F02** (ADR-0008): Vercel Pro + Fly.io `performance-2x` 4 GB +
+Cloudflare; payload ≤4 MiB y respuesta streameada.
+
+**D3 cerrada en F02** (ADR-0006): inferencia síncrona con semáforo y streaming;
+sin cola ni storage en el MVP.
+
+**D4 cerrada en F02** (ADR-0009): inferencia a 2048 y máscara escalada + refinado
+guiado en cliente hasta 4096; sin teselas en el MVP.
+
+Las decisiones cerradas se registran en
 `docs/architecture/ARCHITECTURE_DECISIONS.md` y en ADRs individuales.
 
 ---
@@ -1413,7 +1428,8 @@ comercial. Las decisiones cerradas se registran en
 | Licencia no comercial del modelo elegido | Bloquea lanzamiento | Matriz verificada en F01; RMBG bloqueado; revisión legal F15 | F01/F15 |
 | Calidad insuficiente en pelo/transparencias | Percepción de producto | Set dorado, refinado en F09, modo calidad BiRefNet-lite en ≥16 GB/GPU | F01/F09 |
 | Cold start/memoria del servicio IA | Latencia y costo | Warm pool, límites, modelo optimizado, GPU selectiva | F08/F14 |
-| Límites de body/timeout del hosting | Bloquea uploads | Subida directa firmada o contenedor propio | F02/F18 |
+| Límites de body/timeout del hosting | Bloquea uploads | Resuelto en F02 con payload ≤4 MiB y streaming; validar en F18 | F02/F18 |
+| F01 sin panel humano ni VM real | Calidad/latencia no confirmadas | Diferido explícitamente a F18; proxy de 2 vCPU y umbrales documentados | F18 |
 | Abuso/costos descontrolados | Costo y disponibilidad | Rate limit, cuotas, alertas, WAF | F15/F19 |
 | Canvas limitado en Safari/iOS | Exportación fallida | Límite 4096, fallback servidor, pruebas reales | F12/F14 |
 | Documentación no versionada | Pérdida de contexto | Copia segura/sincronización y handover | F20 |
@@ -1471,3 +1487,4 @@ Una fase se considera **Finalizada** solo si se cumplen todos estos puntos:
 | 2026-11-25 | 0.2.0 | F00 aprobada y finalizada; inicio de F01 (spike y benchmark de IA). | Aprobación del usuario |
 | 2026-11-26 | 0.3.0 | F01 con cierre técnico: benchmark, matriz de licencias y decisión `isnet`/`u2net`/BiRefNet-lite; F01 en revisión, no finalizada (falta panel humano). | Ejecución del benchmark |
 | 2026-11-27 | 0.3.1 | Prueba de fuente de 20 MP (pipeline completo 2,35 s p95 / 1,68 GB), panel ciego instrumentado (`PANEL.md`, `collect_ratings.py`) y repositorio con commits iniciales por ámbito. | Instrumentación del panel |
+| 2026-11-27 | 0.4.0 | F01 finalizada por decisión del usuario (panel/VM diferidos a F18, R-20); F02 en revisión con OpenAPI validado, C4 de componentes, threat model, capacidad, costos y ADR-0009; D2–D4 cerradas. | Arquitectura F02 |
