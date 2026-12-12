@@ -1,0 +1,39 @@
+name: Mejora
+description: Proponer una mejora o nueva capacidad
+title: "feat: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problema
+      description: Qué necesidad o fricción resuelve.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Propuesta
+      description: Comportamiento esperado, alternativas consideradas y coste.
+    validations:
+      required: true
+  - type: dropdown
+    id: scope
+    attributes:
+      label: Alcance
+      options:
+        - Producto
+        - Web/BFF
+        - Servicio de IA
+        - Contratos/OpenAPI
+        - Tooling/CI
+        - Documentación
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Criterios de aceptación
+      description: Cómo sabremos que está terminado.
+    validations:
+      required: false

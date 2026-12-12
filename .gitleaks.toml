@@ -1,0 +1,15 @@
+# Configuración de gitleaks para Cutly.
+# Extiende las reglas por defecto y silencia únicamente falsos positivos
+# verificados. No añadir entradas sin revisar el valor señalado.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Falsos positivos conocidos del repositorio"
+regexes = [
+  # Clave de localStorage del panel de evaluación de F01 (no es un secreto).
+  '''cutly-f01-ratings-v1''',
+  # Tokens de ejemplo usados en `.env.example` y fixtures de tests.
+  '''dev-token-change-me-1234''',
+  '''0123456789abcdef''',
+]

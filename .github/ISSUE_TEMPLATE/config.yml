@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Roadmap del proyecto
+    url: https://github.com/JhosepAC/cutly/blob/main/ROADMAP.md
+    about: Consulta fases, dependencias y criterios antes de abrir un issue.

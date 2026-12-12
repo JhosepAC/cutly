@@ -1,0 +1,58 @@
+[project]
+name = "cutly-ai"
+version = "0.1.0"
+description = "Servicio interno de inferencia de Cutly"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "fastapi==0.165.0",
+  "pydantic-settings==2.16.3",
+  "uvicorn[standard]==0.55.0",
+]
+
+[dependency-groups]
+dev = [
+  "httpx==0.29.0",
+  "mypy==2.4.1",
+  "openapi-spec-validator==0.9.0",
+  "pytest==9.2.0",
+  "pytest-asyncio==1.5.0",
+  "pytest-cov==7.1.0",
+  "pyyaml==6.0.4",
+  "ruff==0.17.6",
+]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "RUF", "ASYNC", "S", "PT"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**/*.py" = ["S101", "S105", "S106"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+warn_unreachable = true
+show_error_codes = true
+plugins = ["pydantic.mypy"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = [
+  "-q",
+  "--strict-markers",
+  "--cov=app",
+  "--cov-report=term-missing",
+  "--cov-fail-under=80",
+]
+asyncio_mode = "auto"

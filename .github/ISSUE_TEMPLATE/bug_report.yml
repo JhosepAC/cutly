@@ -1,0 +1,40 @@
+name: Bug
+description: Reportar un fallo reproducible
+title: "fix: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Gracias por reportar. No incluyas datos personales ni imágenes privadas.
+  - type: textarea
+    id: summary
+    attributes:
+      label: Resumen
+      description: Qué ocurre y qué esperabas que ocurriera.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Pasos para reproducir
+      placeholder: |
+        1. Ir a ...
+        2. Subir ...
+        3. Ver ...
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Entorno
+      description: Navegador, sistema operativo, versión local o URL de preview.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Evidencia
+      description: Logs, request ID, captura o mensaje de error (sin secretos).
+    validations:
+      required: false

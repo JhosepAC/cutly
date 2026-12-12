@@ -1,14 +1,13 @@
 # Cutly
 
-Aplicación web para eliminar el fondo de imágenes con IA y reemplazarlo por
-colores, degradados, imágenes de una biblioteca, imágenes propias o fondos
+Aplicación web anónima para eliminar el fondo de imágenes con IA y reemplazarlo
+por colores, degradados, imágenes de una biblioteca, imágenes propias o fondos
 generados por IA.
 
-> **Estado: planificación.** Este repositorio contiene únicamente el roadmap, la
-> documentación de ingeniería y el benchmark aislado de F01. **Todavía no hay
-> implementación de la aplicación.** F01 tiene cierre técnico: baseline
-> `isnet-general-use`; queda pendiente la revisión humana ciega y la validación
-> en una VM real antes de F02.
+> **Estado: F00–F03 finalizadas.** El monorepo, los esqueletos de web/BFF y
+> servicio de IA, la calidad de código, los tests, el CI base y la protección de
+> `main` están listos. **Todavía no hay funcionalidad de producto**: la interfaz
+> y el flujo de edición llegan a partir de F04/F05.
 
 ## Alcance del producto
 
@@ -20,29 +19,113 @@ generados por IA.
 - Sin base de datos para el flujo principal y sin persistencia de imágenes por
   defecto.
 
-## Documentación
+## Estructura
 
-- [`ROADMAP.md`](./ROADMAP.md): plan maestro, fases, dependencias, criterios de
-  aceptación y seguimiento. **Versionado en Git.**
-- `docs/`: requisitos, arquitectura, ADRs, diseño, desarrollo, operaciones y
-  planificación. **Excluido de Git mediante `.gitignore`**; se mantiene en local
-  y se actualiza durante el desarrollo.
+```text
+apps/web/          Next.js (App Router) + BFF; health/ready y landing esqueleto
+services/ai/       FastAPI; health/ready y configuración validada
+openapi/           Contratos OpenAPI 3.1 versionados (web y servicio IA)
+benchmarks/f01/    Arnés reproducible del benchmark de IA
+scripts/           Utilidades de repositorio (validación de contratos)
+docs/              Documentación de ingeniería (no versionada)
+ROADMAP.md         Plan maestro (versionado)
+```
 
-## Stack propuesto (pendiente de validación en F01/F02)
+## Stack
 
-- **Web/BFF:** Next.js (App Router), React, TypeScript estricto, Tailwind CSS.
-- **IA:** servicio Python (FastAPI) con `rembg`/ONNX Runtime; estrategia
-  local-first y adaptador de proveedores. Baseline decidido en F01:
-  `isnet-general-use` (Apache-2.0); `u2net` como fallback; BiRefNet-lite solo en
-  ≥16 GB/GPU. RMBG descartado por licencia no comercial.
+- **Web/BFF:** Next.js 16 (App Router), React 19, TypeScript estricto, Tailwind CSS 4.
+- **IA:** Python 3.12, FastAPI, `rembg`/ONNX Runtime. Baseline `isnet-general-use`
+  (Apache-2.0); `u2net` como fallback; BiRefNet-lite solo en ≥16 GB/GPU.
 - **Composición/exportación:** Canvas API + Web Worker en el navegador.
-- **Infraestructura:** sin base de datos; Redis opcional para rate limiting;
-  almacenamiento efímero solo si se adopta un modelo asíncrono.
-- **Calidad:** Vitest, Playwright, pytest, ESLint, Prettier, Ruff, mypy.
+- **Monorepo:** pnpm 12 + Turborepo 2.
+- **Calidad:** ESLint, Prettier, Vitest, Testing Library, Playwright, Ruff, mypy,
+  pytest.
 - **Entrega:** Trunk Based Development, Conventional Commits, GitHub Actions.
 
-Las decisiones definitivas y sus alternativas están en
-`docs/architecture/` y `docs/decisions/`.
+Las decisiones y sus alternativas están en `docs/architecture/` y
+`docs/decisions/`.
+
+## Requisitos
+
+| Herramienta | Versión        | Notas                                     |
+| ----------- | -------------- | ----------------------------------------- |
+| Node.js     | 24 LTS         | Fijada en `.nvmrc` y `engines`.           |
+| pnpm        | 12.14.0        | Activada con `corepack enable`.           |
+| Python      | 3.12           | Gestionada por `uv`; no uses 3.14.        |
+| uv          | ≥0.13          | Entornos y dependencias de `services/ai`. |
+| Docker      | ≥29 (opcional) | Solo para `docker compose`.               |
+
+## Puesta en marcha
+
+```bash
+corepack enable
+pnpm install
+uv sync --directory services/ai
+cp .env.example .env        # PowerShell: Copy-Item .env.example .env
+```
+
+El `.env` de la raíz es la fuente única de configuración local: la web lo carga
+al arrancar (sin sobrescribir variables ya definidas) y el servicio de IA lo lee
+junto a su propio `services/ai/.env`, que tiene prioridad si existe.
+
+Arranque en local (dos terminales):
+
+```bash
+pnpm dev                    # web en http://localhost:3000
+pnpm ai:run                 # IA en http://localhost:8000
+```
+
+Comprobaciones:
+
+```bash
+curl http://localhost:3000/api/v1/health
+curl http://localhost:8000/health
+```
+
+## Comandos
+
+| Comando                               | Qué hace                                 |
+| ------------------------------------- | ---------------------------------------- |
+| `pnpm dev`                            | Arranca el workspace en modo desarrollo. |
+| `pnpm build`                          | Build de producción (Turborepo).         |
+| `pnpm lint`                           | ESLint en la web.                        |
+| `pnpm typecheck`                      | `next typegen` + TypeScript estricto.    |
+| `pnpm test`                           | Vitest + cobertura (umbrales en config). |
+| `pnpm test:e2e`                       | Playwright (build + start + Chromium).   |
+| `pnpm format` / `pnpm format:check`   | Prettier.                                |
+| `pnpm ai:lint`                        | Ruff.                                    |
+| `pnpm ai:typecheck`                   | mypy estricto.                           |
+| `pnpm ai:test`                        | pytest con cobertura.                    |
+| `pnpm validate:openapi`               | Valida ambos contratos OpenAPI.          |
+| `pnpm verify`                         | Formato, lint, tipos, tests y build.     |
+| `pnpm docker:up` / `pnpm docker:down` | Levanta/para el stack de Compose.        |
+
+## Docker Compose
+
+```bash
+docker compose up --build          # web + IA
+docker compose --profile redis up  # añade Redis (opcional)
+```
+
+El servicio de IA no se expone a Internet en producción; en local publica el
+puerto 8000 para depuración.
+
+## Calidad y CI
+
+- Hooks de Git: Husky ejecuta `lint-staged` antes de commit y `commitlint`
+  valida Conventional Commits.
+- CI (`.github/workflows/ci.yml`): formato, lint, tipos, tests, build, E2E,
+  Ruff/mypy/pytest, validación de OpenAPI, escaneo de secretos y auditoría de
+  dependencias.
+- `main` se protege con checks obligatorios; el comando está en
+  `.github/branch-protection.json` y `docs/operations/CI_CD.md`.
+
+## Documentación
+
+- [`ROADMAP.md`](./ROADMAP.md): plan maestro, fases y criterios. **Versionado.**
+- `docs/`: requisitos, arquitectura, ADRs, diseño, operaciones y planificación.
+  **Excluido de Git**; se mantiene en local y se respalda aparte.
+- [`openapi/`](./openapi/): contratos públicos e internos versionados.
 
 ## Restricciones clave
 
@@ -53,7 +136,5 @@ Las decisiones definitivas y sus alternativas están en
 
 ## Próximo paso
 
-Cerrar la revisión humana ciega de F01, validar latencia/memoria en una VM real
-(F02/F18) y congelar la arquitectura y los contratos en F02 antes de escribir
-código de producto. La evidencia del benchmark está en
-[`benchmarks/f01/REPORT.md`](./benchmarks/f01/REPORT.md).
+F03 cierra con el esqueleto y el CI verificados. F04 define la experiencia, la
+interfaz y el design system antes de implementar pantallas.

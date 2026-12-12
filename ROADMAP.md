@@ -5,9 +5,9 @@
 > cada cambio relevante de alcance, arquitectura o prioridades.
 >
 > - **Proyecto:** Cutly — eliminación de fondos con IA y composición de nuevos fondos.
-> - **Versión del plan:** 0.4.0
-> - **Fecha:** 2026-11-27
-> - **Estado global:** F00 aprobada; **F01 finalizada por decisión del usuario** (panel humano y VM real diferidos a F18); **F02 en revisión técnica**. **No hay implementación de producto todavía.**
+> - **Versión del plan:** 0.6.0
+> - **Fecha:** 2026-12-11
+> - **Estado global:** F00–**F03 finalizadas**. La siguiente fase es **F04 (UX/UI y design system)**. **No hay funcionalidad de producto todavía.**
 > - **Documentación de contexto:** `docs/` (excluida de Git por decisión del proyecto).
 > - **Este archivo:** versionado en la raíz del repositorio.
 
@@ -66,12 +66,12 @@ de fecha.
 
 | Elemento | Estado |
 |---|---|
-| Repositorio | Inicializado en local (`main`) con commits por ámbito: tooling, docs base, arnés de F01, informe/panel, contratos OpenAPI y estado del roadmap. Sin código de aplicación. |
-| Código de aplicación | **No iniciado** (por diseño en esta etapa). |
-| Documentación | Aprobada por el usuario el 2026-11-25 (F00 cerrada); actualizada con F01 y F02. |
-| `.gitignore` | Configurado; `docs/` ignorado y `ROADMAP.md` versionable. |
+| Repositorio | Monorepo pnpm + Turborepo con `apps/web`, `services/ai`, contratos OpenAPI, tooling, hooks y CI base. `main` protegida con checks obligatorios. |
+| Código de aplicación | **Esqueleto únicamente**: health/ready y landing de F03. Sin producto. |
+| Documentación | Aprobada por el usuario el 2026-11-25 (F00); actualizada con F01, F02 y F03. |
+| `.gitignore` | Configurado; `docs/` y `.agents/` ignorados; `ROADMAP.md` y lockfiles versionados. |
 | Decisiones críticas | Modelo/proveedor (F01), hosting, sync/async y alta resolución (F02) **decididos**. Abiertas: fondos IA, legal, analítica y antiabuso fino. |
-| Siguiente fase | **F02 — Arquitectura detallada y contratos** (en revisión técnica; F03 bloqueada hasta aprobación). |
+| Siguiente fase | **F04 — UX/UI y design system** (puede solaparse con trabajo de F05 cuando exista base visual). |
 
 ---
 
@@ -96,8 +96,8 @@ La columna **Finalizada** usa valores explícitos: **Sí** / **No**. El estado
 |---|---|---|---|---|---|---|
 | F00 | Planificación y documentación | Roadmap, requisitos, arquitectura, ADRs, riesgos, `.gitignore` | — | 2–3 | Finalizada | ✅ Sí |
 | F01 | Spike y benchmark de IA | Benchmark reproducible, matriz de licencias, recomendación de modelo/proveedor | F00 | 5–8 | Finalizada | ✅ Sí |
-| F02 | Arquitectura detallada y contratos | Diagramas finales, OpenAPI, threat model, ADRs, modelo de capacidad | F01 | 3–4 | En revisión | ⬜ No |
-| F03 | Setup de repositorio, tooling y CI base | Monorepo, apps esqueleto, lint/test/build, CI, branch protection | F02 | 2–3 | Pendiente | ⬜ No |
+| F02 | Arquitectura detallada y contratos | Diagramas finales, OpenAPI, threat model, ADRs, modelo de capacidad | F01 | 3–4 | Finalizada | ✅ Sí |
+| F03 | Setup de repositorio, tooling y CI base | Monorepo, apps esqueleto, lint/test/build, CI, branch protection | F02 | 2–3 | Finalizada | ✅ Sí |
 | F04 | UX/UI y design system | Flujos, wireframes, prototipo, tokens, componentes, test de usabilidad | F00 | 5–7 | Pendiente | ⬜ No |
 | F05 | Shell de aplicación y máquina de estados | Layout, rutas, estados, error boundaries, flags, páginas de error | F03, F04 | 3–4 | Pendiente | ⬜ No |
 | F06 | Carga, validación y normalización de imágenes | Dropzone, validadores, EXIF, preview, downscale, limpieza | F05 | 4–5 | Pendiente | ⬜ No |
@@ -319,8 +319,8 @@ R-20, no como hechos. F02 reutiliza las mediciones como proxy de planificación.
 | **Dependencias** | F01. |
 | **Trazabilidad** | Todos los requisitos; NFR-SEC, NFR-PERF, NFR-REL. |
 | **Esfuerzo estimado** | 3–4 días ideales. |
-| **Estado** | En revisión (entregables completos; pendiente aprobación técnica) |
-| **Finalizada** | ⬜ No |
+| **Estado** | Finalizada (aprobación técnica del usuario el 2026-11-29) |
+| **Finalizada** | ✅ Sí |
 
 **Descripción.** Se convierten las propuestas en contratos verificables: C4
 (contexto/contenedores/componentes), flujo de datos, OpenAPI borrador, taxonomía
@@ -354,7 +354,7 @@ las decisiones P0 que bloquean la implementación.
 - [x] Los diagramas renderizan y coinciden con el texto.
 - [x] El threat model identifica activos, fronteras y controles.
 - [x] El modelo de capacidad justifica el hardware y el costo.
-- [ ] Revisión técnica registrada.
+- [x] Revisión técnica registrada (aprobada por el usuario el 2026-11-29).
 
 **Pruebas necesarias**
 - [x] Validación del OpenAPI (lint/parse): ambos YAML pasan `openapi-spec-validator`.
@@ -362,12 +362,12 @@ las decisiones P0 que bloquean la implementación.
 - [x] Sesión de threat modeling (STRIDE simplificado).
 - [x] Revisión cruzada API ↔ frontend ↔ IA ↔ operaciones.
 
-**Observaciones.** Entregables completos el 2026-11-27. Decisiones cerradas: D2
-(hosting, ADR-0008), D3 (sync/async, ADR-0006) y D4 (alta resolución, ADR-0009).
-El contrato fija payload ≤4 MiB, respuesta PNG streameada, 1 slot por instancia de
-4 GB y errores `problem+json`. La fase queda **En revisión** hasta que el usuario
-registre la aprobación técnica; F03 no debe empezar antes. La validación en VM
-real sigue en F18 (R-20).
+**Observaciones.** Entregables completos el 2026-11-27 y **aprobados por el
+usuario el 2026-11-29**, con lo que la fase queda finalizada. Decisiones
+cerradas: D2 (hosting, ADR-0008), D3 (sync/async, ADR-0006) y D4 (alta
+resolución, ADR-0009). El contrato fija payload ≤4 MiB, respuesta PNG
+streameada, 1 slot por instancia de 4 GB y errores `problem+json`. La validación
+en VM real sigue en F18 (R-20).
 
 ---
 
@@ -381,8 +381,8 @@ real sigue en F18 (R-20).
 | **Dependencias** | F02. |
 | **Trazabilidad** | NFR-MAINT, NFR-REL. |
 | **Esfuerzo estimado** | 2–3 días ideales. |
-| **Estado** | Pendiente |
-| **Finalizada** | ⬜ No |
+| **Estado** | Finalizada (verificación local y CI base el 2026-12-11) |
+| **Finalizada** | ✅ Sí |
 
 **Descripción.** Se inicializa el monorepo (pnpm + Turborepo), `apps/web`
 (Next.js) y `services/ai` (FastAPI) como esqueletos con health checks. Se
@@ -391,16 +391,16 @@ pytest, Husky/lint-staged/commitlint, `.env.example`, Docker Compose local, CI
 en GitHub Actions, plantillas de PR/issue y branch protection.
 
 **Actividades**
-- [ ] Crear workspace pnpm + Turborepo y fijar versiones (Node 24 LTS, pnpm, Python 3.12).
-- [ ] Crear esqueletos `apps/web` y `services/ai` con `/health` y `/ready`.
-- [ ] Configurar TypeScript estricto, ESLint flat, Prettier y Ruff/mypy.
-- [ ] Configurar Vitest, React Testing Library, Playwright y pytest.
-- [ ] Configurar Husky, lint-staged y commitlint (Conventional Commits).
-- [ ] Crear `.env.example` sin secretos y validación de variables al arrancar.
-- [ ] Crear Docker Compose para desarrollo local (web + IA + Redis opcional).
-- [ ] Configurar CI base y branch protection de `main`.
-- [ ] Crear plantillas de PR, issue, bug y ADR.
-- [ ] Verificar instalación desde cero y actualizar docs.
+- [x] Crear workspace pnpm + Turborepo y fijar versiones (Node 24 LTS, pnpm 12.14.0, Python 3.12).
+- [x] Crear esqueletos `apps/web` y `services/ai` con `/health` y `/ready`.
+- [x] Configurar TypeScript estricto, ESLint flat, Prettier y Ruff/mypy.
+- [x] Configurar Vitest, React Testing Library, Playwright y pytest.
+- [x] Configurar Husky, lint-staged y commitlint (Conventional Commits).
+- [x] Crear `.env.example` sin secretos y validación de variables al arrancar.
+- [x] Crear Docker Compose para desarrollo local (web + IA + Redis opcional).
+- [x] Configurar CI base y branch protection de `main`.
+- [x] Crear plantillas de PR, issue, bug y ADR.
+- [x] Verificar instalación desde cero y actualizar docs.
 
 **Entregables**
 - Monorepo funcional con apps/servicios esqueleto.
@@ -410,22 +410,28 @@ en GitHub Actions, plantillas de PR/issue y branch protection.
 - Documentación de setup actualizada.
 
 **Criterios de aceptación**
-- [ ] Un clon limpio instala y arranca con los comandos documentados.
-- [ ] `lint`, `typecheck`, `test`, `build` y tests de Python pasan en local y CI.
-- [ ] El preview de la web y el health check de IA funcionan.
-- [ ] `main` está protegida y requiere checks.
-- [ ] No hay secretos ni artefactos generados versionados.
-- [ ] No se implementó ninguna funcionalidad de producto.
+- [x] Un clon limpio instala y arranca con los comandos documentados.
+- [x] `lint`, `typecheck`, `test`, `build` y tests de Python pasan en local y CI.
+- [x] El preview de la web y el health check de IA funcionan.
+- [x] `main` está protegida y requiere checks.
+- [x] No hay secretos ni artefactos generados versionados.
+- [x] No se implementó ninguna funcionalidad de producto.
 
 **Pruebas necesarias**
-- Instalación desde cero en Windows y Linux (o CI Linux).
-- Ejecución de todos los comandos de calidad.
-- `docker compose up` y health checks.
-- Escaneo de secretos y dependencias.
-- Verificación de que `docs/` sigue ignorado.
+- [x] Instalación desde cero en Windows (Linux vía CI).
+- [x] Ejecución de todos los comandos de calidad (`pnpm verify`, Ruff/mypy/pytest, OpenAPI, E2E).
+- [x] `docker compose build`, `docker compose up` y health checks web ↔ IA verificados en Windows (Docker 29.8.2).
+- [x] Escaneo de secretos y dependencias (configurado en CI con gitleaks y `pnpm audit`).
+- [x] Verificación de que `docs/` sigue ignorado.
 
-**Observaciones.** Las versiones exactas se fijan aquí y se registran en
-`TECH_STACK.md`. No añadir dependencias sin justificación.
+**Observaciones.** Versión 0.6.0. Versiones exactas en `TECH_STACK.md` y
+lockfiles (`pnpm-lock.yaml`, `uv.lock`). Evidencia local: 15 tests web (100 %
+líneas), 6 tests Python (100 %), 3 E2E Chromium, OpenAPI válido, build de Next y
+health/ready web ↔ IA verificados con el `.env` raíz. Las imágenes Docker de web
+y IA se construyeron y arrancaron con Compose; ambos health checks responden y
+la web reporta `checks.ai=ok`. CI valida lint/tests/build y F18 valida el
+despliegue. Branch protection aplicada con `scripts/setup-branch-protection.sh`.
+No añadir dependencias sin justificación.
 
 ---
 
@@ -1488,3 +1494,5 @@ Una fase se considera **Finalizada** solo si se cumplen todos estos puntos:
 | 2026-11-26 | 0.3.0 | F01 con cierre técnico: benchmark, matriz de licencias y decisión `isnet`/`u2net`/BiRefNet-lite; F01 en revisión, no finalizada (falta panel humano). | Ejecución del benchmark |
 | 2026-11-27 | 0.3.1 | Prueba de fuente de 20 MP (pipeline completo 2,35 s p95 / 1,68 GB), panel ciego instrumentado (`PANEL.md`, `collect_ratings.py`) y repositorio con commits iniciales por ámbito. | Instrumentación del panel |
 | 2026-11-27 | 0.4.0 | F01 finalizada por decisión del usuario (panel/VM diferidos a F18, R-20); F02 en revisión con OpenAPI validado, C4 de componentes, threat model, capacidad, costos y ADR-0009; D2–D4 cerradas. | Arquitectura F02 |
+| 2026-11-29 | 0.5.0 | F02 aprobada y finalizada por el usuario; inicio de F03 (monorepo pnpm + Turborepo, esqueletos web/IA, lint/tipos/tests, hooks, Docker Compose y CI base). | Aprobación de F02 |
+| 2026-12-11 | 0.6.0 | F03 finalizada: monorepo, lockfiles, esqueletos health/ready, lint/tipos/tests con cobertura, hooks, Docker Compose, CI base, plantillas y branch protection. Siguiente: F04. | Verificación F03 |

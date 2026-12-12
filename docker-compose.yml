@@ -1,0 +1,48 @@
+name: cutly
+
+services:
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    ports:
+      - "3000:3000"
+    environment:
+      AI_SERVICE_URL: http://ai:8000
+      AI_SERVICE_TOKEN: ${CUTLY_AI_SERVICE_TOKEN:-dev-token-change-me-1234}
+    depends_on:
+      ai:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/v1/health"]
+      interval: 15s
+      timeout: 3s
+      retries: 5
+      start_period: 20s
+
+  ai:
+    build:
+      context: services/ai
+    ports:
+      - "8000:8000"
+    environment:
+      CUTLY_AI_ENVIRONMENT: development
+      CUTLY_AI_SERVICE_TOKEN: ${CUTLY_AI_SERVICE_TOKEN:-dev-token-change-me-1234}
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)",
+        ]
+      interval: 15s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+
+  redis:
+    image: redis:7-alpine
+    profiles: ["redis"]
+    ports:
+      - "6379:6379"
