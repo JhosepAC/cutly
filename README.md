@@ -4,10 +4,11 @@ Aplicación web anónima para eliminar el fondo de imágenes con IA y reemplazar
 por colores, degradados, imágenes de una biblioteca, imágenes propias o fondos
 generados por IA.
 
-> **Estado: F00–F03 finalizadas.** El monorepo, los esqueletos de web/BFF y
-> servicio de IA, la calidad de código, los tests, el CI base y la protección de
-> `main` están listos. **Todavía no hay funcionalidad de producto**: la interfaz
-> y el flujo de edición llegan a partir de F04/F05.
+> **Estado: F00–F03 finalizadas. F04 con especificación y prototipo completos;
+> validación con 5 usuarios y aprobación final pendientes.** El monorepo, los
+> esqueletos de web/BFF y servicio de IA, la calidad de código, los tests, el CI
+> base y la protección de `main` están listos. **Todavía no hay funcionalidad de
+> producto**: la interfaz y el flujo de edición llegan a partir de F05.
 
 ## Alcance del producto
 
@@ -84,21 +85,24 @@ curl http://localhost:8000/health
 
 ## Comandos
 
-| Comando                               | Qué hace                                 |
-| ------------------------------------- | ---------------------------------------- |
-| `pnpm dev`                            | Arranca el workspace en modo desarrollo. |
-| `pnpm build`                          | Build de producción (Turborepo).         |
-| `pnpm lint`                           | ESLint en la web.                        |
-| `pnpm typecheck`                      | `next typegen` + TypeScript estricto.    |
-| `pnpm test`                           | Vitest + cobertura (umbrales en config). |
-| `pnpm test:e2e`                       | Playwright (build + start + Chromium).   |
-| `pnpm format` / `pnpm format:check`   | Prettier.                                |
-| `pnpm ai:lint`                        | Ruff.                                    |
-| `pnpm ai:typecheck`                   | mypy estricto.                           |
-| `pnpm ai:test`                        | pytest con cobertura.                    |
-| `pnpm validate:openapi`               | Valida ambos contratos OpenAPI.          |
-| `pnpm verify`                         | Formato, lint, tipos, tests y build.     |
-| `pnpm docker:up` / `pnpm docker:down` | Levanta/para el stack de Compose.        |
+| Comando                               | Qué hace                                     |
+| ------------------------------------- | -------------------------------------------- |
+| `pnpm dev`                            | Arranca el workspace en modo desarrollo.     |
+| `pnpm build`                          | Build de producción (Turborepo).             |
+| `pnpm lint`                           | ESLint en la web.                            |
+| `pnpm typecheck`                      | `next typegen` + TypeScript estricto.        |
+| `pnpm test`                           | Vitest + cobertura (umbrales en config).     |
+| `pnpm test:e2e`                       | Playwright (build + start + Chromium).       |
+| `pnpm format` / `pnpm format:check`   | Prettier.                                    |
+| `pnpm ai:lint`                        | Ruff.                                        |
+| `pnpm ai:typecheck`                   | mypy estricto.                               |
+| `pnpm ai:test`                        | pytest con cobertura.                        |
+| `pnpm validate:openapi`               | Valida ambos contratos OpenAPI.              |
+| `pnpm design:check`                   | Tokens (42/42 AA) y prototipo F04.           |
+| `pnpm design:check:tokens`            | Contraste WCAG de los tokens.                |
+| `pnpm design:check:prototype`         | 17 estados, responsive, teclado y a11y.      |
+| `pnpm verify`                         | Formato, tokens, lint, tipos, tests y build. |
+| `pnpm docker:up` / `pnpm docker:down` | Levanta/para el stack de Compose.            |
 
 ## Docker Compose
 
@@ -123,6 +127,8 @@ puerto 8000 para depuración.
 ## Documentación
 
 - [`ROADMAP.md`](./ROADMAP.md): plan maestro, fases y criterios. **Versionado.**
+- [`design/`](./design/): F04 versionado — flujos, wireframes, prototipo
+  navegable, tokens, inventario, microcopy y accesibilidad.
 - `docs/`: requisitos, arquitectura, ADRs, diseño, operaciones y planificación.
   **Excluido de Git**; se mantiene en local y se respalda aparte.
 - [`openapi/`](./openapi/): contratos públicos e internos versionados.
@@ -136,5 +142,7 @@ puerto 8000 para depuración.
 
 ## Próximo paso
 
-F03 cierra con el esqueleto y el CI verificados. F04 define la experiencia, la
-interfaz y el design system antes de implementar pantallas.
+F04 cierra la experiencia, la interfaz y el design system antes de implementar
+pantallas. El prototipo y las comprobaciones están listos; faltan el **test con 5
+usuarios** y la **aprobación formal de producto/técnica**. Después comienza F05
+(shell, rutas y máquina de estados).

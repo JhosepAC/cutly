@@ -1,0 +1,85 @@
+# F04 — UX/UI y design system
+
+> **Estado:** especificación y prototipo completos. Validación con 5 usuarios y
+> aprobación final de producto/técnica **pendientes de ejecución humana**.
+> **Fecha:** 2026-12-11
+> **Trazabilidad:** FR-UI, FR-U, FR-ED, FR-EX, NFR-A11Y, NFR-COMPAT.
+
+Esta carpeta contiene los entregables versionados de F04: flujos, wireframes,
+prototipo navegable, tokens, inventario de componentes, microcopy, especificación
+responsive, anotaciones de accesibilidad y material de validación.
+
+## Contenido
+
+| Documento                                                        | Qué contiene                                                            |
+| ---------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| [`WIREFRAMES.md`](./WIREFRAMES.md)                               | Mapa de estados, wireframes desktop/móvil y transiciones.               |
+| [`COMPONENT_INVENTORY.md`](./COMPONENT_INVENTORY.md)             | Componentes, variantes, estados y contrato de accesibilidad.            |
+| [`RESPONSIVE_SPEC.md`](./RESPONSIVE_SPEC.md)                     | Breakpoints, reflow, zoom 200 %, targets y comportamiento por viewport. |
+| [`ACCESSIBILITY_ANNOTATIONS.md`](./ACCESSIBILITY_ANNOTATIONS.md) | Criterios WCAG 2.2 AA, contraste medido, teclado, foco y lectores.      |
+| [`MICROCOPY.md`](./MICROCOPY.md)                                 | Copy canónico en español para todos los estados y acciones.             |
+| [`USABILITY_TEST_KIT.md`](./USABILITY_TEST_KIT.md)               | Kit listo para ejecutar el test con 5 usuarios (pendiente).             |
+| [`HEURISTIC_REVIEW.md`](./HEURISTIC_REVIEW.md)                   | Revisión heurística y de consistencia del prototipo.                    |
+| [`DECISIONS.md`](./DECISIONS.md)                                 | Decisiones de diseño y cuestiones abiertas.                             |
+| [`tokens/tokens.json`](./tokens/tokens.json)                     | Fuente única de verdad de tokens y comprobaciones de contraste.         |
+| [`tokens/tokens.css`](./tokens/tokens.css)                       | Implementación CSS de los tokens, temas claro/oscuro y reduced motion.  |
+| [`prototype/index.html`](./prototype/index.html)                 | Prototipo navegable de alta fidelidad con los 17 estados.               |
+
+## Cómo revisar el prototipo
+
+El prototipo es HTML/CSS/JS estático y autocontenido. No necesita build ni
+dependencias:
+
+1. Abre `design/prototype/index.html` en un navegador moderno, o
+2. sirve la raíz del repo y entra en `/design/prototype/index.html`.
+
+La barra superior **no forma parte de la UI de producto**. Permite saltar entre
+estados, activar/desactivar el flag de fondo IA y reiniciar la demo. El retrato
+es un SVG ilustrativo: la fotografía definitiva se elige en F05.
+
+Atajos del prototipo:
+
+- `Tab` / `Shift+Tab`: recorrido de foco.
+- `Enter` / `Espacio`: activar controles.
+- `Escape`: cerrar diálogos y bottom sheet.
+- Flechas, `Inicio` / `Fin`: tabs y sliders.
+- `Ctrl/Cmd+Z` y `Ctrl/Cmd+Shift+Z` / `Ctrl/Cmd+Y`: deshacer/rehacer.
+
+## Comprobaciones automatizadas
+
+```bash
+pnpm design:check:tokens      # contraste WCAG de los 42 pares declarados
+pnpm design:check:prototype   # 17 estados, 3 viewports, reflow 200 %, a11y, diálogos y teclado
+pnpm design:check             # ambas
+```
+
+La comprobación del prototipo usa el Chromium ya instalado por Playwright en
+`apps/web` (`pnpm --filter @cutly/web exec playwright install chromium`). No
+añade dependencias.
+
+Resultado de referencia (2026-12-11):
+
+- Tokens: **42/42** comprobaciones de contraste OK en 2 temas.
+- Prototipo: **155/155** comprobaciones OK, sin errores de consola.
+
+## Límites explícitos de esta fase
+
+- **No se ha ejecutado el test con 5 usuarios.** El kit está preparado; los
+  resultados no se inventan ni se simulan. Ver `USABILITY_TEST_KIT.md`.
+- **No hay aprobación final de producto/técnica.** La revisión heurística es una
+  entrada, no sustituye la firma de producto e ingeniería.
+- El prototipo usa un retrato SVG de demostración, no fotografía real.
+- La implementación de componentes, Tailwind y el editor real llegan en F05+.
+- La medición con lector de pantalla real y la matriz completa de navegadores
+  (Safari/iOS/Firefox) quedan como parte de la validación humana y F14/F15.
+
+## Reglas de trabajo
+
+- `design/tokens/tokens.json` es la fuente de verdad; `tokens.css` se mantiene
+  sincronizado a mano en F04.
+- El acento lima se usa como **fondo con tinta oscura**, nunca como texto sobre
+  blanco.
+- El copy de producto va en español neutro y vive en `MICROCOPY.md`.
+- No se comunican estados solo con color: siempre hay texto, icono o forma.
+- Cualquier cambio visual debe pasar `pnpm design:check` y actualizar el
+  historial del documento afectado.
