@@ -1,0 +1,290 @@
+import { describe, expect, it } from "vitest";
+import {
+  currentImage,
+  hasImage,
+  InvalidTransitionError,
+  isDirty,
+  isOnlineState,
+  processingStages,
+  transition,
+  type MockImage,
+  type WorkspaceState,
+} from "@/lib/state/machine";
+
+const image: MockImage = {
+  id: "img-1",
+  name: "retrato.jpg",
+  width: 2048,
+  height: 2560,
+  bytes: 3_400_000,
+  type: "image/jpeg",
+};
+
+const composition = {
+  image,
+  background: { kind: "transparent" } as const,
+  dirty: false,
+};
+
+const idle: WorkspaceState = { status: "idle" };
+const validating: WorkspaceState = { status: "validating", image };
+const invalid: WorkspaceState = { status: "invalid", image, reason: "format" };
+const ready: WorkspaceState = { status: "ready", image };
+const processing: WorkspaceState = {
+  status: "processing",
+  image,
+  stage: "checking",
+  longRunning: false,
+};
+const result: WorkspaceState = { status: "result", ...composition };
+const editing: WorkspaceState = { status: "editing", ...composition };
+const comparing: WorkspaceState = { status: "comparing", ...composition };
+const exporting: WorkspaceState = { status: "exporting", ...composition, progress: 20 };
+const exported: WorkspaceState = { status: "exported", ...composition };
+const error: WorkspaceState = {
+  status: "error",
+  image,
+  error: { code: "processing_failed", requestId: "req_1" },
+};
+const rateLimited: WorkspaceState = { status: "rateLimited", image, retryAt: 1000 };
+const offline: WorkspaceState = { status: "offline", returnTo: result };
+const unsaved: WorkspaceState = { status: "unsaved", returnTo: editing };
+
+describe("transition", () => {
+  it("starts validation from the states that can choose a file", () => {
+    for (const from of [idle, invalid, ready, error, rateLimited, exported]) {
+      expect(transition(from, { type: "select_file", image })).toEqual({
+        status: "validating",
+        image,
+      });
+    }
+  });
+
+  it("blocks selecting a file while a process or composition is active", () => {
+    for (const from of [validating, processing, result, editing, comparing, exporting]) {
+      expect(() => transition(from, { type: "select_file", image })).toThrow(
+        InvalidTransitionError,
+      );
+    }
+  });
+
+  it("validates and rejects files", () => {
+    expect(transition(validating, { type: "validation_ok" })).toEqual({ status: "ready", image });
+    expect(transition(validating, { type: "validation_failed", reason: "size" })).toEqual({
+      status: "invalid",
+      image,
+      reason: "size",
+    });
+  });
+
+  it("starts processing only from ready", () => {
+    expect(transition(ready, { type: "start_processing" })).toEqual({
+      status: "processing",
+      image,
+      stage: "checking",
+      longRunning: false,
+    });
+    expect(() => transition(result, { type: "start_processing" })).toThrow(InvalidTransitionError);
+  });
+
+  it("advances stages and marks a slow process", () => {
+    const advancing = transition(processing, { type: "processing_stage", stage: "uploading" });
+    expect(advancing).toMatchObject({ status: "processing", stage: "uploading" });
+
+    expect(transition(advancing, { type: "processing_slow" })).toMatchObject({ longRunning: true });
+  });
+
+  it("finishes processing with transparent background", () => {
+    expect(transition(processing, { type: "processing_succeeded" })).toEqual({
+      status: "result",
+      image,
+      background: { kind: "transparent" },
+      dirty: false,
+    });
+  });
+
+  it("cancels processing back to ready", () => {
+    expect(transition(processing, { type: "processing_cancelled" })).toEqual({
+      status: "ready",
+      image,
+    });
+  });
+
+  it("captures processing errors and rate limits", () => {
+    expect(transition(processing, { type: "processing_failed", requestId: "req_1" })).toEqual({
+      status: "error",
+      image,
+      error: { code: "processing_failed", requestId: "req_1" },
+    });
+    expect(transition(processing, { type: "rate_limited", retryAt: 1234 })).toEqual({
+      status: "rateLimited",
+      image,
+      retryAt: 1234,
+    });
+  });
+
+  it("retries from error and rate limit", () => {
+    for (const from of [error, rateLimited]) {
+      expect(transition(from, { type: "retry" })).toMatchObject({
+        status: "processing",
+        stage: "checking",
+        longRunning: false,
+      });
+    }
+    expect(() => transition(ready, { type: "retry" })).toThrow(InvalidTransitionError);
+  });
+
+  it("edits from result or exported", () => {
+    expect(transition(result, { type: "edit" })).toMatchObject({ status: "editing" });
+    expect(transition(exported, { type: "edit" })).toMatchObject({ status: "editing" });
+  });
+
+  it("compares only from result or editing and comes back", () => {
+    expect(transition(result, { type: "compare" })).toMatchObject({ status: "comparing" });
+    expect(transition(editing, { type: "compare" })).toMatchObject({ status: "comparing" });
+    expect(transition(comparing, { type: "back_to_edit" })).toMatchObject({ status: "editing" });
+    expect(() => transition(processing, { type: "compare" })).toThrow(InvalidTransitionError);
+  });
+
+  it("applies a background and marks the composition dirty", () => {
+    const background = { kind: "color", value: "#c6f24e" } as const;
+    expect(transition(result, { type: "set_background", background })).toEqual({
+      status: "editing",
+      image,
+      background,
+      dirty: true,
+    });
+    expect(transition(editing, { type: "set_background", background })).toMatchObject({
+      status: "editing",
+      dirty: true,
+    });
+  });
+
+  it("exports from result, editing or exported", () => {
+    for (const from of [result, editing, exported]) {
+      expect(transition(from, { type: "open_export" })).toMatchObject({
+        status: "exporting",
+        progress: 0,
+      });
+    }
+    expect(() => transition(processing, { type: "open_export" })).toThrow(InvalidTransitionError);
+  });
+
+  it("clamps progress and finishes export", () => {
+    expect(transition(exporting, { type: "export_progress", progress: 240 })).toMatchObject({
+      progress: 100,
+    });
+    expect(transition(exporting, { type: "export_progress", progress: -20 })).toMatchObject({
+      progress: 0,
+    });
+    expect(transition(exporting, { type: "export_succeeded" })).toEqual({
+      status: "exported",
+      ...composition,
+      dirty: false,
+    });
+  });
+
+  it("cancels an export back to editing", () => {
+    expect(transition(exporting, { type: "export_cancelled" })).toMatchObject({
+      status: "editing",
+    });
+  });
+
+  it("requests a new image without prompting when nothing is dirty", () => {
+    for (const from of [
+      idle,
+      invalid,
+      ready,
+      error,
+      rateLimited,
+      result,
+      editing,
+      comparing,
+      exported,
+    ]) {
+      expect(transition(from, { type: "request_new_image" })).toEqual({ status: "idle" });
+    }
+  });
+
+  it("opens the unsaved dialog when leaving a dirty composition", () => {
+    const dirtyEditing: WorkspaceState = { status: "editing", ...composition, dirty: true };
+    const dirtyComparing: WorkspaceState = { ...comparing, dirty: true };
+
+    expect(transition(dirtyEditing, { type: "request_new_image" })).toEqual({
+      status: "unsaved",
+      returnTo: dirtyEditing,
+    });
+    expect(transition(dirtyComparing, { type: "request_new_image" })).toMatchObject({
+      status: "unsaved",
+      returnTo: { status: "editing" },
+    });
+  });
+
+  it("confirms or cancels leaving without downloading", () => {
+    expect(transition(unsaved, { type: "confirm_leave" })).toEqual({ status: "idle" });
+    expect(transition(unsaved, { type: "cancel_leave" })).toBe(editing);
+  });
+
+  it("pauses with offline and restores the previous state", () => {
+    expect(transition(result, { type: "go_offline" })).toEqual({
+      status: "offline",
+      returnTo: result,
+    });
+    expect(transition(processing, { type: "go_offline" })).toEqual({
+      status: "offline",
+      returnTo: processing,
+    });
+    expect(transition(offline, { type: "go_online" })).toBe(result);
+    expect(() => transition(idle, { type: "go_online" })).toThrow(InvalidTransitionError);
+  });
+
+  it("blocks new image while processing and export", () => {
+    for (const from of [validating, processing, exporting]) {
+      expect(() => transition(from, { type: "request_new_image" })).toThrow(InvalidTransitionError);
+    }
+  });
+
+  it("resets from any state", () => {
+    for (const from of [processing, editing, exporting, error, offline, unsaved]) {
+      expect(transition(from, { type: "reset" })).toEqual({ status: "idle" });
+    }
+  });
+
+  it("exposes the offending state and event on invalid transitions", () => {
+    try {
+      transition(processing, { type: "edit" });
+      expect.unreachable();
+    } catch (cause) {
+      expect(cause).toBeInstanceOf(InvalidTransitionError);
+      const invalidError = cause as InvalidTransitionError;
+      expect(invalidError.from).toBe("processing");
+      expect(invalidError.event).toBe("edit");
+      expect(invalidError.message).toContain("processing");
+    }
+  });
+});
+
+describe("state helpers", () => {
+  it("knows which states are online", () => {
+    expect(isOnlineState(result)).toBe(true);
+    expect(isOnlineState(offline)).toBe(false);
+    expect(isOnlineState(unsaved)).toBe(false);
+  });
+
+  it("knows whether there is an image", () => {
+    expect(hasImage(idle)).toBe(false);
+    expect(hasImage(result)).toBe(true);
+    expect(hasImage(offline)).toBe(false);
+  });
+
+  it("reads dirty and the current image", () => {
+    expect(isDirty({ ...editing, dirty: true })).toBe(true);
+    expect(isDirty(ready)).toBe(false);
+    expect(currentImage(result)).toBe(image);
+    expect(currentImage(idle)).toBeUndefined();
+  });
+
+  it("keeps the five processing stages in order", () => {
+    expect(processingStages).toEqual(["checking", "uploading", "removing", "refining", "done"]);
+  });
+});

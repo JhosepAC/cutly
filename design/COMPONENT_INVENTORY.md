@@ -1,7 +1,9 @@
 # Inventario de componentes — F04
 
-> **Estado:** especificación cerrada. La implementación real llega en F05+.
-> **Fecha:** 2026-12-11
+> **Estado:** especificación cerrada. F05 implementó las primitivas de layout,
+> controles básicos y feedback con mocks; tabs completos, `RadioCard`,
+> `CompareSlider` avanzado y el editor real llegan en F06+.
+> **Fecha:** 2026-12-12
 > **Fuente visual:** `prototype/index.html` + `prototype/prototype.css`.
 > **Fuente de tokens:** `tokens/tokens.json` es la verdad; `tokens/tokens.css` la
 > implementa.
