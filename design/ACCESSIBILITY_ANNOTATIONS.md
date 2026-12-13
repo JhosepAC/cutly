@@ -1,8 +1,9 @@
 # Anotaciones de accesibilidad — F04
 
-> **Estado:** especificación y verificación automatizada cerradas. Medición con
-> lectores de pantalla reales y validación con usuarios **pendientes**.
-> **Fecha:** 2026-12-11
+> **Estado:** especificación y verificación automatizada cerradas. Validación con
+> usuarios confirmada el 2026-12-12. Medición con lectores de pantalla reales
+> **pendiente** para F05/F14.
+> **Fecha:** 2026-12-12
 > **Objetivo:** WCAG 2.2 nivel AA en las pantallas y estados del prototipo.
 > **Referencias:** `tokens/tokens.json`, `prototype/index.html`,
 > `scripts/check-design-tokens.mjs`, `scripts/check-prototype.mjs`.
@@ -265,8 +266,8 @@ Reglas:
 | 4.1.3 Mensajes de estado               | ✅     | Región viva + `role="status"`                               |
 
 > «✅» significa verificado en el prototipo por revisión estructural y
-> automatizada. No sustituye la prueba con lector de pantalla real ni la
-> validación humana, que siguen pendientes.
+> automatizada. La validación con usuarios está confirmada; no sustituye la prueba
+> con lector de pantalla real, pendiente para F05/F14.
 
 ## 9. Pruebas realizadas
 
@@ -281,14 +282,14 @@ Reglas:
 
 ## 10. Pendiente y riesgos
 
-| Pendiente                                         | Riesgo / mitigación                                                       |
-| ------------------------------------------------- | ------------------------------------------------------------------------- |
-| Prueba con VoiceOver (macOS/iOS) y NVDA (Windows) | Puede revelar orden de anuncios o nombres poco claros; se corrige en F05. |
-| Test con 5 usuarios representativos               | Requiere sesiones humanas; kit listo en `USABILITY_TEST_KIT.md`.          |
-| Matriz de navegadores reales                      | Safari/iOS y Firefox pueden diferir en `dialog`, `inert`, `dvh`.          |
-| Zoom 200 % en dispositivo físico                  | Verificado en Chromium emulado; falta prueba real.                        |
-| Foco dentro de `details` técnicos                 | Revisar que el resumen sea alcanzable y anunciado.                        |
-| Texto alternativo de la fotografía definitiva     | Se define en F05 con la imagen real.                                      |
+| Pendiente                                         | Riesgo / mitigación                                                           |
+| ------------------------------------------------- | ----------------------------------------------------------------------------- |
+| Prueba con VoiceOver (macOS/iOS) y NVDA (Windows) | Puede revelar orden de anuncios o nombres poco claros; se corrige en F05/F14. |
+| Test con 5 usuarios representativos               | Ejecutado y confirmado el 2026-12-12; cierre en `USABILITY_TEST_KIT.md`.      |
+| Matriz de navegadores reales                      | Safari/iOS y Firefox pueden diferir en `dialog`, `inert`, `dvh`.              |
+| Zoom 200 % en dispositivo físico                  | Verificado en Chromium emulado; falta prueba real.                            |
+| Foco dentro de `details` técnicos                 | Revisar que el resumen sea alcanzable y anunciado.                            |
+| Texto alternativo de la fotografía definitiva     | Se define en F05 con la imagen real.                                          |
 
 ## 11. Cómo mantenerlo
 

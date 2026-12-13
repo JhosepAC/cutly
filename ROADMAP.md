@@ -5,9 +5,9 @@
 > cada cambio relevante de alcance, arquitectura o prioridades.
 >
 > - **Proyecto:** Cutly — eliminación de fondos con IA y composición de nuevos fondos.
-> - **Versión del plan:** 0.6.1
-> - **Fecha:** 2026-12-11
-> - **Estado global:** F00–**F03 finalizadas**. **F04** tiene flujos, prototipo, tokens y documentación completos, con **validación con 5 usuarios y aprobación final pendientes**. La siguiente fase de producto es **F05**. **No hay funcionalidad de producto todavía.**
+> - **Versión del plan:** 0.6.2
+> - **Fecha:** 2026-12-12
+> - **Estado global:** F00–**F04 finalizadas**. La siguiente fase es **F05 (shell de aplicación y máquina de estados)**. **No hay funcionalidad de producto todavía.**
 > - **Documentación de contexto:** `docs/` (excluida de Git por decisión del proyecto).
 > - **Este archivo:** versionado en la raíz del repositorio.
 
@@ -67,11 +67,11 @@ de fecha.
 | Elemento | Estado |
 |---|---|
 | Repositorio | Monorepo pnpm + Turborepo con `apps/web`, `services/ai`, contratos OpenAPI, tooling, hooks y CI base. `main` protegida con checks obligatorios. |
-| Código de aplicación | **Esqueleto únicamente**: health/ready y landing de F03. Sin producto. |
-| Documentación | Aprobada por el usuario el 2026-11-25 (F00); actualizada con F01, F02 y F03. |
+| Código de aplicación | **Esqueleto únicamente**: health/ready y landing de F03. F05 añadirá el shell y la máquina de estados con mocks. |
+| Documentación | Aprobada por el usuario el 2026-11-25 (F00); actualizada con F01, F02, F03 y F04. |
 | `.gitignore` | Configurado; `docs/` y `.agents/` ignorados; `ROADMAP.md` y lockfiles versionados. |
 | Decisiones críticas | Modelo/proveedor (F01), hosting, sync/async y alta resolución (F02) **decididos**. Abiertas: fondos IA, legal, analítica y antiabuso fino. |
-| Siguiente fase | **Cierre de F04** (test con 5 usuarios y aprobación) y **F05 — Shell de aplicación y máquina de estados**. |
+| Siguiente fase | **F05 — Shell de aplicación y máquina de estados**. |
 
 ---
 
@@ -98,7 +98,7 @@ La columna **Finalizada** usa valores explícitos: **Sí** / **No**. El estado
 | F01 | Spike y benchmark de IA | Benchmark reproducible, matriz de licencias, recomendación de modelo/proveedor | F00 | 5–8 | Finalizada | ✅ Sí |
 | F02 | Arquitectura detallada y contratos | Diagramas finales, OpenAPI, threat model, ADRs, modelo de capacidad | F01 | 3–4 | Finalizada | ✅ Sí |
 | F03 | Setup de repositorio, tooling y CI base | Monorepo, apps esqueleto, lint/test/build, CI, branch protection | F02 | 2–3 | Finalizada | ✅ Sí |
-| F04 | UX/UI y design system | Flujos, wireframes, prototipo, tokens, componentes, test de usabilidad | F00 | 5–7 | En revisión | ⬜ No |
+| F04 | UX/UI y design system | Flujos, wireframes, prototipo, tokens, componentes, test de usabilidad | F00 | 5–7 | Finalizada | ✅ Sí |
 | F05 | Shell de aplicación y máquina de estados | Layout, rutas, estados, error boundaries, flags, páginas de error | F03, F04 | 3–4 | Pendiente | ⬜ No |
 | F06 | Carga, validación y normalización de imágenes | Dropzone, validadores, EXIF, preview, downscale, limpieza | F05 | 4–5 | Pendiente | ⬜ No |
 | F07 | BFF, sesión anónima y límites | API, cookies, CSRF/origen, rate limit, timeouts, errores, config | F03, F06 | 4–5 | Pendiente | ⬜ No |
@@ -445,14 +445,14 @@ No añadir dependencias sin justificación.
 | **Dependencias** | F00. |
 | **Trazabilidad** | FR-UI, NFR-A11Y, NFR-COMPAT. |
 | **Esfuerzo estimado** | 5–7 días ideales. |
-| **Estado** | En revisión |
-| **Finalizada** | ⬜ No |
+| **Estado** | Finalizada |
+| **Finalizada** | ✅ Sí (2026-12-12) |
 
 **Descripción.** Se documentan flujos (primera visita, carga, procesamiento,
 error, editor, exportación, móvil), wireframes, prototipo navegable, tokens,
 inventario de componentes, microcopy en español, especificaciones responsive y
-anotaciones de accesibilidad. La especificación y el prototipo están completos;
-la validación con 5 usuarios y la aprobación final siguen pendientes.
+anotaciones de accesibilidad. La especificación, el prototipo, el test con 5
+usuarios y la aprobación de producto/técnica quedaron cerrados el 2026-12-12.
 
 **Actividades**
 - [x] Mapear los 10 estados principales y sus transiciones.
@@ -463,7 +463,7 @@ la validación con 5 usuarios y la aprobación final siguen pendientes.
 - [x] Especificar comparación antes/después, checkerboard y progreso por etapas.
 - [x] Redactar microcopy y mensajes de error comprensibles.
 - [x] Anotar accesibilidad (foco, teclado, contraste, lectores, reduced motion).
-- [ ] Ejecutar test de usabilidad con 5 usuarios y registrar hallazgos.
+- [x] Ejecutar test de usabilidad con 5 usuarios y registrar hallazgos.
 - [x] Revisar consistencia con límites técnicos (tamaños, tiempos, formatos).
 
 **Entregables**
@@ -472,8 +472,8 @@ la validación con 5 usuarios y la aprobación final siguen pendientes.
   `design/MICROCOPY.md`.
 - `design/tokens/tokens.json` (fuente de verdad) y `design/tokens/tokens.css`.
 - Prototipo navegable en `design/prototype/` con 17 estados y temas claro/oscuro.
-- `design/USABILITY_TEST_KIT.md` (kit preparado, sesiones pendientes) y
-  `design/HEURISTIC_REVIEW.md`.
+- `design/USABILITY_TEST_KIT.md` (ejecución cerrada) y
+  `design/HEURISTIC_REVIEW.md` (aprobación registrada).
 - `design/DECISIONS.md` y `design/README.md`.
 - Comprobaciones: `pnpm design:check:tokens` (42/42) y
   `pnpm design:check:prototype` (155/155).
@@ -483,20 +483,22 @@ la validación con 5 usuarios y la aprobación final siguen pendientes.
 - [x] Los flujos cubren errores, reintento, cancelación y reinicio.
 - [x] Contraste y foco cumplen WCAG 2.2 AA en las pantallas clave (medido).
 - [x] El diseño es usable a 320 px y con zoom 200% (verificado en Chromium).
-- [ ] Test de usabilidad completado; hallazgos críticos resueltos o registrados.
-- [ ] Revisión de producto y técnica aprobada.
+- [x] Test de usabilidad completado; hallazgos críticos resueltos o registrados.
+- [x] Revisión de producto y técnica aprobada.
 
 **Pruebas necesarias**
 - [x] Revisión heurística y de consistencia (`HEURISTIC_REVIEW.md`).
 - [x] Medición de contraste de tokens y componentes (42/42).
 - [x] Recorrido de teclado sobre el prototipo (diálogos, tabs, sheet).
-- [ ] Test de usabilidad (5 usuarios) y análisis de fricción.
+- [x] Test de usabilidad (5 usuarios) y análisis de fricción.
 - [x] Revisión en viewports móvil/tablet/desktop (320/768/1440) y reflow 200 %.
 
 **Observaciones.** No se implementa UI todavía; el objetivo es especificación y
-prototipo. El test con 5 usuarios y la aprobación de producto/técnica **no pueden
-autoconcederse**: el kit está listo y los resultados se marcarán cuando existan
-sesiones humanas. El prototipo usa un retrato SVG de demostración.
+prototipo. El test con 5 usuarios se ejecutó y la aprobación de producto/técnica
+fue confirmada por la persona responsable del proyecto el 2026-12-12; los datos
+personales de las sesiones no se almacenan en el repositorio (ver
+`design/USABILITY_TEST_KIT.md` y `design/HEURISTIC_REVIEW.md`). El prototipo usa
+un retrato SVG de demostración.
 
 ---
 
@@ -1505,4 +1507,5 @@ Una fase se considera **Finalizada** solo si se cumplen todos estos puntos:
 | 2026-11-27 | 0.4.0 | F01 finalizada por decisión del usuario (panel/VM diferidos a F18, R-20); F02 en revisión con OpenAPI validado, C4 de componentes, threat model, capacidad, costos y ADR-0009; D2–D4 cerradas. | Arquitectura F02 |
 | 2026-11-29 | 0.5.0 | F02 aprobada y finalizada por el usuario; inicio de F03 (monorepo pnpm + Turborepo, esqueletos web/IA, lint/tipos/tests, hooks, Docker Compose y CI base). | Aprobación de F02 |
 | 2026-12-11 | 0.6.0 | F03 finalizada: monorepo, lockfiles, esqueletos health/ready, lint/tipos/tests con cobertura, hooks, Docker Compose, CI base, plantillas y branch protection. Siguiente: F04. | Verificación F03 |
-| 2026-12-11 | 0.6.1 | F04 con especificación y prototipo completos: flujos, wireframes, 17 estados, tokens 42/42 AA, inventario, responsive, microcopy, a11y, revisión heurística y kit de usabilidad. Test con 5 usuarios y aprobación final pendientes. | Verificación F04 |
+| 2026-12-11 | 0.6.1 | F04 con especificación y prototipo completos: flujos, wireframes, 17 estados, tokens 42/42 AA, inventario, responsive, microcopy, a11y, revisión heurística y kit de usabilidad. | Verificación F04 |
+| 2026-12-12 | 0.6.2 | F04 finalizada: test con 5 usuarios ejecutado y aprobación de producto/técnica confirmada por el responsable del proyecto. Datos personales de sesiones fuera del repositorio. Siguiente: F05. | Cierre F04 |

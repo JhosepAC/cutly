@@ -174,11 +174,12 @@ Cubre:
 - Un único bloque de panel visible por estado (excepto landing/invalid/privacy).
 - Estructura accesible, diálogos, focus trap del sheet, tabs y reduced motion.
 
-Pendiente de validación humana:
+Validación con usuarios: confirmada el 2026-12-12. Siguen pendientes las pruebas
+técnicas de plataforma:
 
 - Matriz real de navegadores (Safari/iOS, Firefox, Chrome Android).
 - Prueba con lectores de pantalla (VoiceOver, NVDA).
-- Prueba con usuarios a 320 px y con zoom 200 % en dispositivos reales.
+- Zoom 200 % y 320 px en dispositivos físicos.
 
 ## 11. Límites conocidos
 
@@ -188,5 +189,5 @@ Pendiente de validación humana:
   el layout, pero las métricas exactas pueden variar.
 - El bottom sheet usa `dvh`; navegadores antiguos sin `dvh` caen a `vh` y pueden
   dejar una franja, aceptable para F04.
-- La validación con 5 usuarios y la aprobación final siguen pendientes y se
-  registran en `USABILITY_TEST_KIT.md` y `HEURISTIC_REVIEW.md`.
+- La validación con 5 usuarios y la aprobación final quedaron confirmadas el
+  2026-12-12 y se registran en `USABILITY_TEST_KIT.md` y `HEURISTIC_REVIEW.md`.

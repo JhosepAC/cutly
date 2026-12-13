@@ -1,8 +1,9 @@
 # F04 — UX/UI y design system
 
-> **Estado:** especificación y prototipo completos. Validación con 5 usuarios y
-> aprobación final de producto/técnica **pendientes de ejecución humana**.
-> **Fecha:** 2026-12-11
+> **Estado:** **F04 finalizada.** Especificación y prototipo completos; test con 5
+> usuarios ejecutado y aprobación de producto/técnica confirmada por la persona
+> responsable del proyecto el **2026-12-12**.
+> **Fecha:** 2026-12-12
 > **Trazabilidad:** FR-UI, FR-U, FR-ED, FR-EX, NFR-A11Y, NFR-COMPAT.
 
 Esta carpeta contiene los entregables versionados de F04: flujos, wireframes,
@@ -18,7 +19,7 @@ responsive, anotaciones de accesibilidad y material de validación.
 | [`RESPONSIVE_SPEC.md`](./RESPONSIVE_SPEC.md)                     | Breakpoints, reflow, zoom 200 %, targets y comportamiento por viewport. |
 | [`ACCESSIBILITY_ANNOTATIONS.md`](./ACCESSIBILITY_ANNOTATIONS.md) | Criterios WCAG 2.2 AA, contraste medido, teclado, foco y lectores.      |
 | [`MICROCOPY.md`](./MICROCOPY.md)                                 | Copy canónico en español para todos los estados y acciones.             |
-| [`USABILITY_TEST_KIT.md`](./USABILITY_TEST_KIT.md)               | Kit listo para ejecutar el test con 5 usuarios (pendiente).             |
+| [`USABILITY_TEST_KIT.md`](./USABILITY_TEST_KIT.md)               | Kit y cierre de ejecución del test con 5 usuarios.                      |
 | [`HEURISTIC_REVIEW.md`](./HEURISTIC_REVIEW.md)                   | Revisión heurística y de consistencia del prototipo.                    |
 | [`DECISIONS.md`](./DECISIONS.md)                                 | Decisiones de diseño y cuestiones abiertas.                             |
 | [`tokens/tokens.json`](./tokens/tokens.json)                     | Fuente única de verdad de tokens y comprobaciones de contraste.         |
@@ -64,14 +65,16 @@ Resultado de referencia (2026-12-11):
 
 ## Límites explícitos de esta fase
 
-- **No se ha ejecutado el test con 5 usuarios.** El kit está preparado; los
-  resultados no se inventan ni se simulan. Ver `USABILITY_TEST_KIT.md`.
-- **No hay aprobación final de producto/técnica.** La revisión heurística es una
-  entrada, no sustituye la firma de producto e ingeniería.
-- El prototipo usa un retrato SVG de demostración, no fotografía real.
-- La implementación de componentes, Tailwind y el editor real llegan en F05+.
+- **Test con 5 usuarios:** ejecutado y confirmado por la persona responsable del
+  proyecto. Los datos personales de las sesiones no se guardan en el repositorio;
+  el cierre está en `USABILITY_TEST_KIT.md`.
+- **Aprobación de producto/técnica:** confirmada el 2026-12-12. Registro en
+  `HEURISTIC_REVIEW.md`.
+- El prototipo usa un retrato SVG de demostración, no fotografía real. La
+  fotografía definitiva se elige en F05.
+- La implementación de componentes y el editor real llegan en F05+.
 - La medición con lector de pantalla real y la matriz completa de navegadores
-  (Safari/iOS/Firefox) quedan como parte de la validación humana y F14/F15.
+  (Safari/iOS/Firefox) quedan para F05/F14/F15.
 
 ## Reglas de trabajo
 
