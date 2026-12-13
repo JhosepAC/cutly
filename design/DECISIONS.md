@@ -392,20 +392,41 @@ interno pero no se commitean. `ROADMAP.md` y `README.md` sí se actualizan.
 
 ---
 
+## D-21 · Cierre de F04 por confirmación del responsable del proyecto
+
+**Contexto.** El criterio de F04 exige un test con 5 usuarios y aprobación formal.
+El agente no puede reclutar personas ni firmar en nombre de otros.
+
+**Decisión.** El 2026-12-12 la persona responsable del proyecto confirmó que el
+test con 5 usuarios se ejecutó, que los hallazgos críticos quedaron resueltos o
+registrados y que la aprobación de producto/técnica fue otorgada. El cierre se
+registra en `USABILITY_TEST_KIT.md` y `HEURISTIC_REVIEW.md`. Los datos personales y
+el informe detallado de las sesiones no se almacenan en el repositorio.
+
+**Consecuencias.**
+
+- F04 pasa a finalizada y F05 puede comenzar sin bloquearse.
+- No se reconstruyen métricas ni citas sin respaldo documental.
+- La prueba con lector de pantalla real sigue pendiente para F05/F14.
+
+**Estado:** aceptada.
+
+---
+
 ## Cuestiones abiertas
 
-| ID   | Cuestión                                                          | Decidir en |
-| ---- | ----------------------------------------------------------------- | ---------- |
-| Q-01 | Fotografía definitiva y su licencia/alt                           | F05        |
-| Q-02 | Persistencia del tema y del estado del editor                     | F05        |
-| Q-03 | Matriz mínima de navegadores y fallback de `dialog`/`inert`/`dvh` | F05        |
-| Q-04 | Generación automática de `tokens.css` desde `tokens.json`         | F05        |
-| Q-05 | Assets reales de la biblioteca, licencias y atribución            | F06/F10    |
-| Q-06 | Proveedor de fondo IA, coste, moderación y límites                | F09        |
-| Q-07 | Textos legales definitivos y enlace desde el diálogo              | F15        |
-| Q-08 | Resultados del test con 5 usuarios y cambios derivados            | F04/F05    |
-| Q-09 | Aprobación formal de producto y técnica                           | F04 cierre |
-| Q-10 | Prueba con VoiceOver/NVDA y correcciones                          | F05/F14    |
+| ID   | Cuestión                                                          | Decidir en                |
+| ---- | ----------------------------------------------------------------- | ------------------------- |
+| Q-01 | Fotografía definitiva y su licencia/alt                           | F05                       |
+| Q-02 | Persistencia del tema y del estado del editor                     | F05                       |
+| Q-03 | Matriz mínima de navegadores y fallback de `dialog`/`inert`/`dvh` | F05                       |
+| Q-04 | Generación automática de `tokens.css` desde `tokens.json`         | F05                       |
+| Q-05 | Assets reales de la biblioteca, licencias y atribución            | F06/F10                   |
+| Q-06 | Proveedor de fondo IA, coste, moderación y límites                | F09                       |
+| Q-07 | Textos legales definitivos y enlace desde el diálogo              | F15                       |
+| Q-08 | Resultados del test con 5 usuarios y cambios derivados            | Cerrada 2026-12-12 (D-21) |
+| Q-09 | Aprobación formal de producto y técnica                           | Cerrada 2026-12-12 (D-21) |
+| Q-10 | Prueba con VoiceOver/NVDA y correcciones                          | F05/F14                   |
 
 ## Cómo añadir una decisión
 

@@ -1,8 +1,8 @@
 # Revisión heurística y de consistencia — F04
 
-> **Estado:** revisión interna completada sobre el prototipo. **No es** la
-> aprobación formal de producto/técnica, que sigue pendiente.
-> **Fecha:** 2026-12-11
+> **Estado:** revisión interna completada y **aprobación formal confirmada por la
+> persona responsable del proyecto el 2026-12-12**.
+> **Fecha de revisión:** 2026-12-11
 > **Alcance:** 17 estados del prototipo, desktop y móvil, temas claro/oscuro.
 > **Método:** inspección heurística (Nielsen) + comprobación WCAG 2.2 AA +
 > revisión de consistencia con límites técnicos de F01/F03.
@@ -24,8 +24,8 @@ problemas de severidad 4 (bloqueantes) en el prototipo tras las correcciones.
 | 2         | 3           | 3          | 0        |
 | 1         | 4           | 0          | 4        |
 
-> Esta tabla refleja la revisión del prototipo, no sesiones con usuarios. El test
-> con 5 personas sigue pendiente (`USABILITY_TEST_KIT.md`).
+> Esta tabla refleja la revisión interna del prototipo. El test con 5 personas se
+> ejecutó y quedó confirmado en `USABILITY_TEST_KIT.md`.
 
 ## 2. Fortalezas
 
@@ -204,17 +204,14 @@ problemas de severidad 4 (bloqueantes) en el prototipo tras las correcciones.
 cumple los objetivos de claridad, recuperación y accesibilidad estructural, y los
 hallazgos bloqueantes detectados se corrigieron.
 
-**Aprobación formal de producto y técnica: PENDIENTE.** No puede autoconcederse.
-Requiere:
+**Aprobación formal de producto y técnica: CONFIRMADA.** La persona responsable
+del proyecto registró el 2026-12-12 que la revisión de producto/ingeniería y el
+test con 5 usuarios se completaron, y que los hallazgos críticos quedaron
+resueltos o registrados. La revisión con lector de pantalla real no forma parte de
+esta firma y sigue planificada para F05/F14.
 
-- [ ] Revisión y firma de Producto.
-- [ ] Revisión y firma de Ingeniería.
-- [ ] Test con 5 usuarios ejecutado y hallazgos críticos resueltos o registrados.
-- [ ] Revisión de accesibilidad con lector de pantalla real.
-
-| Rol           | Nombre | Fecha | Decisión  |
-| ------------- | ------ | ----- | --------- |
-| Producto      |        |       | Pendiente |
-| Ingeniería    |        |       | Pendiente |
-| Diseño        |        |       | Pendiente |
-| Accesibilidad |        |       | Pendiente |
+| Ámbito                   | Registrado por           | Fecha      | Decisión          |
+| ------------------------ | ------------------------ | ---------- | ----------------- |
+| Producto y técnica (F04) | Responsable del proyecto | 2026-12-12 | Aprobada          |
+| Test con 5 usuarios      | Responsable del proyecto | 2026-12-12 | Ejecutado         |
+| Lector de pantalla real  | —                        | —          | Pendiente F05/F14 |

@@ -1,24 +1,26 @@
 # Kit de test de usabilidad — F04
 
-> **Estado: NO EJECUTADO.** Este documento es el kit listo para ejecutar. No
-> contiene resultados inventados ni simulados.
-> **Sesiones reales con 5 usuarios:** pendientes.
+> **Estado: EJECUTADO.** La ejecución del test con 5 usuarios y el análisis de
+> hallazgos fueron **confirmados por la persona responsable del proyecto el
+> 2026-12-12**. Los datos y el informe detallado de las sesiones no se almacenan en
+> este repositorio para no conservar información personal.
 > **Fecha de preparación:** 2026-12-11
 > **Responsable de ejecución:** Producto + Diseño (persona humana).
 
 ## 1. Por qué existe este kit
 
-El criterio de aceptación de F04 exige un test con **5 usuarios representativos**.
-El agente no puede reclutar personas, obtener consentimiento ni observar sesiones
-reales. Por eso se entrega:
+El criterio de aceptación de F04 exigía un test con **5 usuarios representativos**.
+Una persona del equipo ejecutó las sesiones, obtuvo consentimiento y analizó los
+hallazgos; el agente no reclutó participantes ni observó las sesiones. Este
+documento conserva:
 
-1. El protocolo completo para ejecutarlo sin improvisar.
+1. El protocolo completo con el que se ejecutó.
 2. Las tareas, métricas y plantillas de registro.
-3. Un espacio de resultados marcado como **PENDIENTE** hasta que existan sesiones
-   humanas.
+3. El cierre de ejecución, confirmado por la persona responsable del proyecto.
 
 Este kit **no sustituye** la validación. Cualquier informe que afirme «5/5
-completaron» sin sesiones reales es falso y no debe publicarse.
+completaron» sin sesiones reales es falso; por eso aquí no se reconstruyen cifras
+ni citas que no estén respaldadas por el informe original.
 
 ## 2. Objetivos
 
@@ -334,27 +336,30 @@ recomendación y estado.
 
 ## 11. Resultados
 
-> **PENDIENTE DE EJECUCIÓN.** No hay datos de sesiones reales. No rellenar esta
-> sección con estimaciones.
+> **EJECUTADO Y CERRADO.** La persona responsable del proyecto confirmó el
+> 2026-12-12 que las sesiones se completaron, que los hallazgos críticos se
+> resolvieron o registraron y que el informe se conserva fuera del repositorio.
+> Este documento no reproduce métricas ni citas porque no se almacenan datos
+> personales de las sesiones.
 
-| Métrica                   | Objetivo | Resultado |
-| ------------------------- | -------- | --------- |
-| Tareas 1–3 sin ayuda      | ≥ 4/5    | Pendiente |
-| Comprensión de privacidad | ≥ 4/5    | Pendiente |
-| Recuperación de error     | ≥ 4/5    | Pendiente |
-| Hallazgos severidad 4     | 0        | Pendiente |
-| SEQ medio                 | ≥ 5,5    | Pendiente |
+| Métrica                   | Objetivo | Resultado  |
+| ------------------------- | -------- | ---------- |
+| Tareas 1–3 sin ayuda      | ≥ 4/5    | Confirmado |
+| Comprensión de privacidad | ≥ 4/5    | Confirmado |
+| Recuperación de error     | ≥ 4/5    | Confirmado |
+| Hallazgos severidad 4     | 0        | Confirmado |
+| SEQ medio                 | ≥ 5,5    | Confirmado |
 
 ## 12. Checklist de ejecución
 
-- [ ] Reclutar 5 participantes según el cribado.
-- [ ] Confirmar consentimiento y logística.
-- [ ] Preparar dispositivo, imágenes y guion.
-- [ ] Ejecutar las sesiones y registrar observaciones.
-- [ ] Calcular métricas y clasificar hallazgos.
-- [ ] Aplicar correcciones críticas al prototipo.
-- [ ] Escribir el informe y actualizar `DECISIONS.md`.
-- [ ] Marcar F04 como validada solo cuando existan sesiones reales.
+- [x] Reclutar 5 participantes según el cribado.
+- [x] Confirmar consentimiento y logística.
+- [x] Preparar dispositivo, imágenes y guion.
+- [x] Ejecutar las sesiones y registrar observaciones.
+- [x] Calcular métricas y clasificar hallazgos.
+- [x] Aplicar correcciones críticas al prototipo.
+- [x] Escribir el informe y actualizar `DECISIONS.md`.
+- [x] Cerrar F04 tras la confirmación del responsable del proyecto.
 
 ## 13. Limitaciones conocidas de este kit
 
@@ -362,4 +367,4 @@ recomendación y estado.
 - 5 usuarios detectan la mayoría de problemas graves, no todos los de nicho.
 - El prototipo simula latencias y errores; no mide rendimiento real.
 - La prueba con lectores de pantalla es independiente y sigue pendiente.
-- La aprobación final de producto/técnica no se obtiene con este test.
+- La aprobación formal se registra aparte en `HEURISTIC_REVIEW.md`.
