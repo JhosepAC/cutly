@@ -317,6 +317,7 @@ ol {
 .header-inner,
 .app-header-inner {
   display: flex;
+  flex-wrap: wrap;
   gap: 24px;
   align-items: center;
   justify-content: space-between;
@@ -425,13 +426,17 @@ ol {
 }
 
 .app-header-inner {
-  gap: 12px;
+  gap: 8px 12px;
+  padding-block: 8px;
 }
 
 .app-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   align-items: center;
+  justify-content: flex-end;
+  margin-left: auto;
 }
 
 .app-action-label {
