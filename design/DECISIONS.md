@@ -413,20 +413,65 @@ el informe detallado de las sesiones no se almacenan en el repositorio.
 
 ---
 
+## D-22 · Máquina de estados con unión discriminada y store externo
+
+**Contexto.** F05 necesita un estado global tipado para el workspace sin añadir
+una dependencia de estado y sin mezclar lógica de dominio con React.
+
+**Decisión.** La máquina vive en `apps/web/src/lib/state/machine.ts` como unión
+discriminada y función pura `transition`. El store es un singleton mínimo
+(`subscribe`/`getSnapshot`/`dispatch`) consumido con
+`useSyncExternalStore`. Las transiciones inválidas lanzan
+`InvalidTransitionError`; el store las registra sin cambiar el estado. La UI solo
+envía eventos.
+
+**Consecuencias.**
+
+- La máquina se prueba sin DOM y sin timers.
+- F06 puede sustituir el singleton por un store por sesión sin reescribir reglas.
+- Los mocks y sus timings quedan aislados en la UI de demo.
+- Añadir un estado exige actualizar `STATE_MACHINE.md`, la máquina y sus tests.
+
+**Estado:** aceptada.
+
+---
+
+## D-23 · Integración de tokens con Tailwind 4
+
+**Contexto.** Los tokens de F04 son variables CSS con nombres `--color-*`,
+`--font-*`, etc. Tailwind 4 usa los mismos namespaces en `@theme`.
+
+**Decisión.** `apps/web/src/app/globals.css` importa `design/tokens/tokens.css`
+y declara un mapa `@theme inline` con nombres semánticos distintos
+(`--color-canvas`, `--color-ink`, `--color-line`, `--color-brand`) para evitar
+referencias circulares. Los componentes consumen utilidades (`bg-canvas`,
+`text-ink`) y variables de layout/radius.
+
+**Consecuencias.**
+
+- Tema claro/oscuro/sistema funciona con los tokens existentes.
+- No se introducen hex en componentes de producto; los fondos de demostración
+  viven en `mock-flow.ts` y están etiquetados como mocks.
+- La generación automática de `tokens.css` desde `tokens.json` sigue pendiente.
+
+**Estado:** aceptada.
+
+---
+
 ## Cuestiones abiertas
 
-| ID   | Cuestión                                                          | Decidir en                |
-| ---- | ----------------------------------------------------------------- | ------------------------- |
-| Q-01 | Fotografía definitiva y su licencia/alt                           | F05                       |
-| Q-02 | Persistencia del tema y del estado del editor                     | F05                       |
-| Q-03 | Matriz mínima de navegadores y fallback de `dialog`/`inert`/`dvh` | F05                       |
-| Q-04 | Generación automática de `tokens.css` desde `tokens.json`         | F05                       |
-| Q-05 | Assets reales de la biblioteca, licencias y atribución            | F06/F10                   |
-| Q-06 | Proveedor de fondo IA, coste, moderación y límites                | F09                       |
-| Q-07 | Textos legales definitivos y enlace desde el diálogo              | F15                       |
-| Q-08 | Resultados del test con 5 usuarios y cambios derivados            | Cerrada 2026-12-12 (D-21) |
-| Q-09 | Aprobación formal de producto y técnica                           | Cerrada 2026-12-12 (D-21) |
-| Q-10 | Prueba con VoiceOver/NVDA y correcciones                          | F05/F14                   |
+| ID   | Cuestión                                                          | Decidir en                                          |
+| ---- | ----------------------------------------------------------------- | --------------------------------------------------- |
+| Q-01 | Fotografía definitiva y su licencia/alt                           | F05                                                 |
+| Q-02 | Persistencia del tema y del estado del editor                     | Tema: cerrada (D-22/D-23); editor en memoria en F05 |
+| Q-03 | Matriz mínima de navegadores y fallback de `dialog`/`inert`/`dvh` | F05                                                 |
+| Q-04 | Generación automática de `tokens.css` desde `tokens.json`         | F05                                                 |
+| Q-05 | Assets reales de la biblioteca, licencias y atribución            | F06/F10                                             |
+| Q-06 | Proveedor de fondo IA, coste, moderación y límites                | F09                                                 |
+| Q-07 | Textos legales definitivos y enlace desde el diálogo              | F15                                                 |
+| Q-08 | Resultados del test con 5 usuarios y cambios derivados            | Cerrada 2026-12-12 (D-21)                           |
+| Q-09 | Aprobación formal de producto y técnica                           | Cerrada 2026-12-12 (D-21)                           |
+| Q-10 | Prueba con VoiceOver/NVDA y correcciones                          | F05/F14                                             |
 
 ## Cómo añadir una decisión
 

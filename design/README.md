@@ -1,20 +1,22 @@
-# F04 — UX/UI y design system
+# F04–F05 — UX/UI, design system y shell
 
-> **Estado:** **F04 finalizada.** Especificación y prototipo completos; test con 5
-> usuarios ejecutado y aprobación de producto/técnica confirmada por la persona
-> responsable del proyecto el **2026-12-12**.
+> **Estado:** **F04 y F05 finalizadas.** F04 dejó especificación, prototipo y
+> tokens; F05 implementó el shell y la máquina de estados con mocks. Test con 5
+> usuarios y aprobación de producto/técnica confirmados el **2026-12-12**.
 > **Fecha:** 2026-12-12
-> **Trazabilidad:** FR-UI, FR-U, FR-ED, FR-EX, NFR-A11Y, NFR-COMPAT.
+> **Trazabilidad:** FR-UI, FR-U, FR-ED, FR-EX, FR-SYS, NFR-A11Y, NFR-COMPAT.
 
-Esta carpeta contiene los entregables versionados de F04: flujos, wireframes,
-prototipo navegable, tokens, inventario de componentes, microcopy, especificación
-responsive, anotaciones de accesibilidad y material de validación.
+Esta carpeta contiene los entregables versionados de F04 y la documentación de
+implementación de F05: flujos, wireframes, prototipo navegable, tokens,
+inventario de componentes, microcopy, especificación responsive, anotaciones de
+accesibilidad, material de validación y contrato de la máquina de estados.
 
 ## Contenido
 
 | Documento                                                        | Qué contiene                                                            |
 | ---------------------------------------------------------------- | ----------------------------------------------------------------------- |
 | [`WIREFRAMES.md`](./WIREFRAMES.md)                               | Mapa de estados, wireframes desktop/móvil y transiciones.               |
+| [`STATE_MACHINE.md`](./STATE_MACHINE.md)                         | Implementación F05: estados, eventos, store, mocks y pruebas.           |
 | [`COMPONENT_INVENTORY.md`](./COMPONENT_INVENTORY.md)             | Componentes, variantes, estados y contrato de accesibilidad.            |
 | [`RESPONSIVE_SPEC.md`](./RESPONSIVE_SPEC.md)                     | Breakpoints, reflow, zoom 200 %, targets y comportamiento por viewport. |
 | [`ACCESSIBILITY_ANNOTATIONS.md`](./ACCESSIBILITY_ANNOTATIONS.md) | Criterios WCAG 2.2 AA, contraste medido, teclado, foco y lectores.      |
@@ -72,9 +74,13 @@ Resultado de referencia (2026-12-11):
   `HEURISTIC_REVIEW.md`.
 - El prototipo usa un retrato SVG de demostración, no fotografía real. La
   fotografía definitiva se elige en F05.
-- La implementación de componentes y el editor real llegan en F05+.
+- F05 implementa las primitivas, layout, feedback y estados del inventario. Los
+  tabs completos, `RadioCard`, `CompareSlider` avanzado y el editor real se
+  completan en F06+.
 - La medición con lector de pantalla real y la matriz completa de navegadores
-  (Safari/iOS/Firefox) quedan para F05/F14/F15.
+  (Safari/iOS/Firefox) siguen pendientes para F14/F15.
+- La integración de tokens es manual; la generación automática desde
+  `tokens.json` sigue abierta.
 
 ## Reglas de trabajo
 

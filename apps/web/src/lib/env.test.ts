@@ -6,6 +6,9 @@ describe("parseEnv", () => {
     expect(parseEnv({})).toEqual({
       NODE_ENV: "development",
       NEXT_PUBLIC_APP_NAME: "Cutly",
+      FEATURE_AI_BACKGROUNDS: false,
+      FEATURE_MANAGED_FALLBACK: false,
+      FEATURE_IDEMPOTENCY: false,
     });
   });
 
@@ -20,6 +23,18 @@ describe("parseEnv", () => {
     expect(env.AI_SERVICE_TOKEN).toBe("0123456789abcdef");
   });
 
+  it("parses feature flags from strings", () => {
+    const env = parseEnv({
+      FEATURE_AI_BACKGROUNDS: "true",
+      FEATURE_MANAGED_FALLBACK: "false",
+      FEATURE_IDEMPOTENCY: "true",
+    });
+
+    expect(env.FEATURE_AI_BACKGROUNDS).toBe(true);
+    expect(env.FEATURE_MANAGED_FALLBACK).toBe(false);
+    expect(env.FEATURE_IDEMPOTENCY).toBe(true);
+  });
+
   it("rejects an invalid AI service URL", () => {
     expect(() => parseEnv({ AI_SERVICE_URL: "not-a-url" })).toThrow(/AI_SERVICE_URL/);
   });
@@ -30,5 +45,9 @@ describe("parseEnv", () => {
 
   it("rejects an unknown environment", () => {
     expect(() => parseEnv({ NODE_ENV: "staging" })).toThrow(/NODE_ENV/);
+  });
+
+  it("rejects a non-boolean feature flag", () => {
+    expect(() => parseEnv({ FEATURE_AI_BACKGROUNDS: "yes" })).toThrow(/FEATURE_AI_BACKGROUNDS/);
   });
 });

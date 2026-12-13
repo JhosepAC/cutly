@@ -5,9 +5,9 @@
 > cada cambio relevante de alcance, arquitectura o prioridades.
 >
 > - **Proyecto:** Cutly — eliminación de fondos con IA y composición de nuevos fondos.
-> - **Versión del plan:** 0.6.2
+> - **Versión del plan:** 0.7.0
 > - **Fecha:** 2026-12-12
-> - **Estado global:** F00–**F04 finalizadas**. La siguiente fase es **F05 (shell de aplicación y máquina de estados)**. **No hay funcionalidad de producto todavía.**
+> - **Estado global:** F00–**F05 finalizadas**. La siguiente fase es **F06 (carga, validación y normalización de imágenes)**. El producto real todavía no procesa imágenes.
 > - **Documentación de contexto:** `docs/` (excluida de Git por decisión del proyecto).
 > - **Este archivo:** versionado en la raíz del repositorio.
 
@@ -67,11 +67,11 @@ de fecha.
 | Elemento | Estado |
 |---|---|
 | Repositorio | Monorepo pnpm + Turborepo con `apps/web`, `services/ai`, contratos OpenAPI, tooling, hooks y CI base. `main` protegida con checks obligatorios. |
-| Código de aplicación | **Esqueleto únicamente**: health/ready y landing de F03. F05 añadirá el shell y la máquina de estados con mocks. |
-| Documentación | Aprobada por el usuario el 2026-11-25 (F00); actualizada con F01, F02, F03 y F04. |
+| Código de aplicación | Shell navegable (landing, workspace demo, privacidad, offline, 404/500), máquina de estados tipada, store y cliente de configuración. Los estados de carga/proceso/resultado son **mocks explícitos**. |
+| Documentación | Aprobada por el usuario el 2026-11-25 (F00); actualizada con F01–F05. |
 | `.gitignore` | Configurado; `docs/` y `.agents/` ignorados; `ROADMAP.md` y lockfiles versionados. |
 | Decisiones críticas | Modelo/proveedor (F01), hosting, sync/async y alta resolución (F02) **decididos**. Abiertas: fondos IA, legal, analítica y antiabuso fino. |
-| Siguiente fase | **F05 — Shell de aplicación y máquina de estados**. |
+| Siguiente fase | **F06 — Carga, validación y normalización de imágenes**. |
 
 ---
 
@@ -99,7 +99,7 @@ La columna **Finalizada** usa valores explícitos: **Sí** / **No**. El estado
 | F02 | Arquitectura detallada y contratos | Diagramas finales, OpenAPI, threat model, ADRs, modelo de capacidad | F01 | 3–4 | Finalizada | ✅ Sí |
 | F03 | Setup de repositorio, tooling y CI base | Monorepo, apps esqueleto, lint/test/build, CI, branch protection | F02 | 2–3 | Finalizada | ✅ Sí |
 | F04 | UX/UI y design system | Flujos, wireframes, prototipo, tokens, componentes, test de usabilidad | F00 | 5–7 | Finalizada | ✅ Sí |
-| F05 | Shell de aplicación y máquina de estados | Layout, rutas, estados, error boundaries, flags, páginas de error | F03, F04 | 3–4 | Pendiente | ⬜ No |
+| F05 | Shell de aplicación y máquina de estados | Layout, rutas, estados, error boundaries, flags, páginas de error | F03, F04 | 3–4 | Finalizada | ✅ Sí |
 | F06 | Carga, validación y normalización de imágenes | Dropzone, validadores, EXIF, preview, downscale, limpieza | F05 | 4–5 | Pendiente | ⬜ No |
 | F07 | BFF, sesión anónima y límites | API, cookies, CSRF/origen, rate limit, timeouts, errores, config | F03, F06 | 4–5 | Pendiente | ⬜ No |
 | F08 | Motor de eliminación de fondos | Servicio Python, adaptador rembg, modelo, Docker, fallback | F01, F07 | 6–8 | Pendiente | ⬜ No |
@@ -512,8 +512,8 @@ un retrato SVG de demostración.
 | **Dependencias** | F03, F04. |
 | **Trazabilidad** | FR-UI, FR-SYS. |
 | **Esfuerzo estimado** | 3–4 días ideales. |
-| **Estado** | Pendiente |
-| **Finalizada** | ⬜ No |
+| **Estado** | Finalizada |
+| **Finalizada** | ✅ Sí (2026-12-12) |
 
 **Descripción.** Se construye el layout, las rutas, los error boundaries, la
 máquina de estados (discriminated union + store), el cliente de configuración,
@@ -521,14 +521,14 @@ el módulo de feature flags, la analítica mínima sin PII y las páginas 404/50
 El flujo se navega con mocks de carga/procesamiento/resultado.
 
 **Actividades**
-- [ ] Implementar layout, header, footer, skip link y tema.
-- [ ] Definir y tipar la máquina de estados y sus transiciones válidas.
-- [ ] Implementar store (Zustand o equivalente) sin lógica de dominio.
-- [ ] Crear error boundaries y páginas 404/500/offline.
-- [ ] Implementar cliente de `/api/v1/config` y feature flags.
-- [ ] Crear mocks de upload/procesamiento/resultado para navegar el flujo.
-- [ ] Añadir analítica privacy-friendly (sin imágenes ni PII) tras consentimiento si aplica.
-- [ ] Cubrir transiciones y componentes con tests.
+- [x] Implementar layout, header, footer, skip link y tema.
+- [x] Definir y tipar la máquina de estados y sus transiciones válidas.
+- [x] Implementar store (`useSyncExternalStore`, equivalente a Zustand) sin lógica de dominio.
+- [x] Crear error boundaries y páginas 404/500/offline.
+- [x] Implementar cliente de `/api/v1/config` y feature flags.
+- [x] Crear mocks de upload/procesamiento/resultado para navegar el flujo.
+- [x] Añadir analítica privacy-friendly (sin imágenes ni PII) tras consentimiento si aplica.
+- [x] Cubrir transiciones y componentes con tests.
 
 **Entregables**
 - Shell navegable y responsive.
@@ -538,11 +538,11 @@ El flujo se navega con mocks de carga/procesamiento/resultado.
 - Tests de transiciones y smoke E2E.
 
 **Criterios de aceptación**
-- [ ] Todos los estados se alcanzan con mocks y no hay callejones sin salida.
-- [ ] Las transiciones inválidas están bloqueadas y testeadas.
-- [ ] La app funciona con teclado y tiene foco visible.
-- [ ] El shell no incluye lógica de IA ni composición.
-- [ ] Tests y build verdes.
+- [x] Todos los estados se alcanzan con mocks y no hay callejones sin salida.
+- [x] Las transiciones inválidas están bloqueadas y testeadas.
+- [x] La app funciona con teclado y tiene foco visible.
+- [x] El shell no incluye lógica de IA ni composición.
+- [x] Tests y build verdes.
 
 **Pruebas necesarias**
 - Unit tests de la máquina de estados (todas las transiciones).
@@ -551,8 +551,11 @@ El flujo se navega con mocks de carga/procesamiento/resultado.
 - Auditoría axe inicial.
 - Revisión responsive.
 
-**Observaciones.** Los mocks deben ser explícitos y no confundirse con
-funcionalidad real. La máquina de estados será la base de F06–F13.
+**Observaciones.** Los mocks están etiquetados en la UI y en
+`design/STATE_MACHINE.md`. La máquina de estados es la base de F06–F13; la
+validación real de archivos, la IA y la composición quedan fuera de F05. La
+integración de tokens se hizo con Tailwind 4 (`@theme inline`) sobre
+`design/tokens/tokens.css`.
 
 ---
 
@@ -1509,3 +1512,4 @@ Una fase se considera **Finalizada** solo si se cumplen todos estos puntos:
 | 2026-12-11 | 0.6.0 | F03 finalizada: monorepo, lockfiles, esqueletos health/ready, lint/tipos/tests con cobertura, hooks, Docker Compose, CI base, plantillas y branch protection. Siguiente: F04. | Verificación F03 |
 | 2026-12-11 | 0.6.1 | F04 con especificación y prototipo completos: flujos, wireframes, 17 estados, tokens 42/42 AA, inventario, responsive, microcopy, a11y, revisión heurística y kit de usabilidad. | Verificación F04 |
 | 2026-12-12 | 0.6.2 | F04 finalizada: test con 5 usuarios ejecutado y aprobación de producto/técnica confirmada por el responsable del proyecto. Datos personales de sesiones fuera del repositorio. Siguiente: F05. | Cierre F04 |
+| 2026-12-12 | 0.7.0 | F05 finalizada: shell responsive, tema, máquina de estados tipada, store, cliente `/api/v1/config`, flags, analítica sin PII, páginas 404/500/offline y flujo demo con mocks. 141 tests unitarios/componentes y 13 E2E con axe. Siguiente: F06. | Implementación F05 |

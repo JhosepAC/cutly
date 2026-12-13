@@ -4,10 +4,11 @@ Aplicación web anónima para eliminar el fondo de imágenes con IA y reemplazar
 por colores, degradados, imágenes de una biblioteca, imágenes propias o fondos
 generados por IA.
 
-> **Estado: F00–F04 finalizadas.** El monorepo, los esqueletos de web/BFF y
-> servicio de IA, la calidad de código, los tests, el CI base, la protección de
-> `main` y la especificación UX/UI con su prototipo están listos. **Todavía no hay
-> funcionalidad de producto**: el shell y la máquina de estados llegan en F05.
+> **Estado: F00–F05 finalizadas.** El monorepo, la calidad de código, los tests,
+> el CI, la protección de `main`, el design system y el shell de aplicación están
+> listos. La máquina de estados y el flujo completo se pueden recorrer en `/app`
+> con **mocks explícitos**. **Todavía no hay procesamiento real de imágenes**: la
+> validación y normalización llegan en F06, y la IA en fases posteriores.
 
 ## Alcance del producto
 
@@ -141,6 +142,8 @@ puerto 8000 para depuración.
 
 ## Próximo paso
 
-F04 queda finalizada con el prototipo validado y aprobado. F05 implementa el
-shell, las rutas, los error boundaries, la máquina de estados tipada, el cliente
-de configuración y los feature flags, navegables con mocks.
+F05 deja un shell navegable y accesible: landing, workspace demo, privacidad,
+offline, 404/500, tema claro/oscuro/sistema, máquina de estados tipada con store,
+cliente de `/api/v1/config`, feature flags y analítica sin PII. La siguiente fase,
+F06, sustituye los mocks de carga por selección, validación, EXIF, preview y
+normalización reales.
