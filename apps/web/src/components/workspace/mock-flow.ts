@@ -1,43 +1,9 @@
-import type { Background, MockImage } from "@/lib/state/machine";
+import type { Background } from "@/lib/state/machine";
 
-/** Imágenes de demostración: no se lee ningún archivo del disco. */
-export const sampleImage: MockImage = {
-  id: "mock-portrait",
-  name: "retrato-estudio.jpg",
-  width: 2048,
-  height: 2560,
-  bytes: 3_400_000,
-  type: "image/jpeg",
-};
-
-export const invalidImage: MockImage = {
-  id: "mock-invalid",
-  name: "archivo-danado.heic",
-  width: 0,
-  height: 0,
-  bytes: 1_200_000,
-  type: "image/jpeg",
-};
-
-export const largeImage: MockImage = {
-  id: "mock-large",
-  name: "paisaje-24mp.jpg",
-  width: 6000,
-  height: 4000,
-  bytes: 18_000_000,
-  type: "image/jpeg",
-};
-
-export function formatBytes(bytes: number): string {
-  if (bytes >= 1_000_000) {
-    return `${(bytes / 1_000_000).toFixed(1).replace(".", ",")} MB`;
-  }
-  return `${Math.round(bytes / 1000)} KB`;
-}
-
-export function formatDimensions(image: MockImage): string {
-  return `${image.width} × ${image.height} px`;
-}
+/**
+ * Fondos de demostración para la composición simulada (F05–F06). La imagen ya
+ * es real y validada; el recorte y la composición llegarán en F08/F10.
+ */
 
 export const colorBackgrounds = [
   { label: "Lima", value: "#c6f24e" },

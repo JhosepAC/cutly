@@ -38,7 +38,7 @@ export default function OfflinePage() {
           </Link>
         </div>
         <p className="mt-6 text-xs text-ink-muted">
-          Si la conexión vuelve, el aviso desaparece. En F05 la red se puede simular desde las
+          Si la conexión vuelve, el aviso desaparece. En F06 la red se puede simular desde las
           herramientas de demo.
         </p>
       </Container>

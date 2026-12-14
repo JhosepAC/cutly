@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { canvasImage, pickFile } from "./support/upload";
 
 test("landing exposes the shell, navigation and theme control", async ({ page }) => {
   await page.goto("/");
@@ -6,7 +7,7 @@ test("landing exposes the shell, navigation and theme control", async ({ page })
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Quita el fondo");
   await expect(page.getByRole("link", { name: "Cómo funciona" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Privacidad" }).first()).toBeVisible();
-  await expect(page.getByText("Demo F05 · mocks")).toBeVisible();
+  await expect(page.getByText("F06 · carga y validación reales")).toBeVisible();
 
   await page.keyboard.press("Tab");
   await expect(page.getByRole("link", { name: "Saltar al contenido" })).toBeFocused();
@@ -50,18 +51,19 @@ test("config endpoint serves the contract with a cache header", async ({ request
   ]);
 });
 
-test("workspace completes the mocked flow", async ({ page }) => {
+test("workspace completes the real upload and simulated composition", async ({ page }) => {
   await page.goto("/app");
 
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Editor de Cutly (demo F05)");
-  await expect(page.getByText("Demo F05", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Editor de Cutly");
+  await expect(page.getByText("F06", { exact: true })).toBeVisible();
 
-  await page.getByRole("button", { name: "Usar imagen de ejemplo" }).click();
+  const png = await canvasImage(page, { width: 200, height: 150 });
+  await pickFile(page, { name: "flujo.png", mimeType: "image/png", buffer: png });
   await expect(page.getByRole("heading", { name: "Tu imagen está lista" })).toBeVisible();
 
   await page.getByRole("button", { name: "Quitar fondo" }).click();
-  await expect(page.getByRole("heading", { name: "Quitando el fondo" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Fondo eliminado" })).toBeVisible({
+  await expect(page.getByRole("heading", { name: "Quitando el fondo (simulado)" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Resultado simulado" })).toBeVisible({
     timeout: 10_000,
   });
 
@@ -76,25 +78,27 @@ test("workspace completes the mocked flow", async ({ page }) => {
 test("workspace error, rate limit and offline are simulated with exits", async ({ page }) => {
   await page.goto("/app");
   await page.getByText(/Herramientas de demo/).click();
-  await page.getByRole("button", { name: "Usar imagen de ejemplo" }).click();
+
+  const png = await canvasImage(page, { width: 160, height: 120 });
+  await pickFile(page, { name: "errores.png", mimeType: "image/png", buffer: png });
   await expect(page.getByRole("heading", { name: "Tu imagen está lista" })).toBeVisible();
   await page.getByRole("button", { name: "Quitar fondo" }).click();
 
   await page.getByRole("button", { name: "Forzar error" }).click();
   await expect(page.getByRole("heading", { name: "El recorte no terminó" })).toBeVisible();
   await page.getByRole("button", { name: "Reintentar" }).click();
-  await expect(page.getByRole("heading", { name: "Quitando el fondo" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Quitando el fondo (simulado)" })).toBeVisible();
 
   await page.getByRole("button", { name: "Forzar límite (20 s)" }).click();
   await expect(page.getByRole("heading", { name: "Espera un momento" })).toBeVisible();
   await expect(page.getByRole("button", { name: /Reintentar en 00:/ })).toBeDisabled();
   await page.getByRole("button", { name: "Cambiar imagen" }).click();
 
-  await page.getByRole("button", { name: "Usar imagen de ejemplo" }).click();
+  await pickFile(page, { name: "otra.png", mimeType: "image/png", buffer: png });
   await expect(page.getByRole("heading", { name: "Tu imagen está lista" })).toBeVisible();
   await page.getByRole("button", { name: "Quitar fondo" }).click();
   await page.getByRole("button", { name: "Simular sin conexión" }).click();
   await expect(page.getByText("Sigues dentro")).toBeVisible();
   await page.getByRole("button", { name: "Reintentar conexión" }).click();
-  await expect(page.getByRole("heading", { name: "Quitando el fondo" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Quitando el fondo (simulado)" })).toBeVisible();
 });

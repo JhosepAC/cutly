@@ -119,42 +119,90 @@ describe("StageList", () => {
 });
 
 describe("Dropzone", () => {
-  it("activates with click, Enter and Space", () => {
-    const onActivate = vi.fn();
-    render(
+  const file = new File([new Uint8Array([1, 2, 3])], "foto.png", { type: "image/png" });
+
+  it("opens the native picker with click and reads the selected file", () => {
+    const onFile = vi.fn();
+    const click = vi.spyOn(HTMLInputElement.prototype, "click").mockImplementation(() => {});
+    const { container } = render(
       <Dropzone
         title="Arrastra una imagen aquí"
         hint="o elige un archivo"
         meta="JPG · 15 MB"
-        onActivate={onActivate}
+        onFile={onFile}
       />,
     );
 
     const zone = screen.getByRole("button", { name: /Arrastra una imagen aquí/ });
     fireEvent.click(zone);
-    fireEvent.keyDown(zone, { key: "Enter" });
-    fireEvent.keyDown(zone, { key: " " });
-    fireEvent.keyDown(zone, { key: "a" });
+    expect(click).toHaveBeenCalledTimes(1);
 
-    expect(onActivate).toHaveBeenCalledTimes(3);
+    const input = container.querySelector('input[type="file"]');
+    expect(input).not.toBeNull();
+    fireEvent.change(input as HTMLInputElement, { target: { files: [file] } });
+    expect(onFile).toHaveBeenCalledWith(file);
+    click.mockRestore();
   });
 
-  it("blocks activation while disabled", () => {
-    const onActivate = vi.fn();
+  it("accepts files dropped on the area", () => {
+    const onFile = vi.fn();
     render(
       <Dropzone
         title="Arrastra una imagen aquí"
         hint="o elige un archivo"
         meta="JPG · 15 MB"
-        onActivate={onActivate}
+        onFile={onFile}
+      />,
+    );
+
+    const zone = screen.getByRole("button", { name: /Arrastra una imagen aquí/ });
+    fireEvent.dragOver(zone, { dataTransfer: { files: [file], dropEffect: "copy" } });
+    fireEvent.drop(zone, { dataTransfer: { files: [file] } });
+    expect(onFile).toHaveBeenCalledWith(file);
+  });
+
+  it("blocks activation and drop while disabled", () => {
+    const onFile = vi.fn();
+    const click = vi.spyOn(HTMLInputElement.prototype, "click").mockImplementation(() => {});
+    render(
+      <Dropzone
+        title="Arrastra una imagen aquí"
+        hint="o elige un archivo"
+        meta="JPG · 15 MB"
+        onFile={onFile}
         disabled
       />,
     );
 
     const zone = screen.getByRole("button", { name: /Arrastra una imagen aquí/ });
-    expect(zone).toHaveAttribute("aria-disabled", "true");
+    expect(zone).toBeDisabled();
     fireEvent.click(zone);
-    fireEvent.keyDown(zone, { key: "Enter" });
-    expect(onActivate).not.toHaveBeenCalled();
+    fireEvent.drop(zone, { dataTransfer: { files: [file] } });
+    expect(click).not.toHaveBeenCalled();
+    expect(onFile).not.toHaveBeenCalled();
+    click.mockRestore();
+  });
+
+  it("announces reading progress while busy", () => {
+    render(
+      <Dropzone
+        title="Arrastra una imagen aquí"
+        hint="o elige un archivo"
+        meta="JPG · 15 MB"
+        onFile={vi.fn()}
+        busy
+        progress={0.42}
+      />,
+    );
+
+    expect(screen.getByRole("progressbar", { name: "Progreso de lectura" })).toHaveAttribute(
+      "aria-valuenow",
+      "42",
+    );
+    expect(screen.getByText("42 %")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Arrastra una imagen aquí/ })).toHaveAttribute(
+      "aria-busy",
+      "true",
+    );
   });
 });

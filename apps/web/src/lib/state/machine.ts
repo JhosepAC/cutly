@@ -1,14 +1,17 @@
 /**
- * Máquina de estados del workspace de Cutly (F05).
+ * Máquina de estados del workspace de Cutly (F05, extendida en F06).
  *
  * Es deliberadamente pura: no conoce React, red, timers ni el DOM. El store y la
  * UI envían eventos; `transition` devuelve el siguiente estado o lanza
  * `InvalidTransitionError` si la transición no está permitida.
  *
- * En F05 no hay IA real: las imágenes y los resultados son mocks explícitos.
+ * En F06 la carga y la validación son reales; el recorte y la composición se
+ * siguen simulando hasta F08/F10.
  */
 
-export type InvalidReason = "format" | "size" | "damaged";
+import type { InvalidReason, SourceImage } from "@/lib/image/types";
+
+export type { InvalidReason, SourceImage };
 
 export type ProcessingStage = "checking" | "uploading" | "removing" | "refining" | "done";
 
@@ -29,13 +32,10 @@ export type Background =
 
 export const transparentBackground: Background = { kind: "transparent" };
 
-export interface MockImage {
-  readonly id: string;
+/** Archivo elegido que todavía no ha pasado la validación. */
+export interface PendingImage {
   readonly name: string;
-  readonly width: number;
-  readonly height: number;
   readonly bytes: number;
-  readonly type: "image/jpeg" | "image/png" | "image/webp";
 }
 
 export interface ProcessError {
@@ -44,7 +44,7 @@ export interface ProcessError {
 }
 
 interface WithImage {
-  readonly image: MockImage;
+  readonly image: SourceImage;
 }
 
 interface WithComposition extends WithImage {
@@ -54,8 +54,12 @@ interface WithComposition extends WithImage {
 
 export type WorkspaceState =
   | { readonly status: "idle" }
-  | ({ readonly status: "validating" } & WithImage)
-  | ({ readonly status: "invalid"; readonly reason: InvalidReason } & WithImage)
+  | { readonly status: "validating"; readonly file: PendingImage }
+  | {
+      readonly status: "invalid";
+      readonly file: PendingImage;
+      readonly reason: InvalidReason;
+    }
   | ({ readonly status: "ready" } & WithImage)
   | ({
       readonly status: "processing";
@@ -78,8 +82,8 @@ export type WorkspaceState =
 export type OnlineState = Exclude<WorkspaceState, { status: "offline" | "unsaved" }>;
 
 export type WorkspaceEvent =
-  | { readonly type: "select_file"; readonly image: MockImage }
-  | { readonly type: "validation_ok" }
+  | { readonly type: "select_file"; readonly file: PendingImage }
+  | { readonly type: "validation_ok"; readonly image: SourceImage }
   | { readonly type: "validation_failed"; readonly reason: InvalidReason }
   | { readonly type: "start_processing" }
   | { readonly type: "processing_stage"; readonly stage: ProcessingStage }
@@ -120,18 +124,45 @@ export function isOnlineState(state: WorkspaceState): state is OnlineState {
   return state.status !== "offline" && state.status !== "unsaved";
 }
 
+/** Estados desde los que se puede elegir un archivo nuevo sin perder trabajo. */
+export function canSelectFile(state: WorkspaceState): boolean {
+  return (
+    state.status === "idle" ||
+    state.status === "invalid" ||
+    state.status === "ready" ||
+    state.status === "error" ||
+    state.status === "rateLimited" ||
+    state.status === "exported"
+  );
+}
+
 export function hasImage(
   state: WorkspaceState,
-): state is Exclude<WorkspaceState, { status: "idle" | "offline" | "unsaved" }> {
-  return state.status !== "idle" && state.status !== "offline" && state.status !== "unsaved";
+): state is Exclude<
+  WorkspaceState,
+  { status: "idle" | "validating" | "invalid" | "offline" | "unsaved" }
+> {
+  return (
+    state.status !== "idle" &&
+    state.status !== "validating" &&
+    state.status !== "invalid" &&
+    state.status !== "offline" &&
+    state.status !== "unsaved"
+  );
 }
 
 export function isDirty(state: WorkspaceState): boolean {
   return "dirty" in state && state.dirty;
 }
 
-export function currentImage(state: WorkspaceState): MockImage | undefined {
-  if (state.status === "idle" || state.status === "offline" || state.status === "unsaved") {
+export function currentImage(state: WorkspaceState): SourceImage | undefined {
+  if (
+    state.status === "idle" ||
+    state.status === "validating" ||
+    state.status === "invalid" ||
+    state.status === "offline" ||
+    state.status === "unsaved"
+  ) {
     return undefined;
   }
 
@@ -145,29 +176,22 @@ export function currentImage(state: WorkspaceState): MockImage | undefined {
 export function transition(state: WorkspaceState, event: WorkspaceEvent): WorkspaceState {
   switch (event.type) {
     case "select_file": {
-      if (
-        state.status === "idle" ||
-        state.status === "invalid" ||
-        state.status === "ready" ||
-        state.status === "error" ||
-        state.status === "rateLimited" ||
-        state.status === "exported"
-      ) {
-        return { status: "validating", image: event.image };
+      if (canSelectFile(state)) {
+        return { status: "validating", file: event.file };
       }
       break;
     }
 
     case "validation_ok": {
       if (state.status === "validating") {
-        return { status: "ready", image: state.image };
+        return { status: "ready", image: event.image };
       }
       break;
     }
 
     case "validation_failed": {
       if (state.status === "validating") {
-        return { status: "invalid", image: state.image, reason: event.reason };
+        return { status: "invalid", file: state.file, reason: event.reason };
       }
       break;
     }

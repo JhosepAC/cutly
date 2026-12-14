@@ -1,24 +1,8 @@
 import { describe, expect, it } from "vitest";
-import {
-  backgroundCss,
-  backgroundLabel,
-  formatBytes,
-  formatDimensions,
-  invalidImage,
-  largeImage,
-  sampleImage,
-} from "@/components/workspace/mock-flow";
+import { backgroundCss, backgroundLabel } from "@/components/workspace/mock-flow";
 import { formatClock } from "@/components/workspace/workspace-panel";
 
 describe("mock-flow helpers", () => {
-  it("formats bytes and dimensions", () => {
-    expect(formatBytes(sampleImage.bytes)).toBe("3,4 MB");
-    expect(formatBytes(900)).toBe("1 KB");
-    expect(formatDimensions(sampleImage)).toBe("2048 × 2560 px");
-    expect(largeImage.bytes).toBeGreaterThan(15_000_000);
-    expect(invalidImage.name).toContain("danado");
-  });
-
   it("maps every background kind to CSS", () => {
     expect(backgroundCss({ kind: "transparent" }).className).toContain("checker");
     expect(backgroundCss({ kind: "color", value: "#fff" }).style).toEqual({

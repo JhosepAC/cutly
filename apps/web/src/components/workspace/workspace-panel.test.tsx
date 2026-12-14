@@ -3,23 +3,23 @@ import { describe, expect, it, vi } from "vitest";
 import { WorkspacePanel } from "@/components/workspace/workspace-panel";
 import { WorkspaceStage } from "@/components/workspace/workspace-stage";
 import { defaultAppConfig, type AppConfig } from "@/lib/config/schema";
-import type { MockImage, WorkspaceState } from "@/lib/state/machine";
+import type { PendingImage, WorkspaceState } from "@/lib/state/machine";
+import { makeSourceImage } from "@/test-support/images";
 
-const image: MockImage = {
-  id: "mock-portrait",
-  name: "retrato-estudio.jpg",
+const image = makeSourceImage({
+  name: "retrato-estudio.png",
   width: 2048,
   height: 2560,
   bytes: 3_400_000,
-  type: "image/jpeg",
-};
-
+  type: "image/png",
+});
+const pending: PendingImage = { name: "retrato-estudio.png", bytes: 3_400_000 };
 const composition = { image, background: { kind: "transparent" } as const, dirty: false };
 
 const states: Record<string, WorkspaceState> = {
   idle: { status: "idle" },
-  validating: { status: "validating", image },
-  invalid: { status: "invalid", image, reason: "format" },
+  validating: { status: "validating", file: pending },
+  invalid: { status: "invalid", file: pending, reason: "format" },
   ready: { status: "ready", image },
   processing: { status: "processing", image, stage: "removing", longRunning: false },
   result: { status: "result", ...composition },
@@ -32,53 +32,105 @@ const states: Record<string, WorkspaceState> = {
     image,
     error: { code: "processing_failed", requestId: "req_demo" },
   },
+  rateLimited: { status: "rateLimited", image, retryAt: Date.now() + 20_000 },
   offline: { status: "offline", returnTo: { status: "result", ...composition } },
   unsaved: { status: "unsaved", returnTo: { status: "editing", ...composition, dirty: true } },
 };
 
-function renderPanel(state: WorkspaceState, config: AppConfig = defaultAppConfig) {
+function renderPanel(
+  state: WorkspaceState,
+  config: AppConfig = defaultAppConfig,
+  uploadProgress: number | null = null,
+) {
   const dispatch = vi.fn();
   const notify = vi.fn();
-  render(<WorkspacePanel state={state} config={config} dispatch={dispatch} notify={notify} />);
-  return { dispatch, notify };
+  const onFile = vi.fn();
+  render(
+    <WorkspacePanel
+      state={state}
+      config={config}
+      dispatch={dispatch}
+      notify={notify}
+      onFile={onFile}
+      uploadProgress={uploadProgress}
+    />,
+  );
+  return { dispatch, notify, onFile };
 }
 
 describe("WorkspacePanel", () => {
-  it("offers the three mock file entries from idle", () => {
-    const { dispatch } = renderPanel(states.idle as WorkspaceState);
+  it("offers a real dropzone from idle", () => {
+    const { onFile } = renderPanel(states.idle as WorkspaceState);
+    const file = new File([new Uint8Array([1])], "foto.png", { type: "image/png" });
 
-    fireEvent.click(screen.getByRole("button", { name: "Usar imagen de ejemplo" }));
-    fireEvent.click(screen.getByRole("button", { name: "Probar archivo inválido" }));
-    fireEvent.click(screen.getByRole("button", { name: "Probar archivo de 18 MB" }));
-
-    expect(dispatch).toHaveBeenCalledTimes(3);
-    expect(dispatch).toHaveBeenNthCalledWith(1, {
-      type: "select_file",
-      image: expect.objectContaining({ id: "mock-portrait" }),
-    });
+    expect(screen.getByRole("button", { name: /Arrastra una imagen aquí/ })).toBeInTheDocument();
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+    fireEvent.change(input, { target: { files: [file] } });
+    expect(onFile).toHaveBeenCalledWith(file);
   });
 
-  it("can cancel validation", () => {
-    const { dispatch } = renderPanel(states.validating as WorkspaceState);
-    expect(screen.getByText("Validando el archivo")).toBeInTheDocument();
+  it("shows the pending file, progress and can cancel validation", () => {
+    const { dispatch } = renderPanel(states.validating as WorkspaceState, defaultAppConfig, 0.35);
+    expect(screen.getByText("retrato-estudio.png")).toBeInTheDocument();
+    expect(screen.getByText(/3,4 MB/)).toBeInTheDocument();
+    expect(screen.getByRole("progressbar", { name: "Progreso de lectura" })).toHaveAttribute(
+      "aria-valuenow",
+      "35",
+    );
     fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
     expect(dispatch).toHaveBeenCalledWith({ type: "reset" });
   });
 
   it("shows actionable errors for invalid files", () => {
-    renderPanel({ status: "invalid", image, reason: "size" });
-    expect(screen.getByRole("alert")).toHaveTextContent("Esta imagen supera los 15 MB.");
+    renderPanel({ status: "invalid", file: pending, reason: "size" });
+    expect(screen.getByRole("alert")).toHaveTextContent("La imagen supera los 15 MB.");
+    expect(screen.getByRole("button", { name: /Prueba con otra imagen/ })).toBeInTheDocument();
   });
 
-  it("starts processing from a ready image", () => {
-    const { dispatch } = renderPanel(states.ready as WorkspaceState);
-    expect(screen.getByText("retrato-estudio.jpg")).toBeInTheDocument();
+  it("renders every invalid reason without throwing", () => {
+    for (const reason of [
+      "format",
+      "svg",
+      "heic",
+      "animated",
+      "size",
+      "pixels",
+      "dimensions",
+      "damaged",
+    ] as const) {
+      const { unmount } = render(
+        <WorkspacePanel
+          state={{ status: "invalid", file: pending, reason }}
+          config={defaultAppConfig}
+          dispatch={vi.fn()}
+          notify={vi.fn()}
+          onFile={vi.fn()}
+        />,
+      );
+      expect(screen.getByRole("alert")).toBeInTheDocument();
+      unmount();
+    }
+  });
+
+  it("starts processing and can replace the image from ready", () => {
+    const { dispatch, onFile } = renderPanel(states.ready as WorkspaceState);
+    expect(screen.getByText("retrato-estudio.png")).toBeInTheDocument();
     expect(screen.getByText(/2048 × 2560 px/)).toBeInTheDocument();
+    expect(screen.getByText(/PNG/)).toBeInTheDocument();
+
     fireEvent.click(screen.getByRole("button", { name: "Quitar fondo" }));
     expect(dispatch).toHaveBeenCalledWith({ type: "start_processing" });
+
+    const file = new File([new Uint8Array([2])], "otra.png", { type: "image/png" });
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+    fireEvent.change(input, { target: { files: [file] } });
+    expect(onFile).toHaveBeenCalledWith(file);
+
+    fireEvent.click(screen.getByRole("button", { name: "Empezar de nuevo" }));
+    expect(dispatch).toHaveBeenCalledWith({ type: "reset" });
   });
 
-  it("shows stages and the slow warning while processing", () => {
+  it("shows stages, the slow warning and the simulated label while processing", () => {
     const { dispatch } = renderPanel({
       status: "processing",
       image,
@@ -86,14 +138,19 @@ describe("WorkspacePanel", () => {
       longRunning: true,
     });
 
-    expect(screen.getByRole("heading", { name: "Quitando el fondo" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Quitando el fondo (simulado)" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/recorte real con IA llega en F08/)).toBeInTheDocument();
     expect(screen.getByText(/Está tardando un poco más/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Cancelar y conservar la imagen" }));
     expect(dispatch).toHaveBeenCalledWith({ type: "processing_cancelled" });
   });
 
-  it("offers edit, compare and download from a result", () => {
+  it("offers edit, compare and download from a simulated result", () => {
     const { dispatch } = renderPanel(states.result as WorkspaceState);
+    expect(screen.getByRole("heading", { name: "Resultado simulado" })).toBeInTheDocument();
+    expect(screen.getByText(/Orientación EXIF corregida/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Editar fondo" }));
     fireEvent.click(screen.getByRole("button", { name: "Comparar antes / después" }));
@@ -174,6 +231,7 @@ describe("WorkspacePanel", () => {
 
   it("returns from comparison", () => {
     const { dispatch } = renderPanel(states.comparing as WorkspaceState);
+    expect(screen.getByRole("heading", { name: "Antes / Después (simulado)" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Volver al editor" }));
     expect(dispatch).toHaveBeenCalledWith({ type: "back_to_edit" });
   });
@@ -207,12 +265,20 @@ describe("WorkspacePanel", () => {
   });
 
   it("disables retry while the rate limit is active", () => {
-    renderPanel({ status: "rateLimited", image, retryAt: Date.now() + 20_000 });
+    renderPanel({
+      status: "rateLimited",
+      image,
+      retryAt: Date.now() + 20_000,
+    });
     expect(screen.getByRole("button", { name: /Reintentar en 00:(19|20)/ })).toBeDisabled();
   });
 
   it("enables retry when the countdown is over", () => {
-    const { dispatch } = renderPanel({ status: "rateLimited", image, retryAt: Date.now() - 1_000 });
+    const { dispatch } = renderPanel({
+      status: "rateLimited",
+      image,
+      retryAt: Date.now() - 1_000,
+    });
     expect(screen.getByText("Ya puedes reintentar.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
     expect(dispatch).toHaveBeenCalledWith({ type: "retry" });
@@ -235,10 +301,10 @@ describe("WorkspacePanel", () => {
 describe("WorkspaceStage", () => {
   it("prompts for an image when idle", () => {
     render(<WorkspaceStage />);
-    expect(screen.getByText(/Elige una imagen de demostración/)).toBeInTheDocument();
+    expect(screen.getByText(/Elige, arrastra o pega una imagen/)).toBeInTheDocument();
   });
 
-  it("renders the composition caption and background", () => {
+  it("renders the real preview, caption and background", () => {
     render(
       <WorkspaceStage
         image={image}
@@ -246,16 +312,25 @@ describe("WorkspaceStage", () => {
         label="retrato de ejemplo"
       />,
     );
+    expect(
+      screen.getByRole("img", { name: "Vista previa de retrato-estudio.png" }),
+    ).toHaveAttribute("src", image.previewUrl);
     expect(screen.getByText("retrato de ejemplo")).toBeInTheDocument();
     expect(screen.getByText(/Color #C6F24E/)).toBeInTheDocument();
   });
 
-  it("renders the comparison slider", () => {
-    render(<WorkspaceStage image={image} comparing />);
+  it("renders the comparison slider and the simulated badge", () => {
+    render(<WorkspaceStage image={image} comparing simulated />);
     const slider = screen.getByRole("slider", { name: "Posición del tirador" });
     fireEvent.change(slider, { target: { value: "80" } });
     expect(slider).toHaveValue("80");
     expect(screen.getByText("Antes")).toBeInTheDocument();
-    expect(screen.getByText("Después")).toBeInTheDocument();
+    expect(screen.getByText("Después (simulado)")).toBeInTheDocument();
+    expect(screen.getByText("Recorte simulado")).toBeInTheDocument();
+  });
+
+  it("shows dimensions and format in the caption", () => {
+    render(<WorkspaceStage image={image} />);
+    expect(screen.getByText(/retrato-estudio.png · 2048 × 2560 px · PNG/)).toBeInTheDocument();
   });
 });

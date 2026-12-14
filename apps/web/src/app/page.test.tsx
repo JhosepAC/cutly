@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import HomePage from "@/app/page";
+import { clearPendingUpload, takePendingUpload } from "@/lib/image/pending-upload";
 
 const { push } = vi.hoisted(() => ({ push: vi.fn() }));
 
@@ -9,7 +10,10 @@ vi.mock("next/navigation", () => ({
 }));
 
 describe("HomePage", () => {
-  beforeEach(() => push.mockClear());
+  beforeEach(() => {
+    push.mockClear();
+    clearPendingUpload();
+  });
 
   it("renders the hero heading", () => {
     render(<HomePage />);
@@ -19,12 +23,16 @@ describe("HomePage", () => {
     );
   });
 
-  it("marks the demo and opens the workspace from the dropzone", () => {
+  it("marks the real upload phase and hands the file to the workspace", () => {
     render(<HomePage />);
 
-    expect(screen.getByText("Demo F05 · mocks")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /Arrastra una imagen aquí/ }));
+    expect(screen.getByText("F06 · carga y validación reales")).toBeInTheDocument();
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+    const file = new File([new Uint8Array([1])], "foto.png", { type: "image/png" });
+    fireEvent.change(input, { target: { files: [file] } });
+
     expect(push).toHaveBeenCalledWith("/app");
+    expect(takePendingUpload()?.name).toBe("foto.png");
   });
 
   it("links to the workspace from the calls to action", () => {

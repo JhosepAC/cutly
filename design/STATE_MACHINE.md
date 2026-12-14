@@ -1,10 +1,12 @@
-# Máquina de estados del workspace — F05
+# Máquina de estados del workspace — F05/F06
 
-> **Estado:** implementada y finalizada el 2026-12-12.
+> **Estado:** implementada y finalizada el 2026-12-12 (F05); extendida en F06 el
+> 2026-12-14.
 > **Código:** `apps/web/src/lib/state/machine.ts`, `store.ts`.
 > **UI de referencia:** `apps/web/src/components/workspace/`.
-> **Alcance:** F05 usa **mocks explícitos**. No hay IA, validación real de archivos
-> ni composición de imagen.
+> **Alcance:** en F06 la carga, la validación y la normalización son **reales**;
+> el recorte con IA, la composición y la exportación siguen siendo **simulados**
+> y así se etiquetan. Ver `UPLOAD_VALIDATION.md`.
 
 ## 1. Por qué una máquina explícita
 
@@ -26,10 +28,10 @@ verdad para F06–F13.
 
 | `status`      | Datos que conserva                         | Propósito                                        |
 | ------------- | ------------------------------------------ | ------------------------------------------------ |
-| `idle`        | —                                          | Punto de entrada; elegir imagen demo.            |
-| `validating`  | `image`                                    | Comprobación simulada del archivo.               |
-| `invalid`     | `image`, `reason`                          | Error accionable de formato, peso o archivo.     |
-| `ready`       | `image`                                    | Imagen lista para quitar el fondo.               |
+| `idle`        | —                                          | Punto de entrada; elegir imagen.                 |
+| `validating`  | `file { name, bytes }`                     | Lectura, validación y normalización reales.      |
+| `invalid`     | `file`, `reason`                           | Rechazo accionable con motivo estable.           |
+| `ready`       | `image: SourceImage`                       | Imagen validada, orientada y normalizada.        |
 | `processing`  | `image`, `stage`, `longRunning`            | Progreso por 5 etapas, sin porcentajes.          |
 | `result`      | `image`, `background`, `dirty`             | Recorte disponible con transparencia.            |
 | `editing`     | `image`, `background`, `dirty`             | Selección de fondo y ajustes.                    |
@@ -43,35 +45,41 @@ verdad para F06–F13.
 
 `OnlineState` es la unión de todos los estados salvo `offline` y `unsaved`.
 
+**Datos de imagen.** `PendingImage` es solo `{ name, bytes }` porque el archivo
+todavía no se ha leído. `SourceImage` añade `id`, dimensiones ya orientadas,
+`previewUrl`, `inferenceBytes`, `inferenceType` y las dimensiones de inferencia.
+Los motivos de rechazo (`InvalidReason`) son estables:
+`format | svg | heic | animated | size | pixels | dimensions | damaged`.
+
 ## 3. Eventos
 
-| Evento                 | Efecto                                                       |
-| ---------------------- | ------------------------------------------------------------ |
-| `select_file`          | Entra en `validating` desde idle/invalid/ready/error/límite. |
-| `validation_ok`        | `validating → ready`.                                        |
-| `validation_failed`    | `validating → invalid` con motivo.                           |
-| `start_processing`     | `ready → processing` en la etapa `checking`.                 |
-| `processing_stage`     | Avanza la etapa actual.                                      |
-| `processing_slow`      | Marca `longRunning` sin bloquear.                            |
-| `processing_succeeded` | `processing → result` con fondo transparente.                |
-| `processing_cancelled` | `processing → ready` conservando la imagen.                  |
-| `processing_failed`    | `processing → error` con `requestId`.                        |
-| `rate_limited`         | `processing → rateLimited` con `retryAt`.                    |
-| `retry`                | `error`/`rateLimited → processing`.                          |
-| `edit`                 | `result`/`exported → editing`.                               |
-| `compare`              | `result`/`editing → comparing`.                              |
-| `back_to_edit`         | `comparing → editing`.                                       |
-| `set_background`       | `result`/`editing → editing` con `dirty: true`.              |
-| `open_export`          | `result`/`editing`/`exported → exporting` con progreso 0.    |
-| `export_progress`      | Ajusta y acota el progreso a 0–100.                          |
-| `export_succeeded`     | `exporting → exported` con `dirty: false`.                   |
-| `export_cancelled`     | `exporting → editing`.                                       |
-| `request_new_image`    | Sale a `idle` o a `unsaved` si la composición tiene cambios. |
-| `confirm_leave`        | `unsaved → idle`.                                            |
-| `cancel_leave`         | `unsaved → returnTo`.                                        |
-| `go_offline`           | Guarda el estado actual en `returnTo`.                       |
-| `go_online`            | Restaura `returnTo`.                                         |
-| `reset`                | Vuelve a `idle` desde cualquier estado.                      |
+| Evento                 | Efecto                                                                |
+| ---------------------- | --------------------------------------------------------------------- |
+| `select_file`          | Entra en `validating` desde idle/invalid/ready/error/límite/exported. |
+| `validation_ok`        | `validating → ready`.                                                 |
+| `validation_failed`    | `validating → invalid` con motivo.                                    |
+| `start_processing`     | `ready → processing` en la etapa `checking`.                          |
+| `processing_stage`     | Avanza la etapa actual.                                               |
+| `processing_slow`      | Marca `longRunning` sin bloquear.                                     |
+| `processing_succeeded` | `processing → result` con fondo transparente.                         |
+| `processing_cancelled` | `processing → ready` conservando la imagen.                           |
+| `processing_failed`    | `processing → error` con `requestId`.                                 |
+| `rate_limited`         | `processing → rateLimited` con `retryAt`.                             |
+| `retry`                | `error`/`rateLimited → processing`.                                   |
+| `edit`                 | `result`/`exported → editing`.                                        |
+| `compare`              | `result`/`editing → comparing`.                                       |
+| `back_to_edit`         | `comparing → editing`.                                                |
+| `set_background`       | `result`/`editing → editing` con `dirty: true`.                       |
+| `open_export`          | `result`/`editing`/`exported → exporting` con progreso 0.             |
+| `export_progress`      | Ajusta y acota el progreso a 0–100.                                   |
+| `export_succeeded`     | `exporting → exported` con `dirty: false`.                            |
+| `export_cancelled`     | `exporting → editing`.                                                |
+| `request_new_image`    | Sale a `idle` o a `unsaved` si la composición tiene cambios.          |
+| `confirm_leave`        | `unsaved → idle`.                                                     |
+| `cancel_leave`         | `unsaved → returnTo`.                                                 |
+| `go_offline`           | Guarda el estado actual en `returnTo`.                                |
+| `go_online`            | Restaura `returnTo`.                                                  |
+| `reset`                | Vuelve a `idle` desde cualquier estado.                               |
 
 ## 4. Reglas de transición
 
@@ -101,47 +109,52 @@ store.reset();
 singleton se usa en la demo; F06 puede crear un store por sesión sin tocar la
 máquina.
 
-## 6. Mocks de F05
+## 6. Carga real de F06
 
-| Mock            | Comportamiento                                             |
-| --------------- | ---------------------------------------------------------- |
-| `mock-portrait` | Validación correcta; resultado con transparencia.          |
-| `mock-invalid`  | Falla la validación por formato.                           |
-| `mock-large`    | Falla la validación por peso (18 MB).                      |
-| Proceso         | 5 etapas de 650 ms; aviso de lentitud a los 12 s.          |
-| Exportación     | Progreso de 10 en 10 cada 180 ms.                          |
-| Error / límite  | Botones en «Herramientas de demo»; nunca en producto.      |
-| Fondos          | Color, degradado, biblioteca, IA simulada y transparencia. |
+| Paso          | Comportamiento                                                                          |
+| ------------- | --------------------------------------------------------------------------------------- |
+| Entrada       | Selector, arrastre, `Ctrl/Cmd+V` global y archivo guardado por la landing.              |
+| Lectura       | `FileReader` con progreso real; cancelable con `AbortSignal`.                           |
+| Validación    | Magic bytes, animación, MIME declarado, tamaño, píxeles, dimensiones y decodificación.  |
+| Normalización | EXIF 1–8, preview ≤1600 px y copia de inferencia ≤2048 px y ≤4 MiB.                     |
+| Aviso         | La preview es real; proceso, composición y exportación se etiquetan «simulado».         |
+| Limpieza      | Reemplazo, reset y desmontaje abortan y liberan object URLs vía `assets.ts`.            |
+| Diagnóstico   | «Herramientas de demo» conserva forzar error, límite y offline, y muestra assets vivos. |
 
-La demo se identifica con la etiqueta **Demo F05** y el panel de herramientas
-indica que no forma parte del producto.
+La demo se identifica con la etiqueta **F06** y el pie indica que el recorte sigue
+siendo simulado. Ya no existen botones de imágenes de muestra: toda imagen entra
+por el pipeline real.
 
 ## 7. Configuración y flags
 
 `/api/v1/config` devuelve el contrato de `openapi/cutly-api.v1.yaml`:
 límites, formatos, `features`, sesión y timeouts. `useAppConfig` valida la
-respuesta con zod y cae a `defaultAppConfig` si falla. El único flag que cambia
-la UI en F05 es `aiBackgrounds`; `managedFallback` e `idempotency` se muestran en
-el diagnóstico de la demo.
+respuesta con zod y cae a `defaultAppConfig` si falla. Los límites alimentan la
+validación real de F06. El único flag que cambia la UI es `aiBackgrounds`;
+`managedFallback` e `idempotency` se muestran en el diagnóstico de la demo.
 
 ## 8. Pruebas
 
 - `machine.test.ts`: transiciones válidas, inválidas y helpers.
 - `store.test.ts`: suscripción, revisión, rechazo y reset.
 - `workspace.test.tsx`: flujo completo con timers, error, límite, offline,
-  comparación, exportación y diálogo de cambios.
-- `workspace-panel.test.tsx`: todos los estados y los fondos.
-- `e2e/shell.spec.ts`: smoke del flujo con mocks.
+  comparación, exportación, diálogo de cambios, carga real y limpieza de assets.
+- `workspace-panel.test.tsx`: todos los estados, fondos, dropzone y reemplazo.
+- `dropzone.test.tsx` / `image-picker-button.test.tsx`: selector, arrastre y
+  accesibilidad de los controles de archivo.
+- `e2e/upload.spec.ts`: selector, drag & drop, pegado, SVG, >15 MB, EXIF 6,
+  20 ciclos sin assets vivos y axe con imagen cargada.
+- `e2e/shell.spec.ts`: smoke del flujo completo y herramientas de demo.
 - `e2e/a11y.spec.ts`: axe WCAG 2.1 A/AA en landing, workspace, privacidad,
   offline y 404.
 
-## 9. Fuera de alcance (F06+)
+## 9. Fuera de alcance (F07+)
 
-- Leer archivos reales, validar MIME/peso, EXIF, preview y downscale.
-- Llamar al BFF o al servicio de IA.
+- Subir la imagen al BFF o al servicio de IA.
 - Componer o exportar una imagen real.
 - Persistir el workspace entre recargas.
 - Historial de deshacer/rehacer y tabs completos del editor.
+- Perfilado de heap en dispositivos reales (Safari iOS, Chrome Android).
 
 Añadir un estado o evento exige: actualizar este documento, la máquina, sus tests
 y la UI que lo alcanza. Los estados no se añaden solo en el componente.

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createWorkspaceStore } from "@/lib/state/store";
+import { makeSourceImage } from "@/test-support/images";
 
 describe("createWorkspaceStore", () => {
   it("starts idle and increments the revision on valid events", () => {
@@ -50,14 +51,7 @@ describe("createWorkspaceStore", () => {
   it("resets to idle and notifies", () => {
     const store = createWorkspaceStore({
       status: "ready",
-      image: {
-        id: "img",
-        name: "a.jpg",
-        width: 10,
-        height: 10,
-        bytes: 10,
-        type: "image/jpeg",
-      },
+      image: makeSourceImage({ id: "img", name: "a.jpg", type: "image/jpeg" }),
     });
     const listener = vi.fn();
     store.subscribe(listener);

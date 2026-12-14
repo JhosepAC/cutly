@@ -8,7 +8,9 @@ export function SiteFooter() {
         <div className="space-y-2">
           <p className="text-base font-bold text-ink">cutly</p>
           <p>Recorta con IA. Compón con intención.</p>
-          <p className="text-xs text-ink-muted">Prototipo F05 · mocks explícitos · 2026</p>
+          <p className="text-xs text-ink-muted">
+            Prototipo F06 · carga real, recorte simulado · 2026
+          </p>
         </div>
         <nav aria-label="Enlaces legales y de estado" className="flex flex-wrap gap-x-4 gap-y-1">
           <Link className="min-h-11 content-center underline underline-offset-4" href="/privacidad">

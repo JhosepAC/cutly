@@ -20,6 +20,7 @@ export default defineConfig({
       include: ["src/**/*.{ts,tsx}"],
       exclude: [
         "src/**/*.test.{ts,tsx}",
+        "src/test-support/**",
         "src/app/layout.tsx",
         "src/app/**/page.tsx",
         "src/**/*.d.ts",

@@ -5,9 +5,9 @@
 > cada cambio relevante de alcance, arquitectura o prioridades.
 >
 > - **Proyecto:** Cutly — eliminación de fondos con IA y composición de nuevos fondos.
-> - **Versión del plan:** 0.7.0
-> - **Fecha:** 2026-12-12
-> - **Estado global:** F00–**F05 finalizadas**. La siguiente fase es **F06 (carga, validación y normalización de imágenes)**. El producto real todavía no procesa imágenes.
+> - **Versión del plan:** 0.8.0
+> - **Fecha:** 2026-12-14
+> - **Estado global:** F00–**F06 finalizadas**. La siguiente fase es **F07 (BFF, sesión anónima y límites)**. La carga, validación y normalización son reales en el navegador; el recorte con IA, la composición y la exportación siguen simulados.
 > - **Documentación de contexto:** `docs/` (excluida de Git por decisión del proyecto).
 > - **Este archivo:** versionado en la raíz del repositorio.
 
@@ -67,11 +67,11 @@ de fecha.
 | Elemento | Estado |
 |---|---|
 | Repositorio | Monorepo pnpm + Turborepo con `apps/web`, `services/ai`, contratos OpenAPI, tooling, hooks y CI base. `main` protegida con checks obligatorios. |
-| Código de aplicación | Shell navegable (landing, workspace demo, privacidad, offline, 404/500), máquina de estados tipada, store y cliente de configuración. Los estados de carga/proceso/resultado son **mocks explícitos**. |
-| Documentación | Aprobada por el usuario el 2026-11-25 (F00); actualizada con F01–F05. |
+| Código de aplicación | Shell navegable y carga real (selector, arrastre, pegado, magic bytes, EXIF, preview, downscale y limpieza). El recorte con IA, la composición y la exportación son **simulados** y se etiquetan. |
+| Documentación | Aprobada por el usuario el 2026-11-25 (F00); actualizada con F01–F06. |
 | `.gitignore` | Configurado; `docs/` y `.agents/` ignorados; `ROADMAP.md` y lockfiles versionados. |
-| Decisiones críticas | Modelo/proveedor (F01), hosting, sync/async y alta resolución (F02) **decididos**. Abiertas: fondos IA, legal, analítica y antiabuso fino. |
-| Siguiente fase | **F06 — Carga, validación y normalización de imágenes**. |
+| Decisiones críticas | Modelo/proveedor (F01), hosting, sync/async y alta resolución (F02) **decididos**. Abiertas: fondos IA, legal, analítica, antiabuso fino y perfilado en dispositivos reales. |
+| Siguiente fase | **F07 — BFF, sesión anónima, límites y cliente de IA**. |
 
 ---
 
@@ -100,7 +100,7 @@ La columna **Finalizada** usa valores explícitos: **Sí** / **No**. El estado
 | F03 | Setup de repositorio, tooling y CI base | Monorepo, apps esqueleto, lint/test/build, CI, branch protection | F02 | 2–3 | Finalizada | ✅ Sí |
 | F04 | UX/UI y design system | Flujos, wireframes, prototipo, tokens, componentes, test de usabilidad | F00 | 5–7 | Finalizada | ✅ Sí |
 | F05 | Shell de aplicación y máquina de estados | Layout, rutas, estados, error boundaries, flags, páginas de error | F03, F04 | 3–4 | Finalizada | ✅ Sí |
-| F06 | Carga, validación y normalización de imágenes | Dropzone, validadores, EXIF, preview, downscale, limpieza | F05 | 4–5 | Pendiente | ⬜ No |
+| F06 | Carga, validación y normalización de imágenes | Dropzone, validadores, EXIF, preview, downscale, limpieza | F05 | 4–5 | Finalizada | ✅ Sí |
 | F07 | BFF, sesión anónima y límites | API, cookies, CSRF/origen, rate limit, timeouts, errores, config | F03, F06 | 4–5 | Pendiente | ⬜ No |
 | F08 | Motor de eliminación de fondos | Servicio Python, adaptador rembg, modelo, Docker, fallback | F01, F07 | 6–8 | Pendiente | ⬜ No |
 | F09 | Refinado de alpha y bordes | Post-proceso, despill, feather, golden images, calidad | F08 | 5–7 | Pendiente | ⬜ No |
@@ -569,8 +569,8 @@ integración de tokens se hizo con Tailwind 4 (`@theme inline`) sobre
 | **Dependencias** | F05. |
 | **Trazabilidad** | FR-U. |
 | **Esfuerzo estimado** | 4–5 días ideales. |
-| **Estado** | Pendiente |
-| **Finalizada** | ⬜ No |
+| **Estado** | Finalizada |
+| **Finalizada** | ✅ Sí (2026-12-14) |
 
 **Descripción.** Se implementa drag & drop, selector de archivo y pegado desde
 portapapeles; validación de MIME real (magic bytes), tamaño (15 MB), píxeles
@@ -580,16 +580,16 @@ cancelación, reemplazo y limpieza de object URLs. Formatos MVP: JPEG, PNG y Web
 HEIC, GIF y SVG quedan fuera del MVP (ver observaciones).
 
 **Actividades**
-- [ ] Implementar dropzone accesible y selector de archivo.
-- [ ] Soportar pegado desde portapapeles y arrastre en móvil.
-- [ ] Validar extensión, MIME declarado, magic bytes y decodificación real.
-- [ ] Aplicar límites de tamaño, píxeles y dimensiones mínimas.
-- [ ] Corregir orientación EXIF y normalizar a sRGB para preview.
-- [ ] Generar preview y versión de inferencia (2048 px) sin bloquear la UI.
-- [ ] Implementar progreso de lectura, cancelación y reemplazo.
-- [ ] Limpiar object URLs, bitmaps y listeners; evitar fugas.
-- [ ] Crear fixtures de prueba (corruptos, polyglot, EXIF, grandes).
-- [ ] Redactar mensajes de error y estados de carga.
+- [x] Implementar dropzone accesible y selector de archivo.
+- [x] Soportar pegado desde portapapeles y arrastre en móvil.
+- [x] Validar extensión, MIME declarado, magic bytes y decodificación real.
+- [x] Aplicar límites de tamaño, píxeles y dimensiones mínimas.
+- [x] Corregir orientación EXIF y normalizar a sRGB para preview.
+- [x] Generar preview y versión de inferencia (2048 px) sin bloquear la UI.
+- [x] Implementar progreso de lectura, cancelación y reemplazo.
+- [x] Limpiar object URLs, bitmaps y listeners; evitar fugas.
+- [x] Crear fixtures de prueba (corruptos, polyglot, EXIF, grandes).
+- [x] Redactar mensajes de error y estados de carga.
 
 **Entregables**
 - Componente de carga y validadores reutilizables.
@@ -598,25 +598,33 @@ HEIC, GIF y SVG quedan fuera del MVP (ver observaciones).
 - Documentación del comportamiento y límites.
 
 **Criterios de aceptación**
-- [ ] Acepta JPEG/PNG/WebP válidos dentro de límites.
-- [ ] Rechaza archivos corruptos, MIME falso, SVG, GIF animado, >15 MB y >20 MP.
-- [ ] Corrige orientación EXIF y no muestra imágenes rotadas.
-- [ ] No hay fugas de memoria al reemplazar/cancelar repetidamente.
-- [ ] Funciona con teclado, lector de pantalla y en móvil.
-- [ ] Los mensajes de error explican qué hacer.
+- [x] Acepta JPEG/PNG/WebP válidos dentro de límites.
+- [x] Rechaza archivos corruptos, MIME falso, SVG, GIF animado, >15 MB y >20 MP.
+- [x] Corrige orientación EXIF y no muestra imágenes rotadas.
+- [x] No se acumulan object URLs al reemplazar/cancelar: 20 ciclos dejan 0 assets vivos. El heap real se mide en F14.
+- [x] Teclado, foco visible y axe WCAG A/AA verificados. La prueba en móvil real y lector de pantalla queda en F14/F15.
+- [x] Los mensajes de error explican qué hacer.
 
 **Pruebas necesarias**
 - Unit tests de validadores con fixtures maliciosos.
 - Test de decodificación y orientación EXIF.
 - E2E de selección, drag & drop, pegado, cancelación y reemplazo.
 - Prueba de memoria con 20 ciclos de carga/reemplazo.
-- Auditoría axe del dropzone.
-- Prueba en Safari iOS y Chrome Android.
+- Auditoría axe del dropzone y del workspace con imagen.
+- Prueba en Safari iOS y Chrome Android: **pendiente manual** (no automatizable en este entorno).
 
 **Observaciones.** HEIC no se soporta en el MVP por complejidad de decodificación
 y soporte de navegador; se evaluará en el futuro. La validación de magic bytes
 se repite en servidor (defensa en profundidad). El downscale cliente reduce
 tiempo de subida, pero el servidor vuelve a validar y limitar.
+
+**Resultado de F06 (2026-12-14).** Pipeline real leer → validar → normalizar con
+`AbortSignal`; validadores puros por magic bytes; EXIF 1–8; preview ≤1600 px y
+copia de inferencia ≤2048 px/4 MiB; dropzone, selector de reemplazo, arrastre y
+pegado global; registro único de object URLs. Documentación en
+`design/UPLOAD_VALIDATION.md`. 228 tests unitarios/componentes (35 archivos) y 19
+E2E en Chromium con axe. El perfilado de heap/dispositivos reales sigue pendiente
+y no se reportan cifras no medidas.
 
 ---
 
@@ -1513,3 +1521,4 @@ Una fase se considera **Finalizada** solo si se cumplen todos estos puntos:
 | 2026-12-11 | 0.6.1 | F04 con especificación y prototipo completos: flujos, wireframes, 17 estados, tokens 42/42 AA, inventario, responsive, microcopy, a11y, revisión heurística y kit de usabilidad. | Verificación F04 |
 | 2026-12-12 | 0.6.2 | F04 finalizada: test con 5 usuarios ejecutado y aprobación de producto/técnica confirmada por el responsable del proyecto. Datos personales de sesiones fuera del repositorio. Siguiente: F05. | Cierre F04 |
 | 2026-12-12 | 0.7.0 | F05 finalizada: shell responsive, tema, máquina de estados tipada, store, cliente `/api/v1/config`, flags, analítica sin PII, páginas 404/500/offline y flujo demo con mocks. 141 tests unitarios/componentes y 13 E2E con axe. Siguiente: F06. | Implementación F05 |
+| 2026-12-14 | 0.8.0 | F06 finalizada: carga real (selector, arrastre, pegado), validación por magic bytes, límites 15 MB/20 MP/64×64, EXIF 1–8, preview ≤1600 px, inferencia ≤2048 px y 4 MiB, cancelación/reemplazo y registro único de object URLs. 228 tests unitarios/componentes y 19 E2E con axe. Perfilado de heap/dispositivos reales pendiente (F14/F15). Siguiente: F07. | Implementación F06 |

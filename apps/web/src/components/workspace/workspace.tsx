@@ -9,11 +9,22 @@ import { StatusBar, type StatusTone } from "@/components/ui/status-bar";
 import { WorkspacePanel } from "@/components/workspace/workspace-panel";
 import { WorkspaceStage } from "@/components/workspace/workspace-stage";
 import { useAppConfig } from "@/hooks/use-app-config";
+import { useImagePaste } from "@/hooks/use-image-paste";
 import { analytics } from "@/lib/analytics";
 import {
+  activeImageAssetCount,
+  registerImageAsset,
+  releaseAllImageAssets,
+  releaseImageAsset,
+} from "@/lib/image/assets";
+import { takePendingUpload } from "@/lib/image/pending-upload";
+import { prepareImageFile } from "@/lib/image/pipeline";
+import { isAbortError } from "@/lib/image/read";
+import {
+  canSelectFile,
   processingStages,
   type Background,
-  type MockImage,
+  type SourceImage,
   type WorkspaceEvent,
   type WorkspaceState,
 } from "@/lib/state/machine";
@@ -23,16 +34,16 @@ const statusCopy: Record<
   WorkspaceState["status"],
   { readonly label: string; readonly tone: StatusTone }
 > = {
-  idle: { label: "Demo lista", tone: "idle" },
+  idle: { label: "Lista para cargar", tone: "idle" },
   validating: { label: "Comprobando imagen", tone: "working" },
   invalid: { label: "Archivo no válido", tone: "error" },
-  ready: { label: "Lista para recortar", tone: "idle" },
-  processing: { label: "Quitando el fondo", tone: "working" },
-  result: { label: "Resultado listo", tone: "success" },
-  editing: { label: "Editando el fondo", tone: "success" },
-  comparing: { label: "Comparando antes / después", tone: "idle" },
-  exporting: { label: "Exportando", tone: "working" },
-  exported: { label: "Descargado", tone: "success" },
+  ready: { label: "Imagen lista", tone: "idle" },
+  processing: { label: "Procesando (simulado)", tone: "working" },
+  result: { label: "Resultado simulado", tone: "success" },
+  editing: { label: "Editando fondo (simulado)", tone: "success" },
+  comparing: { label: "Comparando (simulado)", tone: "idle" },
+  exporting: { label: "Exportando (simulado)", tone: "working" },
+  exported: { label: "Descargado (simulado)", tone: "success" },
   error: { label: "Error de procesamiento", tone: "error" },
   rateLimited: { label: "Límite temporal", tone: "warning" },
   offline: { label: "Sin conexión", tone: "offline" },
@@ -40,16 +51,16 @@ const statusCopy: Record<
 };
 
 const announcements: Record<WorkspaceState["status"], string> = {
-  idle: "Demo lista. Elige una imagen de ejemplo.",
-  validating: "Comprobando la imagen.",
+  idle: "Listo. Elige, arrastra o pega una imagen para empezar.",
+  validating: "Comprobando la imagen y corrigiendo la orientación.",
   invalid: "El archivo no es válido. Puedes elegir otro.",
-  ready: "Imagen lista. Ya puedes quitar el fondo.",
-  processing: "Quitando el fondo. Puedes cancelar y conservar la imagen.",
-  result: "Resultado listo. Puedes editar el fondo o descargar.",
-  editing: "Editando el fondo.",
-  comparing: "Comparando antes y después.",
-  exporting: "Preparando la descarga.",
-  exported: "Descarga completada.",
+  ready: "Imagen validada y lista. Preview disponible.",
+  processing: "Procesamiento simulado en curso. Puedes cancelar y conservar la imagen.",
+  result: "Resultado simulado. Puedes editar el fondo o descargar.",
+  editing: "Editando el fondo de la composición simulada.",
+  comparing: "Comparando antes y después (simulado).",
+  exporting: "Preparando la descarga simulada.",
+  exported: "Descarga simulada completada.",
   error: "El recorte no terminó. Puedes reintentar.",
   rateLimited: "Límite temporal activo. Espera antes de reintentar.",
   offline: "Sin conexión. Puedes seguir con lo que ya tienes.",
@@ -66,6 +77,10 @@ export function Workspace() {
   const { state, revision, lastRejected } = useWorkspace();
   const { config, status: configStatus } = useAppConfig();
   const [toast, setToast] = useState<string | null>(null);
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
+  const [liveAssets, setLiveAssets] = useState(() => activeImageAssetCount());
+  const abortRef = useRef<AbortController | null>(null);
+  const previousStatus = useRef<WorkspaceState["status"]>(state.status);
 
   const dispatch = useCallback((event: WorkspaceEvent) => {
     workspaceStore.dispatch(event);
@@ -75,22 +90,112 @@ export function Workspace() {
     setToast(message);
   }, []);
 
-  const validatingId = state.status === "validating" ? state.image.id : null;
-  useEffect(() => {
-    if (!validatingId) {
-      return;
-    }
-    const timer = window.setTimeout(() => {
-      if (validatingId === "mock-invalid") {
-        workspaceStore.dispatch({ type: "validation_failed", reason: "format" });
-      } else if (validatingId === "mock-large") {
-        workspaceStore.dispatch({ type: "validation_failed", reason: "size" });
-      } else {
-        workspaceStore.dispatch({ type: "validation_ok" });
+  const handleFile = useCallback(
+    async (file: File) => {
+      const current = workspaceStore.getSnapshot().state;
+      if (!canSelectFile(current)) {
+        notify("Termina o cancela el proceso actual antes de cambiar de imagen.");
+        return;
       }
-    }, 900);
-    return () => window.clearTimeout(timer);
-  }, [validatingId]);
+
+      abortRef.current?.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
+      releaseAllImageAssets();
+      setLiveAssets(0);
+      setUploadProgress(0);
+
+      const accepted = workspaceStore.dispatch({
+        type: "select_file",
+        file: { name: file.name, bytes: file.size },
+      });
+      if (!accepted) {
+        setUploadProgress(null);
+        return;
+      }
+
+      try {
+        const result = await prepareImageFile(file, {
+          limits: config.limits,
+          signal: controller.signal,
+          onProgress: (value) => {
+            if (!controller.signal.aborted) {
+              setUploadProgress(value);
+            }
+          },
+        });
+
+        if (controller.signal.aborted) {
+          if (result.ok) {
+            releaseImageAsset(result.image);
+            setLiveAssets(activeImageAssetCount());
+          }
+          return;
+        }
+
+        if (result.ok) {
+          registerImageAsset(result.image);
+          setLiveAssets(activeImageAssetCount());
+          const ok = workspaceStore.dispatch({ type: "validation_ok", image: result.image });
+          if (!ok) {
+            releaseImageAsset(result.image);
+            setLiveAssets(activeImageAssetCount());
+          }
+        } else {
+          workspaceStore.dispatch({ type: "validation_failed", reason: result.reason });
+        }
+      } catch (error) {
+        if (!isAbortError(error) && workspaceStore.getSnapshot().state.status === "validating") {
+          workspaceStore.dispatch({ type: "validation_failed", reason: "damaged" });
+        }
+      } finally {
+        if (abortRef.current === controller) {
+          abortRef.current = null;
+          setUploadProgress(null);
+        }
+      }
+    },
+    [config.limits, notify],
+  );
+
+  useImagePaste(handleFile, canSelectFile(state));
+
+  // Solo libera al volver a idle desde otro estado, no en el montaje inicial.
+  useEffect(() => {
+    const previous = previousStatus.current;
+    previousStatus.current = state.status;
+    if (state.status === "idle" && previous !== "idle") {
+      abortRef.current?.abort();
+      abortRef.current = null;
+      releaseAllImageAssets();
+      setLiveAssets(0);
+      setUploadProgress(null);
+    }
+  }, [state.status]);
+
+  // Consume el archivo elegido en la landing. Se difiere un tick para que el
+  // doble montaje de StrictMode (montar → limpiar → montar) no aborte la carga
+  // antes de empezar: el cleanup del primer montaje solo cancela un trabajo que
+  // todavía no ha comenzado.
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const file = takePendingUpload();
+      if (file) {
+        void handleFile(file);
+      }
+    }, 0);
+
+    return () => clearTimeout(timer);
+  }, [handleFile]);
+
+  // Al desmontar de verdad se cancela la carga en curso y se liberan las URLs.
+  useEffect(() => {
+    return () => {
+      abortRef.current?.abort();
+      abortRef.current = null;
+      releaseAllImageAssets();
+    };
+  }, []);
 
   const processingStage = state.status === "processing" ? state.stage : null;
   useEffect(() => {
@@ -151,15 +256,15 @@ export function Workspace() {
     return () => window.clearTimeout(timer);
   }, [toast]);
 
-  const previousStatus = useRef<WorkspaceState["status"]>(state.status);
+  const analyticsStatus = useRef<WorkspaceState["status"]>(state.status);
   useEffect(() => {
-    const from = previousStatus.current;
+    const from = analyticsStatus.current;
     if (from !== state.status) {
       analytics.track({ name: "state_change", props: { from, to: state.status } });
       if (state.status === "error" || state.status === "invalid") {
         analytics.track({ name: "error_shown", props: { code: state.status } });
       }
-      previousStatus.current = state.status;
+      analyticsStatus.current = state.status;
     }
   }, [state.status]);
 
@@ -169,13 +274,13 @@ export function Workspace() {
 
   return (
     <main id="contenido" className="pb-16">
-      <h1 className="sr-only">Editor de Cutly (demo F05)</h1>
+      <h1 className="sr-only">Editor de Cutly</h1>
       <div className="mx-auto w-full max-w-[var(--container-max)] px-[var(--container-pad)] pt-6">
         <div className="flex flex-wrap items-center gap-2 rounded-[var(--radius-md)] border border-line bg-subtle p-3 text-sm text-ink-secondary">
-          <Badge tone="brand">Demo F05</Badge>
+          <Badge tone="brand">F06</Badge>
           <p className="min-w-0 flex-1">
-            Sin IA real ni archivos reales: carga, proceso y resultado son mocks. El flujo y la
-            máquina de estados sí son los definitivos.
+            Carga, validación, orientación EXIF y preview son reales y locales. El recorte con IA y
+            la composición siguen siendo simulados.
           </p>
           <Badge tone={configStatus === "error" ? "warning" : "neutral"}>
             Config {configStatus === "loading" ? "cargando" : config.version}
@@ -230,11 +335,7 @@ export function Workspace() {
             image={image}
             background={background}
             comparing={base.status === "comparing"}
-            label={
-              image
-                ? `${image.name} · ${image.width} × ${image.height} px · mock`
-                : "Composición de demostración"
-            }
+            simulated={base.status !== "ready"}
           />
           <WorkspacePanel
             key={state.status}
@@ -242,6 +343,8 @@ export function Workspace() {
             config={config}
             dispatch={dispatch}
             notify={notify}
+            onFile={handleFile}
+            uploadProgress={uploadProgress}
           />
         </div>
 
@@ -252,6 +355,7 @@ export function Workspace() {
           configVersion={config.version}
           configStatus={configStatus}
           flags={config.features}
+          liveAssets={liveAssets}
         />
       </div>
 
@@ -295,6 +399,7 @@ function DemoTools({
   configVersion,
   configStatus,
   flags,
+  liveAssets,
 }: {
   readonly state: WorkspaceState;
   readonly dispatch: (event: WorkspaceEvent) => void;
@@ -306,6 +411,7 @@ function DemoTools({
     readonly managedFallback: boolean;
     readonly idempotency: boolean;
   };
+  readonly liveAssets: number;
 }) {
   const canGoOffline = state.status !== "offline" && state.status !== "unsaved";
   const isProcessing = state.status === "processing";
@@ -313,7 +419,7 @@ function DemoTools({
   return (
     <details className="mt-8 rounded-[var(--radius-md)] border border-dashed border-line-strong bg-panel p-4 text-sm">
       <summary className="min-h-11 cursor-pointer content-center font-semibold text-ink">
-        Herramientas de demo (solo F05, nunca en producto)
+        Herramientas de demo (nunca en producto)
       </summary>
       <div className="mt-4 grid gap-4 md:grid-cols-2">
         <div>
@@ -365,6 +471,9 @@ function DemoTools({
               Config: <code>{configVersion}</code> ({configStatus})
             </li>
             <li>
+              Assets de imagen vivos: <code>{liveAssets}</code>
+            </li>
+            <li>
               Flags: IA {String(flags.aiBackgrounds)} · fallback {String(flags.managedFallback)} ·
               idempotencia {String(flags.idempotency)}
             </li>
@@ -385,5 +494,5 @@ function DemoTools({
   );
 }
 
-/** Reexportado para tests de integración que necesitan un fondo inicial. */
-export type { Background, MockImage };
+/** Reexportado para tests de integración que necesitan una composición inicial. */
+export type { Background, SourceImage };
