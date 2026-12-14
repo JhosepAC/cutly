@@ -1,7 +1,15 @@
 {
   "$schema": "https://turbo.build/schema.json",
   "ui": "stream",
-  "globalEnv": ["NODE_ENV", "AI_SERVICE_URL", "AI_SERVICE_TOKEN"],
+  "globalEnv": [
+    "NODE_ENV",
+    "AI_SERVICE_URL",
+    "AI_SERVICE_TOKEN",
+    "SESSION_SECRET",
+    "CSRF_SECRET",
+    "IP_HASH_SALT",
+    "APP_ORIGIN"
+  ],
   "tasks": {
     "build": {
       "dependsOn": ["^build"],

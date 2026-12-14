@@ -1,19 +1,21 @@
-# F04–F06 — UX/UI, design system, shell y carga de imágenes
+# F04–F07 — UX/UI, design system, shell, carga y BFF
 
-> **Estado:** **F04, F05 y F06 finalizadas.** F04 dejó especificación, prototipo
-> y tokens; F05 implementó el shell y la máquina de estados con mocks; F06 hizo
-> reales la carga, la validación, la orientación EXIF, la preview y el downscale.
-> El recorte con IA y la composición siguen simulados. Test con 5 usuarios y
-> aprobación de producto/técnica confirmados el **2026-12-12**.
+> **Estado:** **F04, F05, F06 y F07 finalizadas.** F04 dejó especificación,
+> prototipo y tokens; F05 implementó el shell y la máquina de estados con mocks;
+> F06 hizo reales la carga, la validación, la orientación EXIF, la preview y el
+> downscale; F07 implementó el BFF, la sesión anónima, el CSRF, los límites y el
+> cliente de IA. El recorte con IA y la composición siguen simulados.
+> Test con 5 usuarios y aprobación de producto/técnica confirmados el
+> **2026-12-12**.
 > **Fecha:** 2026-12-14
 > **Trazabilidad:** FR-UI, FR-U, FR-ED, FR-EX, FR-SYS, NFR-A11Y, NFR-COMPAT,
-> NFR-PERF.
+> NFR-PERF, NFR-SEC, NFR-REL.
 
 Esta carpeta contiene los entregables versionados de F04 y la documentación de
-implementación de F05–F06: flujos, wireframes, prototipo navegable, tokens,
+implementación de F05–F07: flujos, wireframes, prototipo navegable, tokens,
 inventario de componentes, microcopy, especificación responsive, anotaciones de
-accesibilidad, material de validación, contrato de la máquina de estados y
-comportamiento de la carga de imágenes.
+accesibilidad, material de validación, contrato de la máquina de estados,
+comportamiento de la carga de imágenes y contrato del BFF.
 
 ## Contenido
 
@@ -22,6 +24,7 @@ comportamiento de la carga de imágenes.
 | [`WIREFRAMES.md`](./WIREFRAMES.md)                               | Mapa de estados, wireframes desktop/móvil y transiciones.                 |
 | [`STATE_MACHINE.md`](./STATE_MACHINE.md)                         | Implementación F05–F06: estados, eventos, store, carga real y pruebas.    |
 | [`UPLOAD_VALIDATION.md`](./UPLOAD_VALIDATION.md)                 | F06: límites, validación por magic bytes, EXIF, normalización y limpieza. |
+| [`BFF_API.md`](./BFF_API.md)                                     | F07: sesión, CSRF, rate limit, errores, streaming y cliente de IA.        |
 | [`COMPONENT_INVENTORY.md`](./COMPONENT_INVENTORY.md)             | Componentes, variantes, estados y contrato de accesibilidad.              |
 | [`RESPONSIVE_SPEC.md`](./RESPONSIVE_SPEC.md)                     | Breakpoints, reflow, zoom 200 %, targets y comportamiento por viewport.   |
 | [`ACCESSIBILITY_ANNOTATIONS.md`](./ACCESSIBILITY_ANNOTATIONS.md) | Criterios WCAG 2.2 AA, contraste medido, teclado, foco y lectores.        |
@@ -84,7 +87,8 @@ Resultado de referencia (2026-12-11):
   completos, `RadioCard`, `CompareSlider` avanzado y el editor real se completan
   en fases posteriores.
 - El recorte con IA, la composición y la exportación siguen simulados y
-  etiquetados; no hay subida de imágenes en F06.
+  etiquetados; F07 implementa el endpoint del BFF pero la UI todavía no lo llama.
+  La conexión real llega con F08.
 - La medición con lector de pantalla real, el perfilado de heap y la matriz
   completa de navegadores (Safari/iOS/Firefox) siguen pendientes para F14/F15.
 - La integración de tokens es manual; la generación automática desde

@@ -4,12 +4,14 @@ Aplicación web anónima para eliminar el fondo de imágenes con IA y reemplazar
 por colores, degradados, imágenes de una biblioteca, imágenes propias o fondos
 generados por IA.
 
-> **Estado: F00–F06 finalizadas.** El monorepo, la calidad de código, los tests,
-> el CI, la protección de `main`, el design system, el shell de aplicación y la
-> carga de imágenes están listos. En `/app` la selección, la validación por magic
-> bytes, la orientación EXIF, la preview y el downscale son **reales y locales**;
-> el recorte con IA, la composición y la exportación siguen siendo **simulados** y
-> se etiquetan como tales. La siguiente fase es F07 (BFF y límites).
+> **Estado: F00–F07 finalizadas.** El monorepo, la calidad de código, los tests,
+> el CI, la protección de `main`, el design system, el shell de aplicación, la
+> carga de imágenes y el BFF están listos. En `/app` la selección, la validación
+> por magic bytes, la orientación EXIF, la preview y el downscale son **reales y
+> locales**; el BFF ya expone sesión anónima, CSRF, límites y proxy de IA. El
+> recorte con IA (motor real), la composición y la exportación siguen siendo
+> **simulados** y se etiquetan como tales. La siguiente fase es F08 (motor de
+> eliminación de fondos).
 
 ## Alcance del producto
 
@@ -128,9 +130,9 @@ puerto 8000 para depuración.
 ## Documentación
 
 - [`ROADMAP.md`](./ROADMAP.md): plan maestro, fases y criterios. **Versionado.**
-- [`design/`](./design/): F04–F06 versionado — flujos, wireframes, prototipo
-  navegable, tokens, inventario, microcopy, accesibilidad, máquina de estados y
-  validación/normalización de imágenes.
+- [`design/`](./design/): F04–F07 versionado — flujos, wireframes, prototipo
+  navegable, tokens, inventario, microcopy, accesibilidad, máquina de estados,
+  validación/normalización de imágenes y contrato del BFF (`BFF_API.md`).
 - `docs/`: requisitos, arquitectura, ADRs, diseño, operaciones y planificación.
   **Excluido de Git**; se mantiene en local y se respalda aparte.
 - [`openapi/`](./openapi/): contratos públicos e internos versionados.
@@ -144,8 +146,11 @@ puerto 8000 para depuración.
 
 ## Próximo paso
 
-F06 deja una carga real: selector, arrastre y pegado; validación por magic bytes
-con límites de 15 MB, 20 MP y 64×64; EXIF 1–8; preview local y copia de inferencia
-de 2048 px/4 MiB; cancelación, reemplazo y limpieza de object URLs. El recorte con
-IA, la composición y la exportación siguen simulados. La siguiente fase, F07,
-añade el BFF, la sesión anónima, el rate limiting y el cliente del servicio de IA.
+F07 añade el BFF: `POST /api/v1/background-removal` con multipart acotado,
+revalidación de la imagen, sesión anónima firmada, CSRF double-submit,
+verificación de origen, rate limit aproximado por sesión/IP, `problem+json`,
+request IDs, timeouts y un cliente de IA con reintento acotado que streamea el
+PNG sin bufferizarlo. `GET /api/v1/session` hace el bootstrap de cookies y token.
+Los E2E usan un mock de IA porque la inferencia real llega en F08; la UI todavía
+no llama al endpoint y su conexión se hará en F08/F09. El recorte con IA, la
+composición y la exportación siguen simulados.

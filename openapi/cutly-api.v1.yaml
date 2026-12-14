@@ -29,6 +29,8 @@ servers:
 tags:
   - name: config
     description: Configuración pública y límites.
+  - name: session
+    description: Bootstrap de sesión anónima y CSRF.
   - name: removal
     description: Eliminación de fondo.
   - name: backgrounds
@@ -63,6 +65,35 @@ paths:
         "500":
           $ref: "#/components/responses/InternalError"
 
+  /api/v1/session:
+    get:
+      tags: [session]
+      operationId: bootstrapSession
+      summary: Emite o reutiliza la sesión anónima y el token CSRF
+      description: |
+        Es un GET idempotente. Si las cookies son válidas se reutilizan; si la
+        firma o la fecha fallan se emiten nuevas (T-22). El token CSRF se
+        devuelve en JSON para que el cliente lo envíe en `X-CSRF-Token`.
+        No autentica personas: solo agrupa cuotas.
+      security: []
+      responses:
+        "200":
+          description: Sesión y token CSRF listos
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+            Cache-Control:
+              description: Nunca cachear; contiene un token CSRF.
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Session"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
   /api/v1/background-removal:
     post:
       tags: [removal]
@@ -74,6 +105,10 @@ paths:
 
         La respuesta se streamea al navegador sin bufferizar en el BFF. Si el
         servicio de IA tarda más de 60 s, el BFF corta y devuelve `504`.
+
+        El cliente obtiene la cookie `cutly_sid` y el token CSRF en
+        `GET /api/v1/session`; sin `X-CSRF-Token` válido la petición devuelve
+        `403 CSRF_FAILED`.
 
         Idempotencia (P1): con `Idempotency-Key`, un reintento idéntico dentro de
         10 minutos devuelve la misma respuesta. Sin Redis el header se ignora.
@@ -689,6 +724,34 @@ components:
         exportMaxEdge:
           type: integer
           const: 4096
+    Session:
+      type: object
+      additionalProperties: false
+      required: [session, csrf]
+      properties:
+        session:
+          type: object
+          additionalProperties: false
+          required: [cookieName, expiresAt]
+          properties:
+            cookieName:
+              type: string
+              const: cutly_sid
+            expiresAt:
+              type: string
+              format: date-time
+        csrf:
+          type: object
+          additionalProperties: false
+          required: [cookieName, token]
+          properties:
+            cookieName:
+              type: string
+              const: cutly_csrf
+            token:
+              type: string
+              minLength: 16
+              maxLength: 128
     Problem:
       type: object
       description: |

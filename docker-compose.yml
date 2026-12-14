@@ -10,6 +10,10 @@ services:
     environment:
       AI_SERVICE_URL: http://ai:8000
       AI_SERVICE_TOKEN: ${CUTLY_AI_SERVICE_TOKEN:-dev-token-change-me-1234}
+      SESSION_SECRET: ${SESSION_SECRET:-dev-session-secret-change-me-0123456789}
+      CSRF_SECRET: ${CSRF_SECRET:-dev-csrf-secret-change-me-0123456789}
+      IP_HASH_SALT: ${IP_HASH_SALT:-dev-ip-hash-salt-0123456789}
+      APP_ORIGIN: ${APP_ORIGIN:-http://localhost:3000}
     depends_on:
       ai:
         condition: service_healthy
