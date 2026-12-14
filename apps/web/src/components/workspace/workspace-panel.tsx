@@ -3,33 +3,35 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Dropzone } from "@/components/ui/dropzone";
+import { ImagePickerButton } from "@/components/ui/image-picker-button";
 import { InlineError } from "@/components/ui/inline-error";
 import { Spinner } from "@/components/ui/spinner";
 import { StageList } from "@/components/ui/stage-list";
 import {
   colorBackgrounds,
-  formatBytes,
-  formatDimensions,
   gradientBackgrounds,
-  invalidImage,
-  largeImage,
   libraryBackgrounds,
-  sampleImage,
 } from "@/components/workspace/mock-flow";
 import type { AppConfig } from "@/lib/config/schema";
-import type {
-  Background,
-  InvalidReason,
-  MockImage,
-  WorkspaceEvent,
-  WorkspaceState,
-} from "@/lib/state/machine";
+import {
+  formatBytes,
+  formatDimensions,
+  formatLabels,
+  formatMegabytes,
+  formatMegapixels,
+} from "@/lib/image/format";
+import { invalidMessage } from "@/lib/image/messages";
+import type { Background, SourceImage, WorkspaceEvent, WorkspaceState } from "@/lib/state/machine";
 
 export interface WorkspacePanelProps {
   readonly state: WorkspaceState;
   readonly config: AppConfig;
   readonly dispatch: (event: WorkspaceEvent) => void;
   readonly notify: (message: string) => void;
+  readonly onFile: (file: File) => void;
+  /** Progreso de lectura 0–1 durante `validating`. */
+  readonly uploadProgress?: number | null;
 }
 
 function useCountdown(retryAt: number | null): number {
@@ -46,23 +48,19 @@ function useCountdown(retryAt: number | null): number {
   return retryAt === null ? 0 : Math.max(0, Math.ceil((retryAt - now) / 1000));
 }
 
-const invalidCopy: Record<InvalidReason, { title: string; body: string }> = {
-  format: {
-    title: "No podemos leer este archivo.",
-    body: "Prueba con JPG, PNG o WebP. Si el archivo está dañado, usa otra copia.",
-  },
-  size: {
-    title: "Esta imagen supera los 15 MB.",
-    body: "Prueba con una versión más liviana. También puedes reducirla antes de subirla.",
-  },
-  damaged: {
-    title: "No pudimos abrir la imagen.",
-    body: "Comprueba que el archivo no esté dañado y que sea JPG, PNG o WebP.",
-  },
-};
-
-export function WorkspacePanel({ state, config, dispatch, notify }: WorkspacePanelProps) {
+export function WorkspacePanel({
+  state,
+  config,
+  dispatch,
+  notify,
+  onFile,
+  uploadProgress = null,
+}: WorkspacePanelProps) {
   const countdown = useCountdown(state.status === "rateLimited" ? state.retryAt : null);
+  const limits = config.limits;
+  const meta = `JPG, PNG o WebP · ${formatMegabytes(limits.maxSourceBytes)} MB · hasta ${formatMegapixels(
+    limits.maxInputPixels,
+  )} · mínimo ${limits.minWidth} × ${limits.minHeight} px`;
 
   return (
     <aside
@@ -79,30 +77,19 @@ export function WorkspacePanel({ state, config, dispatch, notify }: WorkspacePan
         return (
           <PanelBody eyebrow="Paso 01 de 02" title="Empieza con una imagen">
             <p className="text-sm text-ink-secondary">
-              Esta demo usa una imagen de ejemplo. No se sube ningún archivo real: los estados de
-              carga, proceso y resultado son mocks explícitos.
+              La carga, la validación y la preview ocurren en tu navegador. El recorte con IA llega
+              en la siguiente fase.
             </p>
-            <div className="mt-5 flex flex-col gap-2">
-              <Button block onClick={() => dispatch({ type: "select_file", image: sampleImage })}>
-                Usar imagen de ejemplo
-              </Button>
-              <Button
-                block
-                variant="secondary"
-                onClick={() => dispatch({ type: "select_file", image: invalidImage })}
-              >
-                Probar archivo inválido
-              </Button>
-              <Button
-                block
-                variant="ghost"
-                onClick={() => dispatch({ type: "select_file", image: largeImage })}
-              >
-                Probar archivo de 18 MB
-              </Button>
+            <div className="mt-4">
+              <Dropzone
+                title="Arrastra una imagen aquí"
+                hint="o elige un archivo · también puedes pegar con Ctrl+V"
+                meta={meta}
+                onFile={onFile}
+              />
             </div>
             <p className="mt-4 text-xs text-ink-muted">
-              La validación real de archivos llega en F06. Aquí solo se simulan las transiciones.
+              Sin SVG, GIF animado ni HEIC. El original no se sube en esta fase.
             </p>
           </PanelBody>
         );
@@ -112,10 +99,35 @@ export function WorkspacePanel({ state, config, dispatch, notify }: WorkspacePan
           <PanelBody eyebrow="Comprobando" title="Validando el archivo">
             <div className="flex items-center gap-3 rounded-[var(--radius-md)] bg-subtle p-4">
               <Spinner />
-              <p className="text-sm text-ink-secondary">
-                Formato, peso, dimensiones y orientación. No se sube nada todavía.
-              </p>
+              <div className="min-w-0">
+                <p className="truncate text-sm font-semibold text-ink">{state.file.name}</p>
+                <p className="text-xs text-ink-muted">
+                  {formatBytes(state.file.bytes)} · leyendo y comprobando formato, peso, dimensiones
+                  y orientación
+                </p>
+              </div>
             </div>
+            {typeof uploadProgress === "number" ? (
+              <div className="mt-4">
+                <div className="flex items-center justify-between text-sm text-ink-secondary">
+                  <span>Lectura</span>
+                  <span>{Math.round(Math.min(1, Math.max(0, uploadProgress)) * 100)} %</span>
+                </div>
+                <div
+                  role="progressbar"
+                  aria-label="Progreso de lectura"
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={Math.round(Math.min(1, Math.max(0, uploadProgress)) * 100)}
+                  className="mt-2 h-2 overflow-hidden rounded-full bg-subtle"
+                >
+                  <div
+                    className="h-full rounded-full bg-brand transition-[width]"
+                    style={{ width: `${Math.min(1, Math.max(0, uploadProgress)) * 100}%` }}
+                  />
+                </div>
+              </div>
+            ) : null}
             <Button
               className="mt-4"
               variant="secondary"
@@ -127,26 +139,31 @@ export function WorkspacePanel({ state, config, dispatch, notify }: WorkspacePan
           </PanelBody>
         );
 
-      case "invalid":
+      case "invalid": {
+        const message = invalidMessage(state.reason, limits);
         return (
           <PanelBody eyebrow="Archivo no válido" title="Elige otra imagen">
+            <p className="mb-3 truncate text-sm text-ink-secondary">
+              {state.file.name} · {formatBytes(state.file.bytes)}
+            </p>
             <InlineError
-              title={invalidCopy[state.reason].title}
-              actionLabel="Elegir otro"
+              title={message.title}
+              actionLabel="Elegir otra"
               onAction={() => dispatch({ type: "reset" })}
             >
-              {invalidCopy[state.reason].body}
+              {message.body}
             </InlineError>
-            <Button
-              className="mt-3"
-              variant="secondary"
-              block
-              onClick={() => dispatch({ type: "select_file", image: sampleImage })}
-            >
-              Probar imagen válida
-            </Button>
+            <div className="mt-4">
+              <Dropzone
+                title="Prueba con otra imagen"
+                hint="arrastra, elige o pega un archivo compatible"
+                meta={meta}
+                onFile={onFile}
+              />
+            </div>
           </PanelBody>
         );
+      }
 
       case "ready":
         return (
@@ -160,19 +177,25 @@ export function WorkspacePanel({ state, config, dispatch, notify }: WorkspacePan
               <Button block onClick={() => dispatch({ type: "start_processing" })}>
                 Quitar fondo
               </Button>
-              <Button block variant="secondary" onClick={() => dispatch({ type: "reset" })}>
-                Elegir otra imagen
+              <ImagePickerButton block onFile={onFile}>
+                Reemplazar imagen
+              </ImagePickerButton>
+              <Button block variant="ghost" onClick={() => dispatch({ type: "reset" })}>
+                Empezar de nuevo
               </Button>
             </div>
-            <p className="mt-4 text-xs text-ink-muted">Se procesa en memoria. No se almacena.</p>
+            <p className="mt-4 text-xs text-ink-muted">
+              Se procesa en memoria. El archivo original no se modifica.
+            </p>
           </PanelBody>
         );
 
       case "processing":
         return (
-          <PanelBody eyebrow="Paso 01 de 02" title="Quitando el fondo">
+          <PanelBody eyebrow="Paso 01 de 02" title="Quitando el fondo (simulado)">
             <p className="text-sm text-ink-secondary">
-              Trabajamos sobre una copia normalizada. El original no se modifica.
+              Trabajamos sobre la copia normalizada. El recorte real con IA llega en F08; aquí solo
+              se simula el progreso.
             </p>
             <StageList current={state.stage} className="mt-5" />
             {state.longRunning ? (
@@ -197,28 +220,29 @@ export function WorkspacePanel({ state, config, dispatch, notify }: WorkspacePan
 
       case "result":
         return (
-          <PanelBody eyebrow="Paso 02 de 02" title="Fondo eliminado">
+          <PanelBody eyebrow="Paso 02 de 02" title="Resultado simulado">
             <p className="text-sm text-ink-secondary">
-              Elige un fondo o descarga el PNG con transparencia. Puedes seguir ajustando después.
+              La carga y la normalización son reales; el recorte con IA y la composición todavía se
+              simulan hasta F08/F10. Elige un fondo para probar el flujo.
             </p>
             <ul className="mt-4 space-y-2 text-sm text-ink-secondary">
               <li className="flex gap-2">
                 <span aria-hidden="true" className="text-success">
                   ✓
                 </span>{" "}
-                Transparencia limpia
+                Imagen validada y normalizada
               </li>
               <li className="flex gap-2">
                 <span aria-hidden="true" className="text-success">
                   ✓
                 </span>{" "}
-                {formatDimensions(state.image)} · listo para exportar
+                {formatDimensions(state.image)} · copia de inferencia preparada
               </li>
               <li className="flex gap-2">
                 <span aria-hidden="true" className="text-success">
                   ✓
                 </span>{" "}
-                Sin metadatos en el archivo final
+                Orientación EXIF corregida
               </li>
             </ul>
             <div className="mt-5 flex flex-col gap-2">
@@ -237,7 +261,11 @@ export function WorkspacePanel({ state, config, dispatch, notify }: WorkspacePan
 
       case "editing":
         return (
-          <PanelBody eyebrow="Fondo" title="Editando el fondo">
+          <PanelBody eyebrow="Fondo" title="Editando el fondo (simulado)">
+            <p className="text-sm text-ink-secondary">
+              La composición es una vista previa de F06; el recorte y la exportación reales llegan
+              en fases posteriores.
+            </p>
             <fieldset className="mt-4">
               <legend className="text-sm font-semibold text-ink">Colores de estudio</legend>
               <div className="mt-2 grid grid-cols-3 gap-2">
@@ -359,10 +387,10 @@ export function WorkspacePanel({ state, config, dispatch, notify }: WorkspacePan
 
       case "comparing":
         return (
-          <PanelBody eyebrow="Comparación" title="Antes / Después">
+          <PanelBody eyebrow="Comparación" title="Antes / Después (simulado)">
             <p className="text-sm text-ink-secondary">
-              Arrastra el tirador o usa las flechas del teclado. La comparación no altera la
-              composición.
+              Arrastra el tirador o usa las flechas del teclado. El «después» todavía no es un
+              recorte real; la comparación no altera la composición.
             </p>
             <div className="mt-5 flex flex-col gap-2">
               <Button block onClick={() => dispatch({ type: "back_to_edit" })}>
@@ -548,19 +576,19 @@ function PanelBody({
   );
 }
 
-function FileCard({ image }: { readonly image: MockImage }) {
+function FileCard({ image }: { readonly image: SourceImage }) {
   return (
     <div className="mt-4 flex items-center gap-3 rounded-[var(--radius-md)] border border-line bg-subtle p-3">
-      <span
-        aria-hidden="true"
-        className="flex size-12 shrink-0 items-center justify-center rounded-[var(--radius-sm)] bg-panel text-lg"
-      >
-        ▧
-      </span>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={image.previewUrl}
+        alt=""
+        className="size-12 shrink-0 rounded-[var(--radius-sm)] border border-line object-cover"
+      />
       <div className="min-w-0">
         <p className="truncate text-sm font-semibold text-ink">{image.name}</p>
         <p className="text-xs text-ink-muted">
-          {formatDimensions(image)} · {formatBytes(image.bytes)} · JPG
+          {formatDimensions(image)} · {formatLabels[image.type]} · {formatBytes(image.bytes)}
         </p>
       </div>
     </div>

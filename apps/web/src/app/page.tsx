@@ -20,7 +20,7 @@ const steps = [
   {
     number: "02",
     title: "Recorta",
-    body: "La IA separa el sujeto y refina los bordes. Progreso por etapas, sin porcentajes inventados.",
+    body: "La IA separará el sujeto y refinará los bordes. Esta entrega ya valida, orienta y prepara la imagen; el recorte real llega en la siguiente fase.",
   },
   {
     number: "03",
@@ -78,7 +78,7 @@ export default function HomePage() {
           <div>
             <div className="flex flex-wrap items-center gap-3">
               <Badge tone="brand">Recorte con IA · sin cuenta</Badge>
-              <Badge tone="info">Demo F05 · mocks</Badge>
+              <Badge tone="info">F06 · carga y validación reales</Badge>
             </div>
             <h1 className="mt-5 max-w-2xl text-[length:var(--text-display)] leading-[var(--text-display-line)] font-semibold tracking-[var(--text-display-tracking)] text-balance text-ink">
               Quita el fondo. <span className="text-link">Elige el contexto.</span>

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  canSelectFile,
   currentImage,
   hasImage,
   InvalidTransitionError,
@@ -7,18 +8,14 @@ import {
   isOnlineState,
   processingStages,
   transition,
-  type MockImage,
+  type PendingImage,
   type WorkspaceState,
 } from "@/lib/state/machine";
+import { makeSourceImage } from "@/test-support/images";
 
-const image: MockImage = {
-  id: "img-1",
-  name: "retrato.jpg",
-  width: 2048,
-  height: 2560,
-  bytes: 3_400_000,
-  type: "image/jpeg",
-};
+const image = makeSourceImage({ name: "retrato.jpg", type: "image/jpeg" });
+const pending: PendingImage = { name: "retrato.jpg", bytes: 3_400_000 };
+const otherPending: PendingImage = { name: "otra.png", bytes: 4096 };
 
 const composition = {
   image,
@@ -27,8 +24,8 @@ const composition = {
 };
 
 const idle: WorkspaceState = { status: "idle" };
-const validating: WorkspaceState = { status: "validating", image };
-const invalid: WorkspaceState = { status: "invalid", image, reason: "format" };
+const validating: WorkspaceState = { status: "validating", file: pending };
+const invalid: WorkspaceState = { status: "invalid", file: pending, reason: "format" };
 const ready: WorkspaceState = { status: "ready", image };
 const processing: WorkspaceState = {
   status: "processing",
@@ -53,28 +50,40 @@ const unsaved: WorkspaceState = { status: "unsaved", returnTo: editing };
 describe("transition", () => {
   it("starts validation from the states that can choose a file", () => {
     for (const from of [idle, invalid, ready, error, rateLimited, exported]) {
-      expect(transition(from, { type: "select_file", image })).toEqual({
+      expect(transition(from, { type: "select_file", file: otherPending })).toEqual({
         status: "validating",
-        image,
+        file: otherPending,
       });
     }
   });
 
   it("blocks selecting a file while a process or composition is active", () => {
     for (const from of [validating, processing, result, editing, comparing, exporting]) {
-      expect(() => transition(from, { type: "select_file", image })).toThrow(
+      expect(() => transition(from, { type: "select_file", file: otherPending })).toThrow(
         InvalidTransitionError,
       );
     }
   });
 
-  it("validates and rejects files", () => {
-    expect(transition(validating, { type: "validation_ok" })).toEqual({ status: "ready", image });
+  it("validates and rejects files, preserving the pending file", () => {
+    expect(transition(validating, { type: "validation_ok", image })).toEqual({
+      status: "ready",
+      image,
+    });
     expect(transition(validating, { type: "validation_failed", reason: "size" })).toEqual({
       status: "invalid",
-      image,
+      file: pending,
       reason: "size",
     });
+  });
+
+  it("only accepts validation results while validating", () => {
+    expect(() => transition(ready, { type: "validation_ok", image })).toThrow(
+      InvalidTransitionError,
+    );
+    expect(() => transition(ready, { type: "validation_failed", reason: "size" })).toThrow(
+      InvalidTransitionError,
+    );
   });
 
   it("starts processing only from ready", () => {
@@ -271,8 +280,19 @@ describe("state helpers", () => {
     expect(isOnlineState(unsaved)).toBe(false);
   });
 
-  it("knows whether there is an image", () => {
+  it("knows which states can select a new file", () => {
+    for (const from of [idle, invalid, ready, error, rateLimited, exported]) {
+      expect(canSelectFile(from)).toBe(true);
+    }
+    for (const from of [validating, processing, result, editing, comparing, exporting]) {
+      expect(canSelectFile(from)).toBe(false);
+    }
+  });
+
+  it("knows whether there is a normalized image", () => {
     expect(hasImage(idle)).toBe(false);
+    expect(hasImage(validating)).toBe(false);
+    expect(hasImage(invalid)).toBe(false);
     expect(hasImage(result)).toBe(true);
     expect(hasImage(offline)).toBe(false);
   });
@@ -281,6 +301,7 @@ describe("state helpers", () => {
     expect(isDirty({ ...editing, dirty: true })).toBe(true);
     expect(isDirty(ready)).toBe(false);
     expect(currentImage(result)).toBe(image);
+    expect(currentImage(validating)).toBeUndefined();
     expect(currentImage(idle)).toBeUndefined();
   });
 

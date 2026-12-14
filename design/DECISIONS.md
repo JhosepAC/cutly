@@ -458,6 +458,76 @@ referencias circulares. Los componentes consumen utilidades (`bg-canvas`,
 
 ---
 
+## D-24 · Validación pura por magic bytes, separada del navegador
+
+**Contexto.** Aceptar archivos por extensión o MIME declarado es trivial de
+saltar. Además, la validación debe poder probarse con fixtures maliciosos sin
+levantar un DOM ni un canvas.
+
+**Decisión.** La validación vive en módulos puros (`magic`, `dimensions`,
+`exif`, `validate`) y decide por firma real, no por extensión. El orden es
+barato primero: tamaño → magic bytes → animación → MIME declarado → dimensiones
+→ píxeles. La decodificación real se comprueba después, en `pipeline.ts`. Los
+motivos de rechazo son un contrato estable traducido a copy en `messages.ts`.
+
+**Consecuencias.**
+
+- Los tests cubren SVG, HEIC, GIF, WebP animado, polyglot, archivos truncados y
+  MIME falso sin navegador.
+- El servidor repetirá magic bytes y límites en F07 (defensa en profundidad).
+- La extensión y el MIME declarado solo se usan como señales secundarias.
+
+**Estado:** aceptada.
+
+---
+
+## D-25 · Normalización en cliente con presupuesto y EXIF manual de respaldo
+
+**Contexto.** La preview debe verse bien y la copia de inferencia debe ser
+pequeña, sin bloquear la UI ni enviar el original.
+
+**Decisión.** Se decodifica con `createImageBitmap` y
+`imageOrientation: "from-image"`. Si el navegador no soporta la opción, se
+decodifica en crudo y se aplican las transformaciones EXIF 1–8 sobre canvas. La
+preview se limita a 1600 px y la inferencia a 2048 px y 4 MiB, buscando escala y
+calidad hasta cumplir el presupuesto. Nunca se amplía la imagen.
+
+**Consecuencias.**
+
+- La orientación se corrige antes de medir y previsualizar.
+- El original no se modifica y no sale del navegador en F06.
+- La calidad de la copia de inferencia es determinista y testeable.
+- El coste de decodificar sigue en el hilo principal; un Worker queda para una
+  fase posterior si el perfilado real lo exige.
+
+**Estado:** aceptada.
+
+---
+
+## D-26 · Una sola fuente de propiedad para object URLs y puente de un solo uso
+
+**Contexto.** Reemplazar, cancelar y desmontar repetidamente puede dejar object
+URLs y bitmaps retenidos. La landing también necesita entregar un `File` al
+workspace sin duplicarlo ni perderlo con el doble montaje de StrictMode.
+
+**Decisión.** `assets.ts` es el único punto que registra y revoca object URLs; la
+UI nunca llama a `URL.revokeObjectURL`. El workspace aborta el trabajo en curso,
+descarta previews tardías y libera todo al reiniciar o desmontar. La landing
+guarda el `File` en `pending-upload.ts` y el workspace lo consume una sola vez,
+diferido un tick para sobrevivir al montaje/limpieza/montaje de StrictMode. El
+pegado se escucha a nivel de documento solo cuando `canSelectFile(state)`.
+
+**Consecuencias.**
+
+- La prueba de 20 ciclos verifica que el registro vuelve a cero.
+- No hay doble consumo del archivo pendiente ni carreras con el aborto.
+- La medición de heap real en dispositivos sigue pendiente (§ 8 de
+  `UPLOAD_VALIDATION.md`).
+
+**Estado:** aceptada.
+
+---
+
 ## Cuestiones abiertas
 
 | ID   | Cuestión                                                          | Decidir en                                          |
@@ -472,6 +542,7 @@ referencias circulares. Los componentes consumen utilidades (`bg-canvas`,
 | Q-08 | Resultados del test con 5 usuarios y cambios derivados            | Cerrada 2026-12-12 (D-21)                           |
 | Q-09 | Aprobación formal de producto y técnica                           | Cerrada 2026-12-12 (D-21)                           |
 | Q-10 | Prueba con VoiceOver/NVDA y correcciones                          | F05/F14                                             |
+| Q-11 | Perfilado de heap y prueba en Safari iOS / Chrome Android         | F14/F15 (manual, no automatizable aquí)             |
 
 ## Cómo añadir una decisión
 

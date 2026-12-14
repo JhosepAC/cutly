@@ -1,32 +1,37 @@
-# F04–F05 — UX/UI, design system y shell
+# F04–F06 — UX/UI, design system, shell y carga de imágenes
 
-> **Estado:** **F04 y F05 finalizadas.** F04 dejó especificación, prototipo y
-> tokens; F05 implementó el shell y la máquina de estados con mocks. Test con 5
-> usuarios y aprobación de producto/técnica confirmados el **2026-12-12**.
-> **Fecha:** 2026-12-12
-> **Trazabilidad:** FR-UI, FR-U, FR-ED, FR-EX, FR-SYS, NFR-A11Y, NFR-COMPAT.
+> **Estado:** **F04, F05 y F06 finalizadas.** F04 dejó especificación, prototipo
+> y tokens; F05 implementó el shell y la máquina de estados con mocks; F06 hizo
+> reales la carga, la validación, la orientación EXIF, la preview y el downscale.
+> El recorte con IA y la composición siguen simulados. Test con 5 usuarios y
+> aprobación de producto/técnica confirmados el **2026-12-12**.
+> **Fecha:** 2026-12-14
+> **Trazabilidad:** FR-UI, FR-U, FR-ED, FR-EX, FR-SYS, NFR-A11Y, NFR-COMPAT,
+> NFR-PERF.
 
 Esta carpeta contiene los entregables versionados de F04 y la documentación de
-implementación de F05: flujos, wireframes, prototipo navegable, tokens,
+implementación de F05–F06: flujos, wireframes, prototipo navegable, tokens,
 inventario de componentes, microcopy, especificación responsive, anotaciones de
-accesibilidad, material de validación y contrato de la máquina de estados.
+accesibilidad, material de validación, contrato de la máquina de estados y
+comportamiento de la carga de imágenes.
 
 ## Contenido
 
-| Documento                                                        | Qué contiene                                                            |
-| ---------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| [`WIREFRAMES.md`](./WIREFRAMES.md)                               | Mapa de estados, wireframes desktop/móvil y transiciones.               |
-| [`STATE_MACHINE.md`](./STATE_MACHINE.md)                         | Implementación F05: estados, eventos, store, mocks y pruebas.           |
-| [`COMPONENT_INVENTORY.md`](./COMPONENT_INVENTORY.md)             | Componentes, variantes, estados y contrato de accesibilidad.            |
-| [`RESPONSIVE_SPEC.md`](./RESPONSIVE_SPEC.md)                     | Breakpoints, reflow, zoom 200 %, targets y comportamiento por viewport. |
-| [`ACCESSIBILITY_ANNOTATIONS.md`](./ACCESSIBILITY_ANNOTATIONS.md) | Criterios WCAG 2.2 AA, contraste medido, teclado, foco y lectores.      |
-| [`MICROCOPY.md`](./MICROCOPY.md)                                 | Copy canónico en español para todos los estados y acciones.             |
-| [`USABILITY_TEST_KIT.md`](./USABILITY_TEST_KIT.md)               | Kit y cierre de ejecución del test con 5 usuarios.                      |
-| [`HEURISTIC_REVIEW.md`](./HEURISTIC_REVIEW.md)                   | Revisión heurística y de consistencia del prototipo.                    |
-| [`DECISIONS.md`](./DECISIONS.md)                                 | Decisiones de diseño y cuestiones abiertas.                             |
-| [`tokens/tokens.json`](./tokens/tokens.json)                     | Fuente única de verdad de tokens y comprobaciones de contraste.         |
-| [`tokens/tokens.css`](./tokens/tokens.css)                       | Implementación CSS de los tokens, temas claro/oscuro y reduced motion.  |
-| [`prototype/index.html`](./prototype/index.html)                 | Prototipo navegable de alta fidelidad con los 17 estados.               |
+| Documento                                                        | Qué contiene                                                              |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| [`WIREFRAMES.md`](./WIREFRAMES.md)                               | Mapa de estados, wireframes desktop/móvil y transiciones.                 |
+| [`STATE_MACHINE.md`](./STATE_MACHINE.md)                         | Implementación F05–F06: estados, eventos, store, carga real y pruebas.    |
+| [`UPLOAD_VALIDATION.md`](./UPLOAD_VALIDATION.md)                 | F06: límites, validación por magic bytes, EXIF, normalización y limpieza. |
+| [`COMPONENT_INVENTORY.md`](./COMPONENT_INVENTORY.md)             | Componentes, variantes, estados y contrato de accesibilidad.              |
+| [`RESPONSIVE_SPEC.md`](./RESPONSIVE_SPEC.md)                     | Breakpoints, reflow, zoom 200 %, targets y comportamiento por viewport.   |
+| [`ACCESSIBILITY_ANNOTATIONS.md`](./ACCESSIBILITY_ANNOTATIONS.md) | Criterios WCAG 2.2 AA, contraste medido, teclado, foco y lectores.        |
+| [`MICROCOPY.md`](./MICROCOPY.md)                                 | Copy canónico en español para todos los estados y acciones.               |
+| [`USABILITY_TEST_KIT.md`](./USABILITY_TEST_KIT.md)               | Kit y cierre de ejecución del test con 5 usuarios.                        |
+| [`HEURISTIC_REVIEW.md`](./HEURISTIC_REVIEW.md)                   | Revisión heurística y de consistencia del prototipo.                      |
+| [`DECISIONS.md`](./DECISIONS.md)                                 | Decisiones de diseño y cuestiones abiertas.                               |
+| [`tokens/tokens.json`](./tokens/tokens.json)                     | Fuente única de verdad de tokens y comprobaciones de contraste.           |
+| [`tokens/tokens.css`](./tokens/tokens.css)                       | Implementación CSS de los tokens, temas claro/oscuro y reduced motion.    |
+| [`prototype/index.html`](./prototype/index.html)                 | Prototipo navegable de alta fidelidad con los 17 estados.                 |
 
 ## Cómo revisar el prototipo
 
@@ -38,7 +43,7 @@ dependencias:
 
 La barra superior **no forma parte de la UI de producto**. Permite saltar entre
 estados, activar/desactivar el flag de fondo IA y reiniciar la demo. El retrato
-es un SVG ilustrativo: la fotografía definitiva se elige en F05.
+es un SVG ilustrativo: la fotografía definitiva se elige en una fase posterior.
 
 Atajos del prototipo:
 
@@ -73,12 +78,15 @@ Resultado de referencia (2026-12-11):
 - **Aprobación de producto/técnica:** confirmada el 2026-12-12. Registro en
   `HEURISTIC_REVIEW.md`.
 - El prototipo usa un retrato SVG de demostración, no fotografía real. La
-  fotografía definitiva se elige en F05.
-- F05 implementa las primitivas, layout, feedback y estados del inventario. Los
-  tabs completos, `RadioCard`, `CompareSlider` avanzado y el editor real se
-  completan en F06+.
-- La medición con lector de pantalla real y la matriz completa de navegadores
-  (Safari/iOS/Firefox) siguen pendientes para F14/F15.
+  fotografía definitiva se elige en una fase posterior.
+- F05 implementa las primitivas, layout, feedback y estados del inventario. F06
+  implementa el dropzone, la validación real, EXIF, preview y downscale. Los tabs
+  completos, `RadioCard`, `CompareSlider` avanzado y el editor real se completan
+  en fases posteriores.
+- El recorte con IA, la composición y la exportación siguen simulados y
+  etiquetados; no hay subida de imágenes en F06.
+- La medición con lector de pantalla real, el perfilado de heap y la matriz
+  completa de navegadores (Safari/iOS/Firefox) siguen pendientes para F14/F15.
 - La integración de tokens es manual; la generación automática desde
   `tokens.json` sigue abierta.
 

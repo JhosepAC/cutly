@@ -52,15 +52,16 @@ export default function PrivacyPage() {
         <h2 className="mt-10 text-xl font-semibold text-ink">Qué guarda tu navegador</h2>
         <p className="mt-2 text-sm text-ink-secondary">
           Solo la preferencia de tema (<code>cutly-theme</code>) en almacenamiento local. No hay
-          cookies de analítica, píxeles de seguimiento ni scripts de terceros. La analítica de F05
+          cookies de analítica, píxeles de seguimiento ni scripts de terceros. La analítica de F06
           es una cola local con eventos permitidos y sin datos personales.
         </p>
 
         <h2 className="mt-8 text-xl font-semibold text-ink">Límites de esta demo</h2>
         <p className="mt-2 text-sm text-ink-secondary">
-          En F05 no se procesa ninguna imagen real: la carga, el proceso y el resultado son mocks
-          explícitos. Cuando exista el flujo real (F06+), esta página se completará con la política
-          definitiva, plazos de conservación y base legal.
+          En F06 la carga, la validación, la orientación EXIF y la vista previa son reales y
+          locales; el recorte con IA y la composición siguen simulados. Cuando exista el flujo
+          completo (F08+), esta página se completará con la política definitiva, plazos de
+          conservación y base legal.
         </p>
 
         <div className="mt-10 flex flex-wrap gap-4">

@@ -24,7 +24,7 @@ export default function ErrorPage({
             Algo se rompió por nuestra parte
           </h1>
           <p className="mx-auto mt-3 max-w-md text-ink-secondary">
-            El error no afecta a tu archivo: en F05 no se está procesando ninguna imagen real.
+            El error no afecta a tu archivo: la carga y la vista previa ocurren en tu navegador.
             Puedes reintentar o volver al inicio.
           </p>
           <div className="mt-6 flex flex-col justify-center gap-3 sm:flex-row">

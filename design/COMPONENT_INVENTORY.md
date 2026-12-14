@@ -1,9 +1,10 @@
-# Inventario de componentes — F04
+# Inventario de componentes — F04–F06
 
 > **Estado:** especificación cerrada. F05 implementó las primitivas de layout,
-> controles básicos y feedback con mocks; tabs completos, `RadioCard`,
-> `CompareSlider` avanzado y el editor real llegan en F06+.
-> **Fecha:** 2026-12-12
+> controles básicos y feedback; F06 implementó el dropzone real, el selector de
+> reemplazo y la preview. Tabs completos, `RadioCard`, `CompareSlider` avanzado y
+> el editor real llegan en fases posteriores.
+> **Fecha:** 2026-12-14
 > **Fuente visual:** `prototype/index.html` + `prototype/prototype.css`.
 > **Fuente de tokens:** `tokens/tokens.json` es la verdad; `tokens/tokens.css` la
 > implementa.
@@ -43,23 +44,24 @@ publicada: es el contrato que F05 debe implementar sin reinterpretar la UI.
 
 ### 2.2 Controles
 
-| ID   | Componente    | Variantes                                              | Fase |
-| ---- | ------------- | ------------------------------------------------------ | ---- |
-| C-01 | `Button`      | primary, secondary, ghost, compact, block, large, icon | F05  |
-| C-02 | `TextButton`  | inline                                                 | F05  |
-| C-03 | `TextLink`    | inline, standalone                                     | F05  |
-| C-04 | `Input`       | text, hex, textarea                                    | F05  |
-| C-05 | `ColorInput`  | nativo `type=color`                                    | F06  |
-| C-06 | `Range`       | escala, posición, calidad, comparación                 | F05  |
-| C-07 | `Tabs`        | 5 pestañas del editor                                  | F06  |
-| C-08 | `RadioCard`   | swatch, gradiente, biblioteca, formato                 | F06  |
-| C-09 | `Segmented`   | tamaño de exportación                                  | F05  |
-| C-10 | `Dropzone`    | landing                                                | F05  |
-| C-11 | `UploadZone`  | fondo propio                                           | F06  |
-| C-12 | `ChipButton`  | presets de prompt IA                                   | F09  |
-| C-13 | `ThemeToggle` | icono + etiqueta / solo icono                          | F05  |
-| C-14 | `Accordion`   | FAQ, detalles técnicos                                 | F05  |
-| C-15 | `StateJump`   | **solo prototipo**, nunca en producto                  | —    |
+| ID   | Componente          | Variantes                                              | Fase    |
+| ---- | ------------------- | ------------------------------------------------------ | ------- |
+| C-01 | `Button`            | primary, secondary, ghost, compact, block, large, icon | F05     |
+| C-02 | `TextButton`        | inline                                                 | F05     |
+| C-03 | `TextLink`          | inline, standalone                                     | F05     |
+| C-04 | `Input`             | text, hex, textarea                                    | F05     |
+| C-05 | `ColorInput`        | nativo `type=color`                                    | F06     |
+| C-06 | `Range`             | escala, posición, calidad, comparación                 | F05     |
+| C-07 | `Tabs`              | 5 pestañas del editor                                  | F06     |
+| C-08 | `RadioCard`         | swatch, gradiente, biblioteca, formato                 | F06     |
+| C-09 | `Segmented`         | tamaño de exportación                                  | F05     |
+| C-10 | `Dropzone`          | landing, workspace                                     | F05/F06 |
+| C-11 | `UploadZone`        | fondo propio                                           | F10     |
+| C-12 | `ChipButton`        | presets de prompt IA                                   | F09     |
+| C-13 | `ThemeToggle`       | icono + etiqueta / solo icono                          | F05     |
+| C-14 | `Accordion`         | FAQ, detalles técnicos                                 | F05     |
+| C-15 | `StateJump`         | **solo prototipo**, nunca en producto                  | —       |
+| C-16 | `ImagePickerButton` | reemplazar imagen, compacto                            | F06     |
 
 ### 2.3 Feedback y estados
 
@@ -193,20 +195,33 @@ visual.
 
 **Propósito:** punto único de entrada de la imagen.
 
-**Estructura:** `div role="button" tabindex="0"` con `aria-labelledby` y
-`aria-describedby`; input de archivo `sr-only` con `aria-label`.
+**Estructura:** `<button type="button">` nativo con `aria-labelledby` y
+`aria-describedby`; input de archivo `sr-only` con `aria-label="Elegir archivo
+de imagen"`. El input nunca recibe foco por tabulación: el botón es el control.
 
 **Interacciones**
 
 - Clic, `Enter`/`Espacio` abren el selector.
 - Drag & drop con estado `dragover` visible (borde, fondo sutil, texto «Suelta
   para cargar»).
-- Pegar con `Ctrl/Cmd+V` desde el documento.
+- Pegar con `Ctrl/Cmd+V` desde el documento mediante `useImagePaste`.
+- Progreso real de lectura y estado `busy` mientras se prepara la imagen.
 - El texto visible incluye formatos, peso y megapíxeles antes de elegir.
 
 **Accesibilidad:** el nombre accesible debe ser «Arrastra una imagen aquí» y el
-hint debe anunciar los límites. El dropzone no es el único camino: el CTA final y
-la tarjeta del archivo también abren el selector.
+hint debe anunciar los límites. El dropzone no es el único camino: el CTA final,
+la tarjeta del archivo y `ImagePickerButton` también abren el selector.
+
+### C-16 · ImagePickerButton
+
+**Propósito:** reemplazar la imagen sin volver al estado inicial.
+
+**Estructura:** `<button>` nativo con texto visible («Cambiar imagen», «Elegir
+otra») más un input de archivo `sr-only` con `aria-label="Elegir archivo de
+imagen"`. Acepta JPEG, PNG y WebP.
+
+**Estados:** default, hover, focus-visible, disabled mientras la carga está en
+curso. No introduce un segundo dropzone ni un selector visible adicional.
 
 ### O-01 · Dialog
 
@@ -297,20 +312,21 @@ cancelar conservando la imagen.
 
 ## 4. Matriz de estados obligatoria
 
-| Componente    | Default | Hover | Active | Focus | Disabled | Loading | Error | Selected |
-| ------------- | :-----: | :---: | :----: | :---: | :------: | :-----: | :---: | :------: |
-| Button        |   ✅    |  ✅   |   ✅   |  ✅   |    ✅    |   ✅    |   —   |    —     |
-| TextButton    |   ✅    |  ✅   |   ✅   |  ✅   |    ✅    |    —    |   —   |    —     |
-| TextLink      |   ✅    |  ✅   |   ✅   |  ✅   |    —     |    —    |   —   |    —     |
-| Input         |   ✅    |   —   |   —    |  ✅   |    ✅    |    —    |  ✅   |    —     |
-| Range         |   ✅    |  ✅   |   ✅   |  ✅   |    ✅    |    —    |   —   |    —     |
-| Tabs          |   ✅    |  ✅   |   ✅   |  ✅   |    ✅    |    —    |   —   |    ✅    |
-| RadioCard     |   ✅    |  ✅   |   ✅   |  ✅   |    ✅    |    —    |   —   |    ✅    |
-| Dropzone      |   ✅    |  ✅   |   ✅   |  ✅   |    —     |   ✅    |  ✅   |    —     |
-| Dialog        |   ✅    |   —   |   —    |  ✅   |    —     |    —    |   —   |    —     |
-| BottomSheet   |   ✅    |   —   |   —    |  ✅   |    —     |    —    |   —   |    —     |
-| Toast         |   ✅    |   —   |   —    |   —   |    —     |    —    |   —   |    —     |
-| CompareSlider |   ✅    |  ✅   |   ✅   |  ✅   |    —     |    —    |   —   |    —     |
+| Componente        | Default | Hover | Active | Focus | Disabled | Loading | Error | Selected |
+| ----------------- | :-----: | :---: | :----: | :---: | :------: | :-----: | :---: | :------: |
+| Button            |   ✅    |  ✅   |   ✅   |  ✅   |    ✅    |   ✅    |   —   |    —     |
+| TextButton        |   ✅    |  ✅   |   ✅   |  ✅   |    ✅    |    —    |   —   |    —     |
+| TextLink          |   ✅    |  ✅   |   ✅   |  ✅   |    —     |    —    |   —   |    —     |
+| Input             |   ✅    |   —   |   —    |  ✅   |    ✅    |    —    |  ✅   |    —     |
+| Range             |   ✅    |  ✅   |   ✅   |  ✅   |    ✅    |    —    |   —   |    —     |
+| Tabs              |   ✅    |  ✅   |   ✅   |  ✅   |    ✅    |    —    |   —   |    ✅    |
+| RadioCard         |   ✅    |  ✅   |   ✅   |  ✅   |    ✅    |    —    |   —   |    ✅    |
+| Dropzone          |   ✅    |  ✅   |   ✅   |  ✅   |    ✅    |   ✅    |  ✅   |    —     |
+| ImagePickerButton |   ✅    |  ✅   |   ✅   |  ✅   |    ✅    |    —    |   —   |    —     |
+| Dialog            |   ✅    |   —   |   —    |  ✅   |    —     |    —    |   —   |    —     |
+| BottomSheet       |   ✅    |   —   |   —    |  ✅   |    —     |    —    |   —   |    —     |
+| Toast             |   ✅    |   —   |   —    |   —   |    —     |    —    |   —   |    —     |
+| CompareSlider     |   ✅    |  ✅   |   ✅   |  ✅   |    —     |    —    |   —   |    —     |
 
 ## 5. Reglas de implementación para F05+
 
