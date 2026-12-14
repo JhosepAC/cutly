@@ -5,9 +5,9 @@
 > cada cambio relevante de alcance, arquitectura o prioridades.
 >
 > - **Proyecto:** Cutly — eliminación de fondos con IA y composición de nuevos fondos.
-> - **Versión del plan:** 0.8.0
+> - **Versión del plan:** 0.9.0
 > - **Fecha:** 2026-12-14
-> - **Estado global:** F00–**F06 finalizadas**. La siguiente fase es **F07 (BFF, sesión anónima y límites)**. La carga, validación y normalización son reales en el navegador; el recorte con IA, la composición y la exportación siguen simulados.
+> - **Estado global:** F00–**F07 finalizadas**. La siguiente fase es **F08 (motor de eliminación de fondos)**. La carga, validación y normalización son reales en el navegador; el BFF ya expone sesión, CSRF, límites y proxy de IA contra un mock. El recorte con IA, la composición y la exportación siguen simulados.
 > - **Documentación de contexto:** `docs/` (excluida de Git por decisión del proyecto).
 > - **Este archivo:** versionado en la raíz del repositorio.
 
@@ -638,8 +638,8 @@ y no se reportan cifras no medidas.
 | **Dependencias** | F03, F06. |
 | **Trazabilidad** | FR-SYS, NFR-SEC, NFR-REL. |
 | **Esfuerzo estimado** | 4–5 días ideales. |
-| **Estado** | Pendiente |
-| **Finalizada** | ⬜ No |
+| **Estado** | Finalizada |
+| **Finalizada** | ✅ Sí |
 
 **Descripción.** Se implementan las Route Handlers del BFF: configuración,
 eliminación de fondo (proxy multipart), health, y (si aplica) autorización de
@@ -649,16 +649,16 @@ por sesión/IP, request IDs, timeouts, reintentos acotados, mapeo de errores
 `problem+json`, cabeceras de seguridad y logs sin PII.
 
 **Actividades**
-- [ ] Implementar `GET /api/v1/config` y `GET /api/v1/health`.
-- [ ] Implementar `POST /api/v1/background-removal` con multipart y límites.
-- [ ] Implementar cookie anónima firmada, HttpOnly, SameSite=Lax y expiración 24 h.
-- [ ] Verificar `Origin`/`Sec-Fetch-Site` y CSRF en mutaciones.
-- [ ] Implementar rate limiting (memoria local y adaptador Redis opcional).
-- [ ] Añadir request ID, timeouts, reintentos solo para 5xx idempotentes y `Retry-After`.
-- [ ] Definir y mapear la taxonomía de errores.
-- [ ] Integrar el cliente del servicio de IA con autenticación interna.
-- [ ] Redactar logs y excluir contenido de imagen/nombres de archivo.
-- [ ] Documentar el contrato y actualizar OpenAPI.
+- [x] Implementar `GET /api/v1/config` y `GET /api/v1/health`.
+- [x] Implementar `POST /api/v1/background-removal` con multipart y límites.
+- [x] Implementar cookie anónima firmada, HttpOnly, SameSite=Lax y expiración 24 h.
+- [x] Verificar `Origin`/`Sec-Fetch-Site` y CSRF en mutaciones.
+- [x] Implementar rate limiting (memoria local y adaptador Redis opcional).
+- [x] Añadir request ID, timeouts, reintentos solo para 5xx idempotentes y `Retry-After`.
+- [x] Definir y mapear la taxonomía de errores.
+- [x] Integrar el cliente del servicio de IA con autenticación interna.
+- [x] Redactar logs y excluir contenido de imagen/nombres de archivo.
+- [x] Documentar el contrato y actualizar OpenAPI.
 
 **Entregables**
 - Rutas BFF y cliente de IA.
@@ -668,12 +668,12 @@ por sesión/IP, request IDs, timeouts, reintentos acotados, mapeo de errores
 - OpenAPI actualizado.
 
 **Criterios de aceptación**
-- [ ] Los códigos 200/400/413/415/422/429/500/503/504 están cubiertos y son estables.
-- [ ] Ninguna imagen se escribe en disco ni en almacenamiento persistente.
-- [ ] Los límites se aplican por sesión e IP y devuelven `Retry-After`.
-- [ ] Las mutaciones rechazan orígenes no permitidos.
-- [ ] Los logs no contienen imágenes, base64, nombres de archivo ni IP completa.
-- [ ] La API soporta el timeout y la cancelación del cliente.
+- [x] Los códigos 200/400/413/415/422/429/500/503/504 están cubiertos y son estables.
+- [x] Ninguna imagen se escribe en disco ni en almacenamiento persistente.
+- [x] Los límites se aplican por sesión e IP y devuelven `Retry-After`.
+- [x] Las mutaciones rechazan orígenes no permitidos.
+- [x] Los logs no contienen imágenes, base64, nombres de archivo ni IP completa.
+- [x] La API soporta el timeout y la cancelación del cliente.
 
 **Pruebas necesarias**
 - Contract tests contra OpenAPI.
@@ -685,6 +685,17 @@ por sesión/IP, request IDs, timeouts, reintentos acotados, mapeo de errores
 **Observaciones.** Redis es opcional en el MVP; si no está, el rate limiting es
 por instancia y debe documentarse la limitación. La subida directa al servicio
 de IA solo se adopta si el hosting web impone límites de body/timeout.
+
+**Resultado de F07 (2026-12-14).** Route Handler `POST /api/v1/background-removal`
+con lectura acotada del multipart, revalidación de magic bytes/dimensiones,
+sesión anónima HMAC, CSRF double-submit, verificación de origen, rate limit por
+sesión/IP con claves hasheadas, `problem+json`, `X-Request-Id` ULID, cabeceras de
+seguridad y logs redactados. Cliente de IA con Bearer, timeout 70 s, un reintento
+para 500/502 y streaming validado por firma/IHDR; el PNG no se bufferiza.
+Bootstrap `GET /api/v1/session`, OpenAPI y documentación en `design/BFF_API.md`.
+Pruebas: 306 unitarias/route (47 archivos), 50 peticiones concurrentes (10
+aceptadas/40 `429`) y 22 E2E con un mock de IA. La inferencia real y la conexión
+de la UI llegan en F08/F09.
 
 ---
 
