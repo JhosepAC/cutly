@@ -156,6 +156,7 @@ describe("AI service client", () => {
       { status: 415, code: "UNSUPPORTED_MEDIA_TYPE" },
       { status: 422, body: { code: "IMAGE_DIMENSIONS" }, code: "IMAGE_DIMENSIONS" },
       { status: 422, body: { code: "IMAGE_DECODE_FAILED" }, code: "IMAGE_DECODE_FAILED" },
+      { status: 422, body: { code: "INVALID_OUTPUT" }, code: "INVALID_OUTPUT" },
       { status: 401, code: "PROVIDER_ERROR" },
     ];
 
@@ -169,6 +170,19 @@ describe("AI service client", () => {
 
       expect(result).toMatchObject({ ok: false, code: testCase.code });
     }
+  });
+
+  it("maps an invalid mask from the AI service to a 502 INVALID_OUTPUT", async () => {
+    const fetcher = vi.fn<typeof fetch>();
+    fetcher.mockResolvedValue(Response.json({ code: "INVALID_OUTPUT" }, { status: 422 }));
+
+    const result = await removeBackground(input, { ...options, fetcher });
+
+    expect(result).toMatchObject({
+      ok: false,
+      status: 502,
+      code: "INVALID_OUTPUT",
+    });
   });
 
   it("maps unavailable and timeout responses with Retry-After", async () => {

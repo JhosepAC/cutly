@@ -223,13 +223,21 @@ function mapStatus(status: number, aiCode: string | undefined): AiFailure {
     case 415:
       return failure(415, "UNSUPPORTED_MEDIA_TYPE", "Usa JPEG, PNG o WebP.");
     case 422:
-      return aiCode === "IMAGE_DIMENSIONS"
-        ? failure(
-            422,
-            "IMAGE_DIMENSIONS",
-            "La imagen debe medir entre 64×64 y 20 MP, con un lado mayor de 2048 px.",
-          )
-        : failure(422, "IMAGE_DECODE_FAILED", "El archivo está dañado o no es una imagen válida.");
+      if (aiCode === "IMAGE_DIMENSIONS") {
+        return failure(
+          422,
+          "IMAGE_DIMENSIONS",
+          "La imagen debe medir entre 64×64 y 20 MP, con un lado mayor de 2048 px.",
+        );
+      }
+      if (aiCode === "INVALID_OUTPUT") {
+        return failure(502, "INVALID_OUTPUT", "El servicio de IA no devolvió una máscara válida.");
+      }
+      return failure(
+        422,
+        "IMAGE_DECODE_FAILED",
+        "El archivo está dañado o no es una imagen válida.",
+      );
     case 503:
       return aiCode === "RESOURCE_EXHAUSTED"
         ? failure(503, "RESOURCE_EXHAUSTED", "Hay demasiadas peticiones en curso.", 5)

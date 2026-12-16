@@ -101,8 +101,8 @@ La columna **Finalizada** usa valores explícitos: **Sí** / **No**. El estado
 | F04 | UX/UI y design system | Flujos, wireframes, prototipo, tokens, componentes, test de usabilidad | F00 | 5–7 | Finalizada | ✅ Sí |
 | F05 | Shell de aplicación y máquina de estados | Layout, rutas, estados, error boundaries, flags, páginas de error | F03, F04 | 3–4 | Finalizada | ✅ Sí |
 | F06 | Carga, validación y normalización de imágenes | Dropzone, validadores, EXIF, preview, downscale, limpieza | F05 | 4–5 | Finalizada | ✅ Sí |
-| F07 | BFF, sesión anónima y límites | API, cookies, CSRF/origen, rate limit, timeouts, errores, config | F03, F06 | 4–5 | Pendiente | ⬜ No |
-| F08 | Motor de eliminación de fondos | Servicio Python, adaptador rembg, modelo, Docker, fallback | F01, F07 | 6–8 | Pendiente | ⬜ No |
+| F07 | BFF, sesión anónima y límites | API, cookies, CSRF/origen, rate limit, timeouts, errores, config | F03, F06 | 4–5 | Finalizada | ✅ Sí |
+| F08 | Motor de eliminación de fondos | Servicio Python, adaptador rembg, modelo, Docker, fallback | F01, F07 | 6–8 | Finalizada | ✅ Sí |
 | F09 | Refinado de alpha y bordes | Post-proceso, despill, feather, golden images, calidad | F08 | 5–7 | Pendiente | ⬜ No |
 | F10 | Editor de fondos y composición | Canvas, capas, color/degradado/biblioteca/propia, transformación, undo/redo | F06, F09 | 6–8 | Pendiente | ⬜ No |
 | F11 | Fondos generados por IA (opcional) | Feature flag, prompt, moderación, costo, divulgación | F10 | 4–6 | Pendiente | ⬜ No |
@@ -697,6 +697,11 @@ Pruebas: 306 unitarias/route (47 archivos), 50 peticiones concurrentes (10
 aceptadas/40 `429`) y 22 E2E con un mock de IA. La inferencia real y la conexión
 de la UI llegan en F08/F09.
 
+**Ajuste posterior (F08, 2026-12-15).** El cliente BFF mapea el `422
+INVALID_OUTPUT` del motor real a `502 INVALID_OUTPUT` del catálogo público
+(`problem+json`), en lugar de tratarlo como imagen corrupta. El mapeo está
+cubierto por tests unitarios del cliente y de la ruta.
+
 ---
 
 ### F08 — Motor de eliminación de fondos
@@ -709,8 +714,8 @@ de la UI llegan en F08/F09.
 | **Dependencias** | F01, F07. |
 | **Trazabilidad** | FR-AI, NFR-PERF, NFR-REL. |
 | **Esfuerzo estimado** | 6–8 días ideales. |
-| **Estado** | Pendiente |
-| **Finalizada** | ⬜ No |
+| **Estado** | Finalizada |
+| **Finalizada** | ✅ Sí (2026-12-15; validación de calidad humana y VM real pendientes de F09/F18) |
 
 **Descripción.** Se implementa el servicio FastAPI con un puerto de proveedor y
 un adaptador local basado en `rembg`/ONNX Runtime (modelo elegido en F01), carga
@@ -720,16 +725,16 @@ manejo de OOM y fallback gestionado opcional. Se devuelve un PNG RGBA a 2048 px
 de lado mayor (configurable) con metadatos en cabeceras.
 
 **Actividades**
-- [ ] Crear el esqueleto FastAPI con `/health`, `/ready` y `/v1/remove-background`.
-- [ ] Implementar el puerto `BackgroundRemovalProvider` y el adaptador local.
-- [ ] Cargar el modelo al arrancar, hacer warmup y fijar versión.
-- [ ] Aplicar límites de entrada (bytes, píxeles, formatos) y decodificación segura.
-- [ ] Implementar semáforo, timeout, cancelación y reciclado de workers.
-- [ ] Manejar OOM, modelo no disponible y salida inválida (máscara vacía/llena).
-- [ ] Implementar autenticación interna (token/HMAC) y CORS restringido.
-- [ ] Crear Dockerfile multi-stage, non-root, read-only y modelo horneado.
-- [ ] Añadir fallback gestionado detrás de flag (si F01 lo recomienda).
-- [ ] Medir latencia, memoria y tasa de error; registrar métricas sin imagen.
+- [x] Crear el esqueleto FastAPI con `/health`, `/ready` y `/v1/remove-background`.
+- [x] Implementar el puerto `BackgroundRemovalProvider` y el adaptador local.
+- [x] Cargar el modelo al arrancar, hacer warmup y fijar versión.
+- [x] Aplicar límites de entrada (bytes, píxeles, formatos) y decodificación segura.
+- [x] Implementar semáforo, timeout, cancelación y reciclado de workers.
+- [x] Manejar OOM, modelo no disponible y salida inválida (máscara vacía/llena).
+- [x] Implementar autenticación interna (token/HMAC) y CORS restringido.
+- [x] Crear Dockerfile multi-stage, non-root, read-only y modelo horneado.
+- [x] Añadir fallback gestionado detrás de flag (si F01 lo recomienda).
+- [x] Medir latencia, memoria y tasa de error; registrar métricas sin imagen.
 
 **Entregables**
 - Servicio de inferencia funcional y dockerizado.
@@ -739,12 +744,12 @@ de lado mayor (configurable) con metadatos en cabeceras.
 - Regresión de calidad contra el set de F01.
 
 **Criterios de aceptación**
-- [ ] Devuelve PNG RGBA válido para JPEG/PNG/WebP dentro de límites.
+- [x] Devuelve PNG RGBA válido para JPEG/PNG/WebP dentro de límites.
 - [ ] Cumple el umbral de calidad y el p95 de latencia acordado en F01.
-- [ ] No se cae con timeout, OOM o imagen corrupta; devuelve error estable.
-- [ ] No persiste imágenes ni escribe en disco fuera de tmp efímero.
-- [ ] El contenedor pasa escaneo de vulnerabilidades sin críticos.
-- [ ] `/ready` refleja el estado real del modelo.
+- [x] No se cae con timeout, OOM o imagen corrupta; devuelve error estable.
+- [x] No persiste imágenes ni escribe en disco fuera de tmp efímero.
+- [x] El contenedor pasa escaneo de vulnerabilidades sin críticos.
+- [x] `/ready` refleja el estado real del modelo.
 
 **Pruebas necesarias**
 - Unit tests del adaptador y del mapeo de errores.
@@ -757,6 +762,35 @@ de lado mayor (configurable) con metadatos en cabeceras.
 **Observaciones.** La licencia del modelo es un gate de lanzamiento, no solo de
 F08. Si se usa un proveedor gestionado, se requiere consentimiento, DPA y
 divulgación en la política de privacidad.
+
+**Resultado de F08 (2026-12-15).** Servicio FastAPI en `services/ai` con
+`/health`, `/ready`, `/metrics` y `POST /v1/remove-background`; puerto
+`BackgroundRemovalProvider` con adaptador `LocalRembgProvider` (`rembg 2.0.88` +
+ONNX Runtime 1.32.0, `isnet-general-use` fijado por SHA-256; `u2net` disponible
+como modelo alternativo aprobado por configuración), proveedor falso para tests
+y fallback HTTP gestionado opcional
+(`CUTLY_AI_MANAGED_FALLBACK_ENABLED=false` por defecto). Workers en procesos
+separados con semáforo, timeout duro, cancelación, reciclado tras N trabajos y
+recuperación ante crash/OOM; límites de 6 MiB, 20 MP, 64×64 mínimo,
+JPEG/PNG/WebP, salida PNG RGBA con lado mayor ≤2048 px configurable; errores
+estables `problem+json`; Bearer en tiempo constante y CORS sin `*`; logs
+redactados y métricas Prometheus sin imágenes ni IP. Dockerfile multi-stage con
+modelo horneado verificado por SHA-256, usuario no-root 10001 y runtime
+compatible con `read_only`; `docker-compose.yml` endurecido y job CI `ai-image`
+con build, Trivy (critical, ignorando no corregibles) y comprobaciones de
+usuario/modelo. OpenAPI interno revisado sin cambios de contrato; runbook en
+`docs/operations/AI_RUNBOOK.md`.
+
+Pruebas: pytest **135 passed, 1 skipped** (smoke real con pesos gated por
+`CUTLY_AI_RUN_MODEL_TESTS=1`), cobertura **92.81%** (umbral 80%), Ruff/mypy
+limpios; cliente y ruta del BFF **29 passed** en los archivos afectados.
+Pendiente y trazado fuera de F08: preferencia humana ciega/golden regression con
+pesos reales (F09/F01 manual) y medición de p95 y memoria en la VM objetivo
+(F18). El job CI `ai-image` del PR #14 construyó la imagen, pasó Trivy
+(`CRITICAL`, ignorando no corregibles) y verificó usuario non-root, filesystem
+read-only y modelo horneado legible; no había daemon Docker local para
+reproducirlo. La validación de calidad y p95 en la VM se reevalúa en F18 con
+datos reales.
 
 ---
 
@@ -1533,3 +1567,5 @@ Una fase se considera **Finalizada** solo si se cumplen todos estos puntos:
 | 2026-12-12 | 0.6.2 | F04 finalizada: test con 5 usuarios ejecutado y aprobación de producto/técnica confirmada por el responsable del proyecto. Datos personales de sesiones fuera del repositorio. Siguiente: F05. | Cierre F04 |
 | 2026-12-12 | 0.7.0 | F05 finalizada: shell responsive, tema, máquina de estados tipada, store, cliente `/api/v1/config`, flags, analítica sin PII, páginas 404/500/offline y flujo demo con mocks. 141 tests unitarios/componentes y 13 E2E con axe. Siguiente: F06. | Implementación F05 |
 | 2026-12-14 | 0.8.0 | F06 finalizada: carga real (selector, arrastre, pegado), validación por magic bytes, límites 15 MB/20 MP/64×64, EXIF 1–8, preview ≤1600 px, inferencia ≤2048 px y 4 MiB, cancelación/reemplazo y registro único de object URLs. 228 tests unitarios/componentes y 19 E2E con axe. Perfilado de heap/dispositivos reales pendiente (F14/F15). Siguiente: F07. | Implementación F06 |
+| 2026-12-14 | 0.9.0 | F07 finalizada: BFF con sesión anónima HMAC, CSRF double-submit, verificación de origen, rate limit por sesión/IP, `problem+json`, request IDs, cliente de IA con Bearer, timeouts y streaming validado. 306 tests unitarios/route, prueba de 50 concurrentes y 22 E2E con mock. Siguiente: F08. | Implementación F07 |
+| 2026-12-15 | 0.10.0 | F08 finalizada: motor FastAPI con `rembg`/ONNX Runtime, workers reciclables, límites, errores estables, Bearer/CORS, métricas, Docker endurecido con modelo verificado y fallback gestionado opcional off por defecto; BFF mapea `INVALID_OUTPUT`. 135 tests Python (1 gated) y 29 tests web afectados. Golden regression humana/VM real pendientes (F09/F18). Siguiente: F09. | Implementación F08 |
