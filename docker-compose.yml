@@ -27,11 +27,28 @@ services:
   ai:
     build:
       context: services/ai
+      args:
+        MODEL_NAME: ${CUTLY_AI_MODEL_NAME:-isnet-general-use}
+        MODEL_SHA256: ${CUTLY_AI_MODEL_SHA256:-60920e99c45464f2ba57bee2ad08c919a52bbf852739e96947fbb4358c0d964a}
     ports:
       - "8000:8000"
+    read_only: true
+    tmpfs:
+      - /tmp:size=128m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     environment:
       CUTLY_AI_ENVIRONMENT: development
       CUTLY_AI_SERVICE_TOKEN: ${CUTLY_AI_SERVICE_TOKEN:-dev-token-change-me-1234}
+      CUTLY_AI_PROVIDER: ${CUTLY_AI_PROVIDER:-local}
+      CUTLY_AI_MODEL_NAME: ${CUTLY_AI_MODEL_NAME:-isnet-general-use}
+      CUTLY_AI_REMBG_HOME: /opt/rembg
+      CUTLY_AI_ONNX_THREADS: ${CUTLY_AI_ONNX_THREADS:-2}
+      CUTLY_AI_CONCURRENCY_SLOTS: ${CUTLY_AI_CONCURRENCY_SLOTS:-1}
+      OMP_NUM_THREADS: ${CUTLY_AI_ONNX_THREADS:-2}
+      CUTLY_AI_MANAGED_FALLBACK_ENABLED: "false"
     healthcheck:
       test:
         [

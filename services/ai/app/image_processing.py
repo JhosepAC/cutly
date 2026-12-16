@@ -1,0 +1,187 @@
+"""Validación, normalización y composición de imágenes en memoria (F08)."""
+
+from __future__ import annotations
+
+import io
+import warnings
+from dataclasses import dataclass
+
+from PIL import Image, ImageFilter, ImageOps, UnidentifiedImageError
+
+from app.config import Settings
+from app.errors import ApiError
+
+PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+JPEG_SIGNATURE = b"\xff\xd8\xff"
+SUPPORTED_FORMATS = frozenset({"JPEG", "PNG", "WEBP"})
+ALLOWED_CONTENT_TYPES = frozenset({"image/jpeg", "image/png", "image/webp"})
+NEUTRAL_BACKGROUND = (128, 128, 128)
+
+
+@dataclass
+class PreparedImage:
+    """Imagen RGB normalizada que se envía al proveedor y se recompone al final."""
+
+    rgb: Image.Image
+    provider_png: bytes
+    input_width: int
+    input_height: int
+    output_width: int
+    output_height: int
+
+
+def sniff_format(data: bytes) -> str:
+    if data.startswith(PNG_SIGNATURE):
+        return "PNG"
+    if data.startswith(JPEG_SIGNATURE):
+        return "JPEG"
+    if len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "WEBP"
+    raise ApiError(
+        415,
+        "UNSUPPORTED_MEDIA_TYPE",
+        "Usa JPEG, PNG o WebP.",
+    )
+
+
+def _to_neutral_rgb(image: Image.Image) -> Image.Image:
+    """Compone alpha previo sobre gris neutro para no confundir transparencia con fondo."""
+    has_alpha = image.mode in {"RGBA", "LA"} or "transparency" in image.info
+    if has_alpha:
+        rgba = image.convert("RGBA")
+        background = Image.new("RGB", rgba.size, NEUTRAL_BACKGROUND)
+        background.paste(rgba, mask=rgba.getchannel("A"))
+        return background
+    return image.convert("RGB")
+
+
+def _resize_longest_side(image: Image.Image, max_edge: int) -> Image.Image:
+    longest = max(image.size)
+    if longest <= max_edge:
+        return image
+    scale = max_edge / longest
+    size = (max(1, round(image.width * scale)), max(1, round(image.height * scale)))
+    return image.resize(size, Image.Resampling.LANCZOS)
+
+
+def prepare_image(
+    data: bytes,
+    settings: Settings,
+    *,
+    max_edge: int | None = None,
+) -> PreparedImage:
+    sniff_format(data)
+    effective_max_edge = settings.max_edge if max_edge is None else min(max_edge, settings.max_edge)
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", Image.DecompressionBombWarning)
+            with Image.open(io.BytesIO(data)) as image:
+                fmt = (image.format or "").upper()
+                if fmt not in SUPPORTED_FORMATS:
+                    raise ApiError(
+                        415,
+                        "UNSUPPORTED_MEDIA_TYPE",
+                        "Usa JPEG, PNG o WebP.",
+                    )
+                if getattr(image, "is_animated", False) or getattr(image, "n_frames", 1) > 1:
+                    raise ApiError(
+                        415,
+                        "UNSUPPORTED_MEDIA_TYPE",
+                        "Las imágenes animadas no están soportadas.",
+                    )
+                width, height = image.size
+                if (
+                    width < settings.min_dimension
+                    or height < settings.min_dimension
+                    or width * height > settings.max_input_pixels
+                ):
+                    raise ApiError(
+                        422,
+                        "IMAGE_DIMENSIONS",
+                        "La imagen debe medir al menos 64x64 y no superar 20 MP.",
+                    )
+                image.load()
+                oriented = ImageOps.exif_transpose(image)
+                try:
+                    input_width, input_height = oriented.size
+                    rgb = _to_neutral_rgb(oriented)
+                finally:
+                    if oriented is not image:
+                        oriented.close()
+                resized = _resize_longest_side(rgb, effective_max_edge)
+                if resized is not rgb:
+                    rgb.close()
+                encoded = io.BytesIO()
+                resized.save(encoded, format="PNG")
+                return PreparedImage(
+                    rgb=resized,
+                    provider_png=encoded.getvalue(),
+                    input_width=input_width,
+                    input_height=input_height,
+                    output_width=resized.width,
+                    output_height=resized.height,
+                )
+    except ApiError:
+        raise
+    except Image.DecompressionBombError as exc:
+        raise ApiError(
+            422,
+            "IMAGE_DIMENSIONS",
+            "La imagen supera el límite de píxeles permitido.",
+        ) from exc
+    except (UnidentifiedImageError, OSError, SyntaxError, ValueError, EOFError) as exc:
+        raise ApiError(
+            422,
+            "IMAGE_DECODE_FAILED",
+            "El archivo está dañado o no es una imagen válida.",
+        ) from exc
+
+
+def _refine_mask(mask: Image.Image) -> Image.Image:
+    """Refinado conservador de F08; el refinado avanzado de bordes es F09."""
+    cleaned = mask.point(lambda value: 0 if value < 4 else (255 if value > 251 else value))
+    return cleaned.filter(ImageFilter.GaussianBlur(radius=0.5))
+
+
+def combine_mask(
+    prepared: PreparedImage,
+    mask_png: bytes,
+    *,
+    refine: bool,
+    settings: Settings,
+) -> tuple[bytes, bool]:
+    try:
+        with Image.open(io.BytesIO(mask_png)) as opened:
+            if opened.format != "PNG":
+                raise ValueError("mask not PNG")
+            if opened.size != prepared.rgb.size:
+                raise ValueError("mask size mismatch")
+            mask = opened.convert("L")
+    except Exception as exc:
+        raise ApiError(
+            422,
+            "INVALID_OUTPUT",
+            "La inferencia no produjo una máscara válida.",
+        ) from exc
+
+    refined = False
+    if refine:
+        mask = _refine_mask(mask)
+        refined = True
+
+    histogram = mask.histogram()
+    total = prepared.rgb.width * prepared.rgb.height
+    foreground = sum(histogram[128:])
+    coverage = foreground / total if total else 0.0
+    if coverage < settings.mask_min_coverage or coverage > settings.mask_max_coverage:
+        raise ApiError(
+            422,
+            "INVALID_OUTPUT",
+            "La máscara obtenida está vacía o cubre toda la imagen.",
+        )
+
+    rgba = prepared.rgb.copy()
+    rgba.putalpha(mask)
+    output = io.BytesIO()
+    rgba.save(output, format="PNG", compress_level=6)
+    return output.getvalue(), refined

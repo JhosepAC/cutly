@@ -4,14 +4,17 @@ Aplicación web anónima para eliminar el fondo de imágenes con IA y reemplazar
 por colores, degradados, imágenes de una biblioteca, imágenes propias o fondos
 generados por IA.
 
-> **Estado: F00–F07 finalizadas.** El monorepo, la calidad de código, los tests,
+> **Estado: F00–F08 finalizadas.** El monorepo, la calidad de código, los tests,
 > el CI, la protección de `main`, el design system, el shell de aplicación, la
-> carga de imágenes y el BFF están listos. En `/app` la selección, la validación
-> por magic bytes, la orientación EXIF, la preview y el downscale son **reales y
-> locales**; el BFF ya expone sesión anónima, CSRF, límites y proxy de IA. El
-> recorte con IA (motor real), la composición y la exportación siguen siendo
-> **simulados** y se etiquetan como tales. La siguiente fase es F08 (motor de
-> eliminación de fondos).
+> carga de imágenes, el BFF y el motor de eliminación de fondos con IA están
+> listos. En `/app` la selección, la validación por magic bytes, la orientación
+> EXIF, la preview y el downscale son **reales y locales**; el BFF expone sesión
+> anónima, CSRF, límites y proxy de IA; el servicio de IA ejecuta `rembg`/ONNX
+> Runtime con workers en procesos separados, límites, timeout duro, métricas y
+> errores estables. La UI todavía no consume el endpoint real de recorte: la
+> conexión, la composición y la exportación se completan en las fases
+> siguientes (F09/F10 en adelante) y hasta entonces se etiquetan como
+> **simuladas**.
 
 ## Alcance del producto
 
@@ -26,8 +29,8 @@ generados por IA.
 ## Estructura
 
 ```text
-apps/web/          Next.js (App Router) + BFF; health/ready y landing esqueleto
-services/ai/       FastAPI; health/ready y configuración validada
+apps/web/          Next.js (App Router) + BFF (sesión, CSRF, límites, proxy IA)
+services/ai/       FastAPI + motor rembg/ONNX Runtime (workers, métricas, Docker)
 openapi/           Contratos OpenAPI 3.1 versionados (web y servicio IA)
 benchmarks/f01/    Arnés reproducible del benchmark de IA
 scripts/           Utilidades de repositorio (validación de contratos)
@@ -38,8 +41,9 @@ ROADMAP.md         Plan maestro (versionado)
 ## Stack
 
 - **Web/BFF:** Next.js 16 (App Router), React 19, TypeScript estricto, Tailwind CSS 4.
-- **IA:** Python 3.12, FastAPI, `rembg`/ONNX Runtime. Baseline `isnet-general-use`
-  (Apache-2.0); `u2net` como fallback; BiRefNet-lite solo en ≥16 GB/GPU.
+- **IA:** Python 3.12, FastAPI, `rembg 2.0.88`/ONNX Runtime 1.32.0. Baseline
+  `isnet-general-use` (Apache-2.0) verificado por SHA-256; `u2net` disponible
+  como modelo alternativo configurable; BiRefNet-lite solo en ≥16 GB/GPU.
 - **Composición/exportación:** Canvas API + Web Worker en el navegador.
 - **Monorepo:** pnpm 12 + Turborepo 2.
 - **Calidad:** ESLint, Prettier, Vitest, Testing Library, Playwright, Ruff, mypy,
@@ -72,6 +76,15 @@ El `.env` de la raíz es la fuente única de configuración local: la web lo car
 al arrancar (sin sobrescribir variables ya definidas) y el servicio de IA lo lee
 junto a su propio `services/ai/.env`, que tiene prioridad si existe.
 
+Para el recorte real en local (`CUTLY_AI_PROVIDER=local`, valor por defecto) el
+servicio de IA necesita los pesos aprobados en F01. `rembg` los busca en
+`$CUTLY_AI_REMBG_HOME/models/isnet-general-use/isnet-general-use.onnx` (por
+defecto `~/.rembg/models/isnet-general-use/isnet-general-use.onnx`) y el
+adaptador valida su SHA-256 antes de cargarlos. En Docker el modelo va horneado
+en la imagen durante el build y no hace falta descargarlo en el host. Sin pesos,
+usa `CUTLY_AI_PROVIDER=fake` solo para desarrollo o ejecuta un servidor de
+inferencia gestionado.
+
 Arranque en local (dos terminales):
 
 ```bash
@@ -84,7 +97,13 @@ Comprobaciones:
 ```bash
 curl http://localhost:3000/api/v1/health
 curl http://localhost:8000/health
+curl http://localhost:8000/ready
 ```
+
+`/ready` devuelve `503` hasta que el modelo está cargado y hay un slot libre.
+Para el arranque por defecto el servicio de IA escucha en el puerto 8000
+(`CUTLY_AI_SERVICE_TOKEN` es obligatorio para la API interna; `/health`, `/ready`
+y `/metrics` son operativos).
 
 ## Comandos
 
@@ -115,7 +134,12 @@ docker compose --profile redis up  # añade Redis (opcional)
 ```
 
 El servicio de IA no se expone a Internet en producción; en local publica el
-puerto 8000 para depuración.
+puerto 8000 para depuración. Su imagen es multi-stage: descarga el modelo
+`isnet-general-use`, comprueba el SHA-256 y lo hornea en `/opt/rembg`; el
+contenedor corre como usuario no-root (uid 10001) con sistema de archivos de
+solo lectura (`tmpfs` efímero en `/tmp`) y sin capabilities. El job CI
+`ai-image` construye la imagen, la escanea con Trivy (`CRITICAL`, ignorando no
+corregibles) y verifica usuario/modelo.
 
 ## Calidad y CI
 
@@ -146,11 +170,16 @@ puerto 8000 para depuración.
 
 ## Próximo paso
 
-F07 añade el BFF: `POST /api/v1/background-removal` con multipart acotado,
-revalidación de la imagen, sesión anónima firmada, CSRF double-submit,
-verificación de origen, rate limit aproximado por sesión/IP, `problem+json`,
-request IDs, timeouts y un cliente de IA con reintento acotado que streamea el
-PNG sin bufferizarlo. `GET /api/v1/session` hace el bootstrap de cookies y token.
-Los E2E usan un mock de IA porque la inferencia real llega en F08; la UI todavía
-no llama al endpoint y su conexión se hará en F08/F09. El recorte con IA, la
-composición y la exportación siguen simulados.
+F08 añade el motor real: `POST /v1/remove-background` en `services/ai` con
+límites (6 MiB, 20 MP, mínimo 64×64, JPEG/PNG/WebP), salida PNG RGBA de hasta
+2048 px de lado mayor, Bearer interno, CORS restringido, workers reciclables con
+timeout duro/cancelación/OOM, métricas Prometheus sin imágenes ni PII, fallback
+gestionado opcional apagado por defecto y Docker endurecido. El BFF ya mapea el
+`422 INVALID_OUTPUT` del motor a `502 INVALID_OUTPUT`. La siguiente fase es F09
+(refinado de alpha y calidad de bordes, incluida la regresión golden con el set
+de F01); la conexión de la UI, la composición y la exportación siguen
+simuladas hasta las fases correspondientes.
+
+Para el detalle operativo (límites, errores, métricas, fallback y rollback) hay
+un runbook local en `docs/operations/AI_RUNBOOK.md` y el contrato interno en
+[`openapi/cutly-ai.v1.yaml`](./openapi/cutly-ai.v1.yaml).

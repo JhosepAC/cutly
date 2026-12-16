@@ -5,6 +5,7 @@
       "web (lint, types, unit, build)",
       "e2e (Playwright)",
       "ai (ruff, mypy, pytest)",
+      "ai image (build, trivy)",
       "contracts (OpenAPI)",
       "secrets (gitleaks)"
     ]

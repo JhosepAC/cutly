@@ -5,7 +5,14 @@ description = "Servicio interno de inferencia de Cutly"
 requires-python = ">=3.12,<3.13"
 dependencies = [
   "fastapi==0.165.0",
+  "httpx==0.29.0",
+  "numpy==2.5.5",
+  "onnxruntime==1.32.0",
+  "pillow==13.0.0",
+  "psutil==7.2.2",
   "pydantic-settings==2.16.3",
+  "python-multipart==0.0.20",
+  "rembg[cpu]==2.0.88",
   "uvicorn[standard]==0.55.0",
 ]
 
@@ -45,6 +52,10 @@ warn_unreachable = true
 show_error_codes = true
 plugins = ["pydantic.mypy"]
 
+[[tool.mypy.overrides]]
+module = ["psutil", "psutil.*", "rembg", "rembg.*", "onnxruntime", "onnxruntime.*"]
+ignore_missing_imports = true
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
@@ -56,3 +67,4 @@ addopts = [
   "--cov-fail-under=80",
 ]
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
