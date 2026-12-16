@@ -748,7 +748,7 @@ de lado mayor (configurable) con metadatos en cabeceras.
 - [ ] Cumple el umbral de calidad y el p95 de latencia acordado en F01.
 - [x] No se cae con timeout, OOM o imagen corrupta; devuelve error estable.
 - [x] No persiste imágenes ni escribe en disco fuera de tmp efímero.
-- [ ] El contenedor pasa escaneo de vulnerabilidades sin críticos.
+- [x] El contenedor pasa escaneo de vulnerabilidades sin críticos.
 - [x] `/ready` refleja el estado real del modelo.
 
 **Pruebas necesarias**
@@ -785,9 +785,11 @@ Pruebas: pytest **135 passed, 1 skipped** (smoke real con pesos gated por
 `CUTLY_AI_RUN_MODEL_TESTS=1`), cobertura **92.81%** (umbral 80%), Ruff/mypy
 limpios; cliente y ruta del BFF **29 passed** en los archivos afectados.
 Pendiente y trazado fuera de F08: preferencia humana ciega/golden regression con
-pesos reales (F09/F01 manual), medición de p95 y memoria en la VM objetivo
-(F18) y confirmación del escaneo Trivy en el job CI del PR (no había daemon
-Docker local). La validación de calidad y p95 en la VM se reevalúa en F18 con
+pesos reales (F09/F01 manual) y medición de p95 y memoria en la VM objetivo
+(F18). El job CI `ai-image` del PR #14 construyó la imagen, pasó Trivy
+(`CRITICAL`, ignorando no corregibles) y verificó usuario non-root, filesystem
+read-only y modelo horneado legible; no había daemon Docker local para
+reproducirlo. La validación de calidad y p95 en la VM se reevalúa en F18 con
 datos reales.
 
 ---
