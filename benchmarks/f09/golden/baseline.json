@@ -1,0 +1,89 @@
+{
+  "cases": 24,
+  "refinement_version": "f09.1",
+  "generator_version": "f09.golden.1",
+  "before": {
+    "boundary_f1": 0.888584,
+    "boundary_precision": 0.882805,
+    "boundary_recall": 0.902399,
+    "iou": 0.963649,
+    "mae": 0.021118,
+    "s_measure": 0.947125,
+    "edge_color_mae": 0.084205
+  },
+  "after": {
+    "boundary_f1": 0.896014,
+    "boundary_precision": 0.900625,
+    "boundary_recall": 0.899887,
+    "iou": 0.965762,
+    "mae": 0.020542,
+    "s_measure": 0.948776,
+    "edge_color_mae": 0.070329
+  },
+  "delta": {
+    "boundary_f1": 0.00743,
+    "boundary_precision": 0.017821,
+    "boundary_recall": -0.002512,
+    "iou": 0.002113,
+    "mae": -0.000575,
+    "s_measure": 0.00165,
+    "edge_color_mae": -0.013876
+  },
+  "categories": {
+    "fur": {
+      "boundary_f1_before": 0.84001,
+      "boundary_f1_after": 0.840556,
+      "iou_before": 0.955244,
+      "iou_after": 0.956526,
+      "s_measure_before": 0.95521,
+      "s_measure_after": 0.95617,
+      "edge_color_mae_before": 0.062448,
+      "edge_color_mae_after": 0.055405
+    },
+    "glass": {
+      "boundary_f1_before": 0.851788,
+      "boundary_f1_after": 0.859341,
+      "iou_before": 0.970644,
+      "iou_after": 0.973161,
+      "s_measure_before": 0.895939,
+      "s_measure_after": 0.896649,
+      "edge_color_mae_before": 0.114676,
+      "edge_color_mae_after": 0.114499
+    },
+    "hair": {
+      "boundary_f1_before": 0.925868,
+      "boundary_f1_after": 0.927102,
+      "iou_before": 0.954374,
+      "iou_after": 0.956458,
+      "s_measure_before": 0.956847,
+      "s_measure_after": 0.958328,
+      "edge_color_mae_before": 0.101265,
+      "edge_color_mae_after": 0.08021
+    },
+    "logo": {
+      "boundary_f1_before": 0.927412,
+      "boundary_f1_after": 0.938132,
+      "iou_before": 0.956835,
+      "iou_after": 0.960182,
+      "s_measure_before": 0.960066,
+      "s_measure_after": 0.963709,
+      "edge_color_mae_before": 0.105144,
+      "edge_color_mae_after": 0.067545
+    },
+    "low_contrast": {
+      "boundary_f1_before": 0.900156,
+      "boundary_f1_after": 0.919671,
+      "iou_before": 0.985522,
+      "iou_after": 0.98666,
+      "s_measure_before": 0.972673,
+      "s_measure_after": 0.974082,
+      "edge_color_mae_before": 0.025815,
+      "edge_color_mae_after": 0.024898
+    }
+  },
+  "tolerance": {
+    "metric": 0.01,
+    "image_mean_abs_diff": 0.004,
+    "image_high_diff_fraction": 0.03
+  }
+}

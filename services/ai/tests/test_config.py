@@ -22,6 +22,8 @@ def test_defaults_are_safe() -> None:
     assert settings.inference_timeout_seconds == 60.0
     assert settings.mask_min_coverage == 0.005
     assert settings.mask_max_coverage == 0.99
+    assert settings.mask_min_significant_fraction == 0.0005
+    assert settings.mask_max_components == 128
     assert settings.managed_fallback_enabled is False
     assert settings.cors_origin_list == []
     assert (
@@ -122,3 +124,11 @@ def test_boundary_limits_are_validated() -> None:
         Settings(_env_file=None, inference_timeout_seconds=0)
     with pytest.raises(ValidationError):
         Settings(_env_file=None, onnx_threads=0)
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, mask_min_significant_fraction=0.0)
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, mask_min_significant_fraction=1.0)
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, mask_max_components=0)
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, mask_max_components=1025)

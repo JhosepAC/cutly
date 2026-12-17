@@ -4,17 +4,17 @@ Aplicación web anónima para eliminar el fondo de imágenes con IA y reemplazar
 por colores, degradados, imágenes de una biblioteca, imágenes propias o fondos
 generados por IA.
 
-> **Estado: F00–F08 finalizadas.** El monorepo, la calidad de código, los tests,
+> **Estado: F00–F09 finalizadas.** El monorepo, la calidad de código, los tests,
 > el CI, la protección de `main`, el design system, el shell de aplicación, la
-> carga de imágenes, el BFF y el motor de eliminación de fondos con IA están
-> listos. En `/app` la selección, la validación por magic bytes, la orientación
-> EXIF, la preview y el downscale son **reales y locales**; el BFF expone sesión
-> anónima, CSRF, límites y proxy de IA; el servicio de IA ejecuta `rembg`/ONNX
-> Runtime con workers en procesos separados, límites, timeout duro, métricas y
-> errores estables. La UI todavía no consume el endpoint real de recorte: la
-> conexión, la composición y la exportación se completan en las fases
-> siguientes (F09/F10 en adelante) y hasta entonces se etiquetan como
-> **simuladas**.
+> carga de imágenes, el BFF, el motor de eliminación de fondos con IA y el
+> refinado de alpha/despill están listos. En `/app` la selección, la validación
+> por magic bytes, la orientación EXIF, la preview y el downscale son **reales y
+> locales**; el BFF expone sesión anónima, CSRF, límites y proxy de IA; el
+> servicio de IA ejecuta `rembg`/ONNX Runtime con workers en procesos separados,
+> límites, timeout duro, métricas, errores estables y refinado de bordes con
+> fallback a máscara base. La UI todavía no consume el endpoint real de recorte:
+> la conexión, la composición y la exportación se completan en las fases
+> siguientes (F10 en adelante) y hasta entonces se etiquetan como **simuladas**.
 
 ## Alcance del producto
 
@@ -33,6 +33,7 @@ apps/web/          Next.js (App Router) + BFF (sesión, CSRF, límites, proxy IA
 services/ai/       FastAPI + motor rembg/ONNX Runtime (workers, métricas, Docker)
 openapi/           Contratos OpenAPI 3.1 versionados (web y servicio IA)
 benchmarks/f01/    Arnés reproducible del benchmark de IA
+benchmarks/f09/    Set dorado, regresión visual y evaluación de refinado F09
 scripts/           Utilidades de repositorio (validación de contratos)
 docs/              Documentación de ingeniería (no versionada)
 ROADMAP.md         Plan maestro (versionado)
@@ -170,14 +171,16 @@ corregibles) y verifica usuario/modelo.
 
 ## Próximo paso
 
-F08 añade el motor real: `POST /v1/remove-background` en `services/ai` con
-límites (6 MiB, 20 MP, mínimo 64×64, JPEG/PNG/WebP), salida PNG RGBA de hasta
-2048 px de lado mayor, Bearer interno, CORS restringido, workers reciclables con
-timeout duro/cancelación/OOM, métricas Prometheus sin imágenes ni PII, fallback
-gestionado opcional apagado por defecto y Docker endurecido. El BFF ya mapea el
-`422 INVALID_OUTPUT` del motor a `502 INVALID_OUTPUT`. La siguiente fase es F09
-(refinado de alpha y calidad de bordes, incluida la regresión golden con el set
-de F01); la conexión de la UI, la composición y la exportación siguen
+F09 añade el refinado de alpha `f09.1` en `services/ai`: limpieza de ruido y
+agujeros pequeños, erode opcional desactivado por defecto, feather, filtro
+guiado, despill/decontaminación de color y sanity check con fallback a la
+máscara base (`refined=False`, log `refinement_fallback`). `INVALID_OUTPUT`
+solo se devuelve si la máscara base es inválida. El set dorado de 24 casos y la
+regresión visual están en `benchmarks/f09/` (informe en
+`benchmarks/f09/REPORT.md`): boundary F1 `0.8886 → 0.8960` y halo
+`0.0842 → 0.0703` en los 24 casos. El matting `pymatting` se evaluó y se
+pospuso en el MVP. La siguiente fase es F10 (editor de fondos y composición);
+la conexión de la UI con el recorte, la composición y la exportación siguen
 simuladas hasta las fases correspondientes.
 
 Para el detalle operativo (límites, errores, métricas, fallback y rollback) hay

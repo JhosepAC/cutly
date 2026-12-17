@@ -5,9 +5,9 @@
 > cada cambio relevante de alcance, arquitectura o prioridades.
 >
 > - **Proyecto:** Cutly — eliminación de fondos con IA y composición de nuevos fondos.
-> - **Versión del plan:** 0.9.0
-> - **Fecha:** 2026-12-14
-> - **Estado global:** F00–**F07 finalizadas**. La siguiente fase es **F08 (motor de eliminación de fondos)**. La carga, validación y normalización son reales en el navegador; el BFF ya expone sesión, CSRF, límites y proxy de IA contra un mock. El recorte con IA, la composición y la exportación siguen simulados.
+> - **Versión del plan:** 0.11.0
+> - **Fecha:** 2026-12-16
+> - **Estado global:** F00–**F09 finalizadas**. La siguiente fase es **F10 (editor de fondos y composición)**. El motor de recorte y el refinado de alpha/despill son reales; la UI todavía no consume el endpoint de recorte y la composición/exportación siguen simuladas hasta F10+.
 > - **Documentación de contexto:** `docs/` (excluida de Git por decisión del proyecto).
 > - **Este archivo:** versionado en la raíz del repositorio.
 
@@ -67,11 +67,11 @@ de fecha.
 | Elemento | Estado |
 |---|---|
 | Repositorio | Monorepo pnpm + Turborepo con `apps/web`, `services/ai`, contratos OpenAPI, tooling, hooks y CI base. `main` protegida con checks obligatorios. |
-| Código de aplicación | Shell navegable y carga real (selector, arrastre, pegado, magic bytes, EXIF, preview, downscale y limpieza). El recorte con IA, la composición y la exportación son **simulados** y se etiquetan. |
-| Documentación | Aprobada por el usuario el 2026-11-25 (F00); actualizada con F01–F06. |
+| Código de aplicación | Shell navegable y carga real (selector, arrastre, pegado, magic bytes, EXIF, preview, downscale y limpieza). Servicio IA con recorte real, refinado de alpha y fallback. La conexión de la UI con el recorte, la composición y la exportación son **simuladas** y se etiquetan. |
+| Documentación | Aprobada por el usuario el 2026-11-25 (F00); actualizada con F01–F09. |
 | `.gitignore` | Configurado; `docs/` y `.agents/` ignorados; `ROADMAP.md` y lockfiles versionados. |
 | Decisiones críticas | Modelo/proveedor (F01), hosting, sync/async y alta resolución (F02) **decididos**. Abiertas: fondos IA, legal, analítica, antiabuso fino y perfilado en dispositivos reales. |
-| Siguiente fase | **F07 — BFF, sesión anónima, límites y cliente de IA**. |
+| Siguiente fase | **F10 — Editor de fondos y composición**. |
 
 ---
 
@@ -103,7 +103,7 @@ La columna **Finalizada** usa valores explícitos: **Sí** / **No**. El estado
 | F06 | Carga, validación y normalización de imágenes | Dropzone, validadores, EXIF, preview, downscale, limpieza | F05 | 4–5 | Finalizada | ✅ Sí |
 | F07 | BFF, sesión anónima y límites | API, cookies, CSRF/origen, rate limit, timeouts, errores, config | F03, F06 | 4–5 | Finalizada | ✅ Sí |
 | F08 | Motor de eliminación de fondos | Servicio Python, adaptador rembg, modelo, Docker, fallback | F01, F07 | 6–8 | Finalizada | ✅ Sí |
-| F09 | Refinado de alpha y bordes | Post-proceso, despill, feather, golden images, calidad | F08 | 5–7 | Pendiente | ⬜ No |
+| F09 | Refinado de alpha y bordes | Post-proceso, despill, feather, golden images, calidad | F08 | 5–7 | Finalizada | ✅ Sí |
 | F10 | Editor de fondos y composición | Canvas, capas, color/degradado/biblioteca/propia, transformación, undo/redo | F06, F09 | 6–8 | Pendiente | ⬜ No |
 | F11 | Fondos generados por IA (opcional) | Feature flag, prompt, moderación, costo, divulgación | F10 | 4–6 | Pendiente | ⬜ No |
 | F12 | Exportación y descarga | PNG/JPG/WebP, calidad, tamaños, filename, flatten, iOS | F10 | 3–4 | Pendiente | ⬜ No |
@@ -804,8 +804,8 @@ datos reales.
 | **Dependencias** | F08. |
 | **Trazabilidad** | FR-AI (calidad), NFR-PERF. |
 | **Esfuerzo estimado** | 5–7 días ideales. |
-| **Estado** | Pendiente |
-| **Finalizada** | ⬜ No |
+| **Estado** | Finalizada |
+| **Finalizada** | ✅ Sí (2026-12-16; panel humano ciego, GT real y VM objetivo diferidos a F18/R-20) |
 
 **Descripción.** Se añade un post-proceso de la máscara alpha: limpieza de
 ruido, erode/feather controlado, filtro guiado/bilateral, decontaminación de
@@ -815,14 +815,14 @@ difíciles. Se construye un set de imágenes doradas y se comparan métricas de
 borde y revisión visual.
 
 **Actividades**
-- [ ] Definir pipeline de post-proceso y parámetros conservadores.
-- [ ] Implementar limpieza, erode/feather y filtro guiado.
-- [ ] Implementar despill/decontaminación de color.
-- [ ] Añadir comprobaciones de sanidad y fallback a máscara base.
-- [ ] Evaluar matting opcional (pymatting) y su costo.
-- [ ] Crear set dorado con pelo, pelaje, cristal, logos y bajo contraste.
-- [ ] Medir boundary F1/S-measure y preferencia humana antes/después.
-- [ ] Documentar parámetros y límites.
+- [x] Definir pipeline de post-proceso y parámetros conservadores.
+- [x] Implementar limpieza, erode/feather y filtro guiado.
+- [x] Implementar despill/decontaminación de color.
+- [x] Añadir comprobaciones de sanidad y fallback a máscara base.
+- [x] Evaluar matting opcional (pymatting) y su costo; pospuesto en el MVP.
+- [x] Crear set dorado con pelo, pelaje, cristal, logos y bajo contraste.
+- [x] Medir boundary F1/S-measure y halo antes/después; preferencia humana diferida a F18/R-20.
+- [x] Documentar parámetros y límites.
 
 **Entregables**
 - Módulo de refinado con parámetros versionados.
@@ -831,22 +831,54 @@ borde y revisión visual.
 - Tests y documentación.
 
 **Criterios de aceptación**
-- [ ] La métrica de borde mejora o se mantiene en el set dorado.
-- [ ] No aparecen halos en al menos 20 fixtures críticos.
-- [ ] El refinado no supera el presupuesto de latencia acordado.
-- [ ] La máscara sigue siendo válida (sin agujeros/artefactos graves).
-- [ ] Revisión visual de producto/ML aprobada.
+- [x] La métrica de borde mejora o se mantiene en el set dorado.
+- [x] No aparecen halos en al menos 20 fixtures críticos.
+- [x] El refinado no supera el presupuesto de latencia acordado (medido en local; VM en F18).
+- [x] La máscara sigue siendo válida (sin agujeros/artefactos graves).
+- [ ] Revisión visual de producto/ML aprobada (panel humano ciego diferido a F18/R-20).
 
 **Pruebas necesarias**
 - Golden-image regression con umbral de diferencia.
 - Métricas de borde e IoU sobre el set dorado.
-- Revisión visual ciega.
+- Revisión visual ciega (diferida a F18/R-20).
 - Perfilado de CPU/memoria del post-proceso.
 - Pruebas con imágenes 4K y transparencias.
 
 **Observaciones.** Evitar sobre-procesar: un refinado agresivo puede destruir
 detalles finos. El matting completo puede posponerse si el costo/beneficio no
 justifica en el MVP.
+
+**Resultado de F09 (2026-12-16).** Pipeline determinista versionado `f09.1`
+en `services/ai/app/alpha_refinement.py` (limpieza 8-conexa escalada, erode
+suave opcional desactivado por defecto, feather, filtro guiado por luminancia,
+despill con unmix/propagación y omisión sin núcleo opaco) integrado en
+`combine_mask`: la máscara refinada pasa sanidad de cobertura, componente
+significativa y máximo de componentes; si falla se registra
+`refinement_fallback` (`reason`, `refineVersion`) y se devuelve la base con
+`refined=False`. `INVALID_OUTPUT` queda reservado a máscara base inválida.
+Set dorado sintético de 24 casos (`f09.golden.1`: pelo, pelaje, cristal, logos
+y bajo contraste) con PNG de referencia, manifiesto, baseline y regresión de
+imagen/métricas con umbral en `benchmarks/f09/`. Golden antes/después:
+boundary F1 `0.888584 → 0.896014`, IoU `0.963649 → 0.965762`, S-measure
+`0.947125 → 0.948776`, MAE `0.021118 → 0.020542` y halo `0.084205 → 0.070329`
+(mejora en los 24 casos); todas las categorías mejoran de media y solo 4 casos
+tienen caída leve de boundary F1 (`hair_01`, `hair_04`, `fur_00`, `fur_02`).
+Con 11 máscaras reales locales de F01: 9/11 refinadas válidas, `009` con
+cobertura base `0.0013` inválida (`coverage_low` → `INVALID_OUTPUT`) y `010`
+431→270 componentes → fallback; componentes totales `617→381`, refinado p50
+`434.7 ms` / p95 `650.3 ms` a ~1280 px. Perfilado 2048/4096: `1.89 s` / `8.20 s`
+sin crecimiento sostenido de RSS; desglose 2048 dominado por despill (`~1.0 s`) y filtro guiado
+(`~0.77 s`). `pymatting 1.1.16` (transitivo por `rembg`) evaluado con script
+reproducible: mejora halo a 256 px (`0.044` vs `0.070`) pero empeora
+IoU/boundary F1 con trimap reproducible y escala de forma superlineal
+(`3.47 s` solo alpha a 2048); se pospone como matting opcional en el MVP.
+Pruebas: pytest **157 passed, 1 skipped** (smoke real gated verificado también
+con pesos reales), cobertura **93.72%**, Ruff/mypy limpios, regresión golden en
+pytest y entrada 4K con transparencia normalizada + refinado a 2048. Informe:
+`benchmarks/f09/REPORT.md`; docs locales actualizadas. Pendiente trazado a
+F18/R-20: panel humano ciego con ≥2 evaluadores, reejecución cuantitativa con
+GT real (P3M/otro dataset con licencia) y medición en VM cloud real. El job CI
+`ai-image` se valida en el PR; no hay daemon Docker local.
 
 ---
 
@@ -1569,3 +1601,4 @@ Una fase se considera **Finalizada** solo si se cumplen todos estos puntos:
 | 2026-12-14 | 0.8.0 | F06 finalizada: carga real (selector, arrastre, pegado), validación por magic bytes, límites 15 MB/20 MP/64×64, EXIF 1–8, preview ≤1600 px, inferencia ≤2048 px y 4 MiB, cancelación/reemplazo y registro único de object URLs. 228 tests unitarios/componentes y 19 E2E con axe. Perfilado de heap/dispositivos reales pendiente (F14/F15). Siguiente: F07. | Implementación F06 |
 | 2026-12-14 | 0.9.0 | F07 finalizada: BFF con sesión anónima HMAC, CSRF double-submit, verificación de origen, rate limit por sesión/IP, `problem+json`, request IDs, cliente de IA con Bearer, timeouts y streaming validado. 306 tests unitarios/route, prueba de 50 concurrentes y 22 E2E con mock. Siguiente: F08. | Implementación F07 |
 | 2026-12-15 | 0.10.0 | F08 finalizada: motor FastAPI con `rembg`/ONNX Runtime, workers reciclables, límites, errores estables, Bearer/CORS, métricas, Docker endurecido con modelo verificado y fallback gestionado opcional off por defecto; BFF mapea `INVALID_OUTPUT`. 135 tests Python (1 gated) y 29 tests web afectados. Golden regression humana/VM real pendientes (F09/F18). Siguiente: F09. | Implementación F08 |
+| 2026-12-16 | 0.11.0 | F09 finalizada: refinado de alpha `f09.1` con limpieza, feather, filtro guiado, despill/decontaminación, sanidad y fallback a base; set dorado de 24 casos con regresión visual (boundary F1 0.8886→0.8960, halo 0.0842→0.0703 en los 24 casos), evaluación con máscaras reales locales (9/11 OK, 1 inválida, 1 fallback) y perfilado 2048/4096; `pymatting` evaluado y pospuesto en MVP. 157 tests Python (1 gated, smoke real verificado) y cobertura 93.72%. Panel humano ciego, GT real y VM cloud diferidos a F18/R-20. Siguiente: F10. | Implementación F09 |

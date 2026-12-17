@@ -47,6 +47,7 @@ indent-style = "space"
 
 [tool.mypy]
 python_version = "3.12"
+mypy_path = "../.."
 strict = true
 warn_unreachable = true
 show_error_codes = true
@@ -56,9 +57,13 @@ plugins = ["pydantic.mypy"]
 module = ["psutil", "psutil.*", "rembg", "rembg.*", "onnxruntime", "onnxruntime.*"]
 ignore_missing_imports = true
 
+[[tool.mypy.overrides]]
+module = ["benchmarks", "benchmarks.*"]
+follow_imports = "skip"
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["."]
+pythonpath = [".", "../.."]
 addopts = [
   "-q",
   "--strict-markers",

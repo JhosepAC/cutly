@@ -3,13 +3,23 @@
 from __future__ import annotations
 
 import io
+import logging
 import warnings
 from dataclasses import dataclass
 
-from PIL import Image, ImageFilter, ImageOps, UnidentifiedImageError
+from PIL import Image, ImageOps, UnidentifiedImageError
 
+from app.alpha_refinement import (
+    DEFAULT_REFINEMENT,
+    RefinementParams,
+    refine_mask,
+    sanity_check_mask,
+)
 from app.config import Settings
 from app.errors import ApiError
+from app.logging_config import log_event
+
+logger = logging.getLogger("cutly_ai.image_processing")
 
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 JPEG_SIGNATURE = b"\xff\xd8\xff"
@@ -137,40 +147,9 @@ def prepare_image(
         ) from exc
 
 
-def _refine_mask(mask: Image.Image) -> Image.Image:
-    """Refinado conservador de F08; el refinado avanzado de bordes es F09."""
-    cleaned = mask.point(lambda value: 0 if value < 4 else (255 if value > 251 else value))
-    return cleaned.filter(ImageFilter.GaussianBlur(radius=0.5))
-
-
-def combine_mask(
-    prepared: PreparedImage,
-    mask_png: bytes,
-    *,
-    refine: bool,
-    settings: Settings,
-) -> tuple[bytes, bool]:
-    try:
-        with Image.open(io.BytesIO(mask_png)) as opened:
-            if opened.format != "PNG":
-                raise ValueError("mask not PNG")
-            if opened.size != prepared.rgb.size:
-                raise ValueError("mask size mismatch")
-            mask = opened.convert("L")
-    except Exception as exc:
-        raise ApiError(
-            422,
-            "INVALID_OUTPUT",
-            "La inferencia no produjo una máscara válida.",
-        ) from exc
-
-    refined = False
-    if refine:
-        mask = _refine_mask(mask)
-        refined = True
-
+def _check_base_coverage(mask: Image.Image, settings: Settings) -> None:
     histogram = mask.histogram()
-    total = prepared.rgb.width * prepared.rgb.height
+    total = mask.width * mask.height
     foreground = sum(histogram[128:])
     coverage = foreground / total if total else 0.0
     if coverage < settings.mask_min_coverage or coverage > settings.mask_max_coverage:
@@ -180,8 +159,77 @@ def combine_mask(
             "La máscara obtenida está vacía o cubre toda la imagen.",
         )
 
-    rgba = prepared.rgb.copy()
-    rgba.putalpha(mask)
+
+def combine_mask(
+    prepared: PreparedImage,
+    mask_png: bytes,
+    *,
+    refine: bool,
+    settings: Settings,
+    refinement: RefinementParams = DEFAULT_REFINEMENT,
+) -> tuple[bytes, bool]:
+    """Compone la máscara sobre el RGB y aplica el refinado F09 con fallback.
+
+    Si la máscara refinada no supera la sanidad (área, componentes), se devuelve
+    la máscara base sin refinar y `refined=False`. Solo se emite
+    `INVALID_OUTPUT` si ni siquiera la máscara base es válida.
+    """
+    try:
+        with Image.open(io.BytesIO(mask_png)) as opened:
+            if opened.format != "PNG":
+                raise ValueError("mask not PNG")
+            if opened.size != prepared.rgb.size:
+                raise ValueError("mask size mismatch")
+            base_mask = opened.convert("L")
+    except Exception as exc:
+        raise ApiError(
+            422,
+            "INVALID_OUTPUT",
+            "La inferencia no produjo una máscara válida.",
+        ) from exc
+
+    _check_base_coverage(base_mask, settings)
+
+    refined = False
+    output_rgb = prepared.rgb
+    final_mask = base_mask
+    if refine:
+        try:
+            candidate_mask, candidate_rgb = refine_mask(
+                base_mask,
+                prepared.rgb,
+                params=refinement,
+            )
+            sanity = sanity_check_mask(
+                candidate_mask,
+                min_coverage=settings.mask_min_coverage,
+                max_coverage=settings.mask_max_coverage,
+                min_significant_fraction=settings.mask_min_significant_fraction,
+                max_components=settings.mask_max_components,
+            )
+            if sanity.ok:
+                final_mask = candidate_mask
+                output_rgb = candidate_rgb
+                refined = True
+            else:
+                log_event(
+                    logger,
+                    "refinement_fallback",
+                    level=logging.WARNING,
+                    reason=sanity.reason,
+                    refineVersion=refinement.version,
+                )
+        except Exception as exc:  # el fallback protege la salida
+            log_event(
+                logger,
+                "refinement_fallback",
+                level=logging.WARNING,
+                reason=type(exc).__name__,
+                refineVersion=refinement.version,
+            )
+
+    rgba = output_rgb.copy()
+    rgba.putalpha(final_mask)
     output = io.BytesIO()
     rgba.save(output, format="PNG", compress_level=6)
     return output.getvalue(), refined

@@ -1,0 +1,127 @@
+{
+  "generator_version": "f09.golden.1",
+  "refinement_version": "f09.1",
+  "count": 24,
+  "cases": [
+    {
+      "id": "hair_00",
+      "category": "hair",
+      "seed": 9001
+    },
+    {
+      "id": "hair_01",
+      "category": "hair",
+      "seed": 9002
+    },
+    {
+      "id": "hair_02",
+      "category": "hair",
+      "seed": 9003
+    },
+    {
+      "id": "hair_03",
+      "category": "hair",
+      "seed": 9004
+    },
+    {
+      "id": "hair_04",
+      "category": "hair",
+      "seed": 9005
+    },
+    {
+      "id": "fur_00",
+      "category": "fur",
+      "seed": 9006
+    },
+    {
+      "id": "fur_01",
+      "category": "fur",
+      "seed": 9007
+    },
+    {
+      "id": "fur_02",
+      "category": "fur",
+      "seed": 9008
+    },
+    {
+      "id": "fur_03",
+      "category": "fur",
+      "seed": 9009
+    },
+    {
+      "id": "fur_04",
+      "category": "fur",
+      "seed": 9010
+    },
+    {
+      "id": "glass_00",
+      "category": "glass",
+      "seed": 9011
+    },
+    {
+      "id": "glass_01",
+      "category": "glass",
+      "seed": 9012
+    },
+    {
+      "id": "glass_02",
+      "category": "glass",
+      "seed": 9013
+    },
+    {
+      "id": "glass_03",
+      "category": "glass",
+      "seed": 9014
+    },
+    {
+      "id": "glass_04",
+      "category": "glass",
+      "seed": 9015
+    },
+    {
+      "id": "logo_00",
+      "category": "logo",
+      "seed": 9016
+    },
+    {
+      "id": "logo_01",
+      "category": "logo",
+      "seed": 9017
+    },
+    {
+      "id": "logo_02",
+      "category": "logo",
+      "seed": 9018
+    },
+    {
+      "id": "logo_03",
+      "category": "logo",
+      "seed": 9019
+    },
+    {
+      "id": "logo_04",
+      "category": "logo",
+      "seed": 9020
+    },
+    {
+      "id": "low_contrast_00",
+      "category": "low_contrast",
+      "seed": 9021
+    },
+    {
+      "id": "low_contrast_01",
+      "category": "low_contrast",
+      "seed": 9022
+    },
+    {
+      "id": "low_contrast_02",
+      "category": "low_contrast",
+      "seed": 9023
+    },
+    {
+      "id": "low_contrast_03",
+      "category": "low_contrast",
+      "seed": 9024
+    }
+  ]
+}

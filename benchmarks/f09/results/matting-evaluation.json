@@ -1,0 +1,564 @@
+{
+  "available": true,
+  "pymatting_version": "1.1.16",
+  "cases": 24,
+  "trimap": "base >= 0.75 foreground, base <= 0.25 background, resto desconocido",
+  "summary_256": {
+    "pymatting": {
+      "iou": 0.9203,
+      "boundary_f1": 0.8301,
+      "s_measure": 0.947,
+      "edge_color_mae": 0.0444,
+      "alpha_seconds_median": 0.016,
+      "foreground_seconds_median": 0.009
+    },
+    "ours": {
+      "iou": 0.9658,
+      "boundary_f1": 0.896,
+      "s_measure": 0.9488,
+      "edge_color_mae": 0.0703,
+      "seconds_median": 0.024
+    }
+  },
+  "rows": [
+    {
+      "id": "hair_00",
+      "category": "hair",
+      "pymatting": {
+        "iou": 0.9737,
+        "boundary_f1": 0.939,
+        "s_measure": 0.974,
+        "edge_color_mae": 0.0392,
+        "alpha_seconds": 0.013,
+        "foreground_seconds": 0.01
+      },
+      "ours": {
+        "iou": 0.9624,
+        "boundary_f1": 0.9324,
+        "s_measure": 0.9602,
+        "edge_color_mae": 0.0891,
+        "seconds": 0.024
+      }
+    },
+    {
+      "id": "hair_01",
+      "category": "hair",
+      "pymatting": {
+        "iou": 0.9697,
+        "boundary_f1": 0.942,
+        "s_measure": 0.9724,
+        "edge_color_mae": 0.0393,
+        "alpha_seconds": 0.015,
+        "foreground_seconds": 0.009
+      },
+      "ours": {
+        "iou": 0.9567,
+        "boundary_f1": 0.9245,
+        "s_measure": 0.9596,
+        "edge_color_mae": 0.078,
+        "seconds": 0.023
+      }
+    },
+    {
+      "id": "hair_02",
+      "category": "hair",
+      "pymatting": {
+        "iou": 0.9696,
+        "boundary_f1": 0.9447,
+        "s_measure": 0.9716,
+        "edge_color_mae": 0.0411,
+        "alpha_seconds": 0.017,
+        "foreground_seconds": 0.009
+      },
+      "ours": {
+        "iou": 0.9558,
+        "boundary_f1": 0.9345,
+        "s_measure": 0.9572,
+        "edge_color_mae": 0.0808,
+        "seconds": 0.023
+      }
+    },
+    {
+      "id": "hair_03",
+      "category": "hair",
+      "pymatting": {
+        "iou": 0.971,
+        "boundary_f1": 0.9499,
+        "s_measure": 0.9731,
+        "edge_color_mae": 0.0354,
+        "alpha_seconds": 0.017,
+        "foreground_seconds": 0.01
+      },
+      "ours": {
+        "iou": 0.9581,
+        "boundary_f1": 0.9346,
+        "s_measure": 0.9589,
+        "edge_color_mae": 0.0779,
+        "seconds": 0.031
+      }
+    },
+    {
+      "id": "hair_04",
+      "category": "hair",
+      "pymatting": {
+        "iou": 0.962,
+        "boundary_f1": 0.9185,
+        "s_measure": 0.9665,
+        "edge_color_mae": 0.0428,
+        "alpha_seconds": 0.013,
+        "foreground_seconds": 0.009
+      },
+      "ours": {
+        "iou": 0.9492,
+        "boundary_f1": 0.9095,
+        "s_measure": 0.9558,
+        "edge_color_mae": 0.0751,
+        "seconds": 0.023
+      }
+    },
+    {
+      "id": "fur_00",
+      "category": "fur",
+      "pymatting": {
+        "iou": 0.9629,
+        "boundary_f1": 0.8408,
+        "s_measure": 0.9663,
+        "edge_color_mae": 0.0486,
+        "alpha_seconds": 0.02,
+        "foreground_seconds": 0.009
+      },
+      "ours": {
+        "iou": 0.9525,
+        "boundary_f1": 0.8311,
+        "s_measure": 0.9546,
+        "edge_color_mae": 0.0619,
+        "seconds": 0.023
+      }
+    },
+    {
+      "id": "fur_01",
+      "category": "fur",
+      "pymatting": {
+        "iou": 0.968,
+        "boundary_f1": 0.8711,
+        "s_measure": 0.9682,
+        "edge_color_mae": 0.0479,
+        "alpha_seconds": 0.02,
+        "foreground_seconds": 0.009
+      },
+      "ours": {
+        "iou": 0.9589,
+        "boundary_f1": 0.8636,
+        "s_measure": 0.9563,
+        "edge_color_mae": 0.0597,
+        "seconds": 0.023
+      }
+    },
+    {
+      "id": "fur_02",
+      "category": "fur",
+      "pymatting": {
+        "iou": 0.9647,
+        "boundary_f1": 0.8277,
+        "s_measure": 0.9672,
+        "edge_color_mae": 0.0539,
+        "alpha_seconds": 0.019,
+        "foreground_seconds": 0.009
+      },
+      "ours": {
+        "iou": 0.9572,
+        "boundary_f1": 0.8238,
+        "s_measure": 0.9577,
+        "edge_color_mae": 0.0554,
+        "seconds": 0.023
+      }
+    },
+    {
+      "id": "fur_03",
+      "category": "fur",
+      "pymatting": {
+        "iou": 0.9624,
+        "boundary_f1": 0.8399,
+        "s_measure": 0.9648,
+        "edge_color_mae": 0.0506,
+        "alpha_seconds": 0.02,
+        "foreground_seconds": 0.009
+      },
+      "ours": {
+        "iou": 0.9562,
+        "boundary_f1": 0.8446,
+        "s_measure": 0.9557,
+        "edge_color_mae": 0.0518,
+        "seconds": 0.023
+      }
+    },
+    {
+      "id": "fur_04",
+      "category": "fur",
+      "pymatting": {
+        "iou": 0.9567,
+        "boundary_f1": 0.8053,
+        "s_measure": 0.9636,
+        "edge_color_mae": 0.055,
+        "alpha_seconds": 0.019,
+        "foreground_seconds": 0.009
+      },
+      "ours": {
+        "iou": 0.9579,
+        "boundary_f1": 0.8397,
+        "s_measure": 0.9565,
+        "edge_color_mae": 0.0482,
+        "seconds": 0.023
+      }
+    },
+    {
+      "id": "glass_00",
+      "category": "glass",
+      "pymatting": {
+        "iou": 0.9958,
+        "boundary_f1": 0.961,
+        "s_measure": 0.9201,
+        "edge_color_mae": 0.0432,
+        "alpha_seconds": 0.254,
+        "foreground_seconds": 0.01
+      },
+      "ours": {
+        "iou": 0.9735,
+        "boundary_f1": 0.8398,
+        "s_measure": 0.8912,
+        "edge_color_mae": 0.1231,
+        "seconds": 0.022
+      }
+    },
+    {
+      "id": "glass_01",
+      "category": "glass",
+      "pymatting": {
+        "iou": 0.8956,
+        "boundary_f1": 0.715,
+        "s_measure": 0.9185,
+        "edge_color_mae": 0.069,
+        "alpha_seconds": 0.153,
+        "foreground_seconds": 0.011
+      },
+      "ours": {
+        "iou": 0.9723,
+        "boundary_f1": 0.8851,
+        "s_measure": 0.9008,
+        "edge_color_mae": 0.1064,
+        "seconds": 0.031
+      }
+    },
+    {
+      "id": "glass_02",
+      "category": "glass",
+      "pymatting": {
+        "iou": 0.5674,
+        "boundary_f1": 0.2582,
+        "s_measure": 0.8115,
+        "edge_color_mae": 0.0763,
+        "alpha_seconds": 0.252,
+        "foreground_seconds": 0.01
+      },
+      "ours": {
+        "iou": 0.9747,
+        "boundary_f1": 0.8493,
+        "s_measure": 0.8929,
+        "edge_color_mae": 0.1155,
+        "seconds": 0.03
+      }
+    },
+    {
+      "id": "glass_03",
+      "category": "glass",
+      "pymatting": {
+        "iou": 0.2113,
+        "boundary_f1": 0.0024,
+        "s_measure": 0.6737,
+        "edge_color_mae": 0.1457,
+        "alpha_seconds": 0.154,
+        "foreground_seconds": 0.009
+      },
+      "ours": {
+        "iou": 0.9689,
+        "boundary_f1": 0.8629,
+        "s_measure": 0.904,
+        "edge_color_mae": 0.1046,
+        "seconds": 0.024
+      }
+    },
+    {
+      "id": "glass_04",
+      "category": "glass",
+      "pymatting": {
+        "iou": 0.9962,
+        "boundary_f1": 0.9314,
+        "s_measure": 0.9281,
+        "edge_color_mae": 0.0491,
+        "alpha_seconds": 0.237,
+        "foreground_seconds": 0.009
+      },
+      "ours": {
+        "iou": 0.9765,
+        "boundary_f1": 0.8597,
+        "s_measure": 0.8944,
+        "edge_color_mae": 0.1229,
+        "seconds": 0.023
+      }
+    },
+    {
+      "id": "logo_00",
+      "category": "logo",
+      "pymatting": {
+        "iou": 0.9694,
+        "boundary_f1": 0.935,
+        "s_measure": 0.9763,
+        "edge_color_mae": 0.0096,
+        "alpha_seconds": 0.015,
+        "foreground_seconds": 0.009
+      },
+      "ours": {
+        "iou": 0.9627,
+        "boundary_f1": 0.937,
+        "s_measure": 0.9653,
+        "edge_color_mae": 0.0692,
+        "seconds": 0.024
+      }
+    },
+    {
+      "id": "logo_01",
+      "category": "logo",
+      "pymatting": {
+        "iou": 0.9701,
+        "boundary_f1": 0.9312,
+        "s_measure": 0.9754,
+        "edge_color_mae": 0.0096,
+        "alpha_seconds": 0.014,
+        "foreground_seconds": 0.009
+      },
+      "ours": {
+        "iou": 0.9632,
+        "boundary_f1": 0.9411,
+        "s_measure": 0.9646,
+        "edge_color_mae": 0.0708,
+        "seconds": 0.024
+      }
+    },
+    {
+      "id": "logo_02",
+      "category": "logo",
+      "pymatting": {
+        "iou": 0.9677,
+        "boundary_f1": 0.9404,
+        "s_measure": 0.974,
+        "edge_color_mae": 0.0109,
+        "alpha_seconds": 0.015,
+        "foreground_seconds": 0.009
+      },
+      "ours": {
+        "iou": 0.9591,
+        "boundary_f1": 0.9375,
+        "s_measure": 0.9633,
+        "edge_color_mae": 0.0668,
+        "seconds": 0.024
+      }
+    },
+    {
+      "id": "logo_03",
+      "category": "logo",
+      "pymatting": {
+        "iou": 0.9669,
+        "boundary_f1": 0.9282,
+        "s_measure": 0.9726,
+        "edge_color_mae": 0.0081,
+        "alpha_seconds": 0.015,
+        "foreground_seconds": 0.009
+      },
+      "ours": {
+        "iou": 0.96,
+        "boundary_f1": 0.9394,
+        "s_measure": 0.9631,
+        "edge_color_mae": 0.0619,
+        "seconds": 0.024
+      }
+    },
+    {
+      "id": "logo_04",
+      "category": "logo",
+      "pymatting": {
+        "iou": 0.9633,
+        "boundary_f1": 0.9352,
+        "s_measure": 0.9726,
+        "edge_color_mae": 0.0098,
+        "alpha_seconds": 0.015,
+        "foreground_seconds": 0.009
+      },
+      "ours": {
+        "iou": 0.9558,
+        "boundary_f1": 0.9357,
+        "s_measure": 0.9622,
+        "edge_color_mae": 0.069,
+        "seconds": 0.024
+      }
+    },
+    {
+      "id": "low_contrast_00",
+      "category": "low_contrast",
+      "pymatting": {
+        "iou": 0.9813,
+        "boundary_f1": 0.88,
+        "s_measure": 0.9797,
+        "edge_color_mae": 0.0458,
+        "alpha_seconds": 0.014,
+        "foreground_seconds": 0.01
+      },
+      "ours": {
+        "iou": 0.9858,
+        "boundary_f1": 0.9233,
+        "s_measure": 0.9738,
+        "edge_color_mae": 0.0254,
+        "seconds": 0.022
+      }
+    },
+    {
+      "id": "low_contrast_01",
+      "category": "low_contrast",
+      "pymatting": {
+        "iou": 0.9809,
+        "boundary_f1": 0.8766,
+        "s_measure": 0.9788,
+        "edge_color_mae": 0.0449,
+        "alpha_seconds": 0.014,
+        "foreground_seconds": 0.009
+      },
+      "ours": {
+        "iou": 0.9872,
+        "boundary_f1": 0.9225,
+        "s_measure": 0.9741,
+        "edge_color_mae": 0.0242,
+        "seconds": 0.024
+      }
+    },
+    {
+      "id": "low_contrast_02",
+      "category": "low_contrast",
+      "pymatting": {
+        "iou": 0.9799,
+        "boundary_f1": 0.8649,
+        "s_measure": 0.98,
+        "edge_color_mae": 0.0455,
+        "alpha_seconds": 0.014,
+        "foreground_seconds": 0.009
+      },
+      "ours": {
+        "iou": 0.9862,
+        "boundary_f1": 0.9124,
+        "s_measure": 0.9742,
+        "edge_color_mae": 0.0251,
+        "seconds": 0.024
+      }
+    },
+    {
+      "id": "low_contrast_03",
+      "category": "low_contrast",
+      "pymatting": {
+        "iou": 0.9813,
+        "boundary_f1": 0.883,
+        "s_measure": 0.9795,
+        "edge_color_mae": 0.0452,
+        "alpha_seconds": 0.014,
+        "foreground_seconds": 0.009
+      },
+      "ours": {
+        "iou": 0.9874,
+        "boundary_f1": 0.9205,
+        "s_measure": 0.9742,
+        "edge_color_mae": 0.0248,
+        "seconds": 0.024
+      }
+    }
+  ],
+  "scaling": [
+    {
+      "size": 256,
+      "unknown_fraction": 0.0653,
+      "pymatting": {
+        "iou": 0.9629,
+        "boundary_f1": 0.8408,
+        "s_measure": 0.9663,
+        "edge_color_mae": 0.0486,
+        "alpha_seconds": 0.02,
+        "foreground_seconds": 0.01,
+        "rss_delta_mb": 3.9
+      },
+      "ours": {
+        "iou": 0.9525,
+        "boundary_f1": 0.8311,
+        "s_measure": 0.9546,
+        "edge_color_mae": 0.0619,
+        "seconds": 0.02
+      }
+    },
+    {
+      "size": 512,
+      "unknown_fraction": 0.067,
+      "pymatting": {
+        "iou": 0.9517,
+        "boundary_f1": 0.7218,
+        "s_measure": 0.9608,
+        "edge_color_mae": 0.0652,
+        "alpha_seconds": 0.08,
+        "foreground_seconds": 0.03,
+        "rss_delta_mb": 4.6
+      },
+      "ours": {
+        "iou": 0.9554,
+        "boundary_f1": 0.7591,
+        "s_measure": 0.9556,
+        "edge_color_mae": 0.0585,
+        "seconds": 0.1
+      }
+    },
+    {
+      "size": 1024,
+      "unknown_fraction": 0.0669,
+      "pymatting": {
+        "iou": 0.9472,
+        "boundary_f1": 0.55,
+        "s_measure": 0.9578,
+        "edge_color_mae": 0.0729,
+        "alpha_seconds": 0.39,
+        "foreground_seconds": 0.14,
+        "rss_delta_mb": 7.1
+      },
+      "ours": {
+        "iou": 0.9558,
+        "boundary_f1": 0.6385,
+        "s_measure": 0.9555,
+        "edge_color_mae": 0.0628,
+        "seconds": 0.41
+      }
+    },
+    {
+      "size": 2048,
+      "unknown_fraction": 0.0669,
+      "pymatting": {
+        "iou": 0.9479,
+        "boundary_f1": 0.3836,
+        "s_measure": 0.9584,
+        "edge_color_mae": 0.0731,
+        "alpha_seconds": 3.47,
+        "foreground_seconds": 0.44,
+        "rss_delta_mb": 32.0
+      },
+      "ours": {
+        "iou": 0.9558,
+        "boundary_f1": 0.4493,
+        "s_measure": 0.9554,
+        "edge_color_mae": 0.0656,
+        "seconds": 1.9
+      }
+    }
+  ],
+  "conclusion": "A 256 px pymatting mejora el halo/color de borde (0.044 vs 0.070), pero con el trimap reproducible empeora IoU y boundary F1 frente a f09.1; al escalar, el coste de Cholesky crece de forma superlineal (0.02 s a 256, 3.48 s a 2048) y la calidad cae. Se pospone el matting opcional en el MVP y se mantiene el refinado determinista f09.1 con fallback."
+}

@@ -10,7 +10,7 @@ from typing import Any
 
 import httpx
 import pytest
-from PIL import Image
+from PIL import Image, ImageDraw
 
 from app.config import KNOWN_MODEL_SHA256, Settings
 from app.errors import (
@@ -18,6 +18,7 @@ from app.errors import (
     ProviderOutOfMemoryError,
     ProviderUnavailableError,
 )
+from app.image_processing import combine_mask, prepare_image
 from app.inference.types import ProviderResult, WorkerConfig, stable_version
 from app.providers.factory import create_provider
 from app.providers.fake import FakeProvider, make_mask_png
@@ -512,5 +513,25 @@ def test_real_local_model_smoke() -> None:
     provider = LocalRembgProvider(config)
     provider.load()
     provider.warmup()
-    result = provider.remove_background(make_png(128, 128), refine=False)
+    image = Image.new("RGB", (256, 256), (235, 235, 235))
+    draw = ImageDraw.Draw(image)
+    draw.ellipse((64, 32, 192, 224), fill=(35, 80, 170))
+    image_output = io.BytesIO()
+    image.save(image_output, format="PNG")
+    image_png = image_output.getvalue()
+    result = provider.remove_background(image_png, refine=True)
     assert result.mask_png.startswith(b"\x89PNG")
+    assert result.refined is False
+
+    prepared = prepare_image(image_png, settings)
+    try:
+        png, refined = combine_mask(
+            prepared,
+            result.mask_png,
+            refine=True,
+            settings=settings,
+        )
+    finally:
+        prepared.rgb.close()
+    assert png.startswith(b"\x89PNG")
+    assert refined in {True, False}
