@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "Servicio interno de inferencia de Cutly"
 requires-python = ">=3.12,<3.13"
 dependencies = [
-  "fastapi==0.165.0",
+  "fastapi==0.168.0",
   "httpx==0.29.0",
   "numpy==2.5.5",
   "onnxruntime==1.32.0",
