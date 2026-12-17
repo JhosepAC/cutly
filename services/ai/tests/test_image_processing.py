@@ -2,9 +2,12 @@ from __future__ import annotations
 
 import io
 
+import numpy as np
 import pytest
-from PIL import Image
+from PIL import Image, ImageDraw
 
+from app import image_processing
+from app.alpha_refinement import RefinementParams
 from app.errors import ApiError
 from app.image_processing import combine_mask, prepare_image, sniff_format
 from app.providers.fake import make_mask_png
@@ -232,3 +235,160 @@ def test_combine_mask_rejects_empty_or_full_masks(fill: int) -> None:
         prepared.rgb.close()
     assert exc_info.value.status == 422
     assert exc_info.value.code == "INVALID_OUTPUT"
+
+
+def test_combine_mask_rejects_invalid_base_before_refining(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    prepared = prepare_image(make_png(128, 128), make_settings())
+    mask = Image.new("L", (128, 128), 0)
+    output = io.BytesIO()
+    mask.save(output, format="PNG")
+
+    def fail_refine(*args: object, **kwargs: object) -> tuple[Image.Image, Image.Image]:
+        raise AssertionError("no debe refinar una máscara base inválida")
+
+    monkeypatch.setattr(image_processing, "refine_mask", fail_refine)
+    try:
+        with pytest.raises(ApiError) as exc_info:
+            combine_mask(prepared, output.getvalue(), refine=True, settings=make_settings())
+    finally:
+        prepared.rgb.close()
+    assert exc_info.value.status == 422
+    assert exc_info.value.code == "INVALID_OUTPUT"
+
+
+def test_combine_mask_falls_back_to_base_when_refinement_raises(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    prepared = prepare_image(make_png(128, 128, color=(10, 20, 30)), make_settings())
+    base_mask = make_mask_png((128, 128))
+    events: list[tuple[str, dict[str, object]]] = []
+
+    def boom(*args: object, **kwargs: object) -> tuple[Image.Image, Image.Image]:
+        raise RuntimeError("boom")
+
+    def record(
+        logger: object,
+        event: str,
+        level: int = 0,
+        **fields: object,
+    ) -> None:
+        del logger, level
+        events.append((event, fields))
+
+    monkeypatch.setattr(image_processing, "refine_mask", boom)
+    monkeypatch.setattr(image_processing, "log_event", record)
+    refinement = RefinementParams(version="test.1")
+    try:
+        png, refined = combine_mask(
+            prepared,
+            base_mask,
+            refine=True,
+            settings=make_settings(),
+            refinement=refinement,
+        )
+    finally:
+        prepared.rgb.close()
+
+    assert refined is False
+    assert events == [
+        (
+            "refinement_fallback",
+            {"reason": "RuntimeError", "refineVersion": "test.1"},
+        )
+    ]
+    with Image.open(io.BytesIO(base_mask)) as expected, Image.open(io.BytesIO(png)) as result:
+        assert np.array_equal(
+            np.asarray(result.getchannel("A")),
+            np.asarray(expected.convert("L")),
+        )
+        assert result.convert("RGB").getpixel((0, 0)) == (10, 20, 30)
+
+
+def test_combine_mask_falls_back_when_refined_mask_fails_sanity(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    prepared = prepare_image(make_png(128, 128, color=(10, 20, 30)), make_settings())
+    mask = Image.new("L", (128, 128), 0)
+    draw = ImageDraw.Draw(mask)
+    draw.rectangle((10, 10, 25, 25), fill=255)
+    draw.rectangle((90, 90, 105, 105), fill=255)
+    mask_output = io.BytesIO()
+    mask.save(mask_output, format="PNG")
+    events: list[tuple[str, dict[str, object]]] = []
+
+    def record(
+        logger: object,
+        event: str,
+        level: int = 0,
+        **fields: object,
+    ) -> None:
+        del logger, level
+        events.append((event, fields))
+
+    settings = make_settings(mask_max_components=1)
+    monkeypatch.setattr(image_processing, "log_event", record)
+    try:
+        png, refined = combine_mask(
+            prepared,
+            mask_output.getvalue(),
+            refine=True,
+            settings=settings,
+        )
+    finally:
+        prepared.rgb.close()
+
+    assert refined is False
+    assert events == [
+        (
+            "refinement_fallback",
+            {"reason": "too_many_components", "refineVersion": "f09.1"},
+        )
+    ]
+    with Image.open(io.BytesIO(png)) as result:
+        assert np.array_equal(
+            np.asarray(result.getchannel("A")),
+            np.asarray(mask),
+        )
+        assert result.convert("RGB").getpixel((64, 64)) == (10, 20, 30)
+
+
+def test_4k_transparent_input_is_normalized_and_refined_at_2048() -> None:
+    image = Image.new("RGBA", (4096, 2160), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(image)
+    draw.ellipse((1024, 340, 3072, 1820), fill=(200, 80, 40, 255))
+    raw = io.BytesIO()
+    image.save(raw, format="PNG")
+    settings = make_settings()
+
+    prepared = prepare_image(raw.getvalue(), settings)
+    try:
+        assert prepared.input_width == 4096
+        assert prepared.input_height == 2160
+        assert (prepared.output_width, prepared.output_height) == (2048, 1080)
+        assert prepared.rgb.getpixel((0, 0)) == (128, 128, 128)
+
+        mask = Image.new("L", (2048, 1080), 0)
+        mask_draw = ImageDraw.Draw(mask)
+        mask_draw.ellipse((512, 170, 1536, 910), fill=255)
+        mask_output = io.BytesIO()
+        mask.save(mask_output, format="PNG")
+
+        png, refined = combine_mask(
+            prepared,
+            mask_output.getvalue(),
+            refine=True,
+            settings=settings,
+        )
+    finally:
+        prepared.rgb.close()
+
+    assert refined is True
+    with Image.open(io.BytesIO(png)) as result:
+        assert result.mode == "RGBA"
+        assert result.size == (2048, 1080)
+        alpha_values = set(result.getchannel("A").tobytes())
+        assert 0 in alpha_values
+        assert 255 in alpha_values
+        assert any(0 < value < 255 for value in alpha_values)

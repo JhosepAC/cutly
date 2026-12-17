@@ -59,6 +59,9 @@ class Settings(BaseSettings):
     # Sanity check de la máscara (fracción de píxeles con alpha >= 128).
     mask_min_coverage: float = Field(default=0.005, ge=0.0, lt=0.5)
     mask_max_coverage: float = Field(default=0.99, gt=0.5, le=1.0)
+    # Sanity del refinado F09: componente significativa y límite de fragmentos.
+    mask_min_significant_fraction: float = Field(default=0.0005, gt=0.0, lt=1.0)
+    mask_max_components: int = Field(default=128, ge=1, le=1024)
 
     # CORS restringido: lista separada por comas de orígenes exactos. Vacío por
     # defecto (el BFF llama servidor-a-servidor).
