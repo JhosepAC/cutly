@@ -4,17 +4,19 @@ Aplicación web anónima para eliminar el fondo de imágenes con IA y reemplazar
 por colores, degradados, imágenes de una biblioteca, imágenes propias o fondos
 generados por IA.
 
-> **Estado: F00–F09 finalizadas.** El monorepo, la calidad de código, los tests,
+> **Estado: F00–F10 finalizadas.** El monorepo, la calidad de código, los tests,
 > el CI, la protección de `main`, el design system, el shell de aplicación, la
-> carga de imágenes, el BFF, el motor de eliminación de fondos con IA y el
-> refinado de alpha/despill están listos. En `/app` la selección, la validación
-> por magic bytes, la orientación EXIF, la preview y el downscale son **reales y
-> locales**; el BFF expone sesión anónima, CSRF, límites y proxy de IA; el
-> servicio de IA ejecuta `rembg`/ONNX Runtime con workers en procesos separados,
-> límites, timeout duro, métricas, errores estables y refinado de bordes con
-> fallback a máscara base. La UI todavía no consume el endpoint real de recorte:
-> la conexión, la composición y la exportación se completan en las fases
-> siguientes (F10 en adelante) y hasta entonces se etiquetan como **simuladas**.
+> carga de imágenes, el BFF, el motor de eliminación de fondos con IA, el
+> refinado de alpha/despill y el editor de fondos y composición en canvas están
+> listos. En `/app` la selección, la validación por magic bytes, la orientación
+> EXIF, la preview y el downscale son **reales y locales**; el BFF expone sesión
+> anónima, CSRF, límites y proxy de IA; el servicio de IA ejecuta
+> `rembg`/ONNX Runtime con workers en procesos separados, límites, timeout
+> duro, métricas, errores estables y refinado de bordes con fallback a máscara
+> base; el editor de fondos (color, degradado, biblioteca curada e imagen
+> propia), el encuadre, el histórico undo/redo, la comparación y la experiencia
+> móvil funcionan en canvas de forma local (F10). La UI todavía no consume el
+> endpoint real de recorte y la exportación sigue **simulada** hasta F12.
 
 ## Alcance del producto
 
@@ -22,7 +24,9 @@ generados por IA.
 - Flujo principal: subir → validar → quitar fondo → editar fondo → exportar.
 - Fondos: color sólido, degradado, biblioteca curada, imagen propia y fondo
   generado por IA (con feature flag, sujeto a viabilidad).
-- Ajuste de encuadre/posición, comparación antes/después y exportación PNG/JPG.
+- Editor en canvas local: escala/posición/encuadre, checkerboard visual, zoom,
+  comparación antes/después, undo/redo y atajos de teclado.
+- Exportación PNG/JPG (simulada hasta F12).
 - Sin base de datos para el flujo principal y sin persistencia de imágenes por
   defecto.
 
@@ -159,7 +163,9 @@ corregibles) y verifica usuario/modelo.
   navegable, tokens, inventario, microcopy, accesibilidad, máquina de estados,
   validación/normalización de imágenes y contrato del BFF (`BFF_API.md`).
 - `docs/`: requisitos, arquitectura, ADRs, diseño, operaciones y planificación.
-  **Excluido de Git**; se mantiene en local y se respalda aparte.
+  **Excluido de Git**; se mantiene en local y se respalda aparte. Incluye
+  [`docs/design/F10_EDITOR_FONDOS.md`](./docs/design/F10_EDITOR_FONDOS.md) con
+  atajos, biblioteca/licencias y comportamiento móvil del editor.
 - [`openapi/`](./openapi/): contratos públicos e internos versionados.
 
 ## Restricciones clave
@@ -171,17 +177,20 @@ corregibles) y verifica usuario/modelo.
 
 ## Próximo paso
 
-F09 añade el refinado de alpha `f09.1` en `services/ai`: limpieza de ruido y
-agujeros pequeños, erode opcional desactivado por defecto, feather, filtro
-guiado, despill/decontaminación de color y sanity check con fallback a la
-máscara base (`refined=False`, log `refinement_fallback`). `INVALID_OUTPUT`
-solo se devuelve si la máscara base es inválida. El set dorado de 24 casos y la
-regresión visual están en `benchmarks/f09/` (informe en
-`benchmarks/f09/REPORT.md`): boundary F1 `0.8886 → 0.8960` y halo
-`0.0842 → 0.0703` en los 24 casos. El matting `pymatting` se evaluó y se
-pospuso en el MVP. La siguiente fase es F10 (editor de fondos y composición);
-la conexión de la UI con el recorte, la composición y la exportación siguen
-simuladas hasta las fases correspondientes.
+F10 añade el editor de fondos y la composición en canvas en `apps/web`: motor
+puro en `src/lib/composition/` (capas fondo→sujeto, Canvas 2D
+`imageSmoothingQuality: "high"` y límites de transformación), fondos de color
+con hex validado, degradados de 2–3 stops con ángulo, biblioteca curada de 8
+PNG propios con licencia `CC0-1.0` y atribución visible, subida local de imagen
+propia validada y sin envío al servidor, encuadre cover/contain, checkerboard
+solo visual, zoom, comparación antes/después, undo/redo acotado a 20 pasos,
+atajos de teclado y bottom sheet accesible en móvil. El recorte del sujeto
+sigue siendo la máscara elíptica simulada de F06 (etiqueta “Recorte simulado”)
+y la exportación sigue simulada hasta F12. Pruebas: 55 archivos / 371 tests
+unitarios y de componente (cobertura 91.93% statements / 86.1% branches) y 27
+E2E (5 nuevos, incluido axe, móvil y soak de 100 cambios + 30 fondos propios sin
+fugas de object URLs). La siguiente fase es F11 (fondos por IA, opcional) o
+F12 (exportación y descarga).
 
 Para el detalle operativo (límites, errores, métricas, fallback y rollback) hay
 un runbook local en `docs/operations/AI_RUNBOOK.md` y el contrato interno en

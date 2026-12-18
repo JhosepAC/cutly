@@ -6,6 +6,7 @@ import {
   InvalidTransitionError,
   isDirty,
   isOnlineState,
+  makeCompositionFields,
   processingStages,
   transition,
   type PendingImage,
@@ -19,8 +20,7 @@ const otherPending: PendingImage = { name: "otra.png", bytes: 4096 };
 
 const composition = {
   image,
-  background: { kind: "transparent" } as const,
-  dirty: false,
+  ...makeCompositionFields({ background: { kind: "transparent" } }),
 };
 
 const idle: WorkspaceState = { status: "idle" };
@@ -103,11 +103,14 @@ describe("transition", () => {
     expect(transition(advancing, { type: "processing_slow" })).toMatchObject({ longRunning: true });
   });
 
-  it("finishes processing with transparent background", () => {
-    expect(transition(processing, { type: "processing_succeeded" })).toEqual({
+  it("finishes processing with transparent background and empty history", () => {
+    const next = transition(processing, { type: "processing_succeeded" });
+    expect(next).toMatchObject({
       status: "result",
       image,
       background: { kind: "transparent" },
+      transform: { scale: 1, x: 0, y: 0, rotation: 0, flipX: false },
+      history: { past: [], future: [] },
       dirty: false,
     });
   });
@@ -157,16 +160,59 @@ describe("transition", () => {
 
   it("applies a background and marks the composition dirty", () => {
     const background = { kind: "color", value: "#c6f24e" } as const;
-    expect(transition(result, { type: "set_background", background })).toEqual({
+    const next = transition(result, { type: "set_background", background });
+    expect(next).toMatchObject({
       status: "editing",
       image,
       background,
       dirty: true,
     });
+    expect(next.status === "editing" ? next.history.past.length : 0).toBe(1);
     expect(transition(editing, { type: "set_background", background })).toMatchObject({
       status: "editing",
       dirty: true,
     });
+  });
+
+  it("updates transforms with clamping and supports undo/redo", () => {
+    const edited = transition(result, {
+      type: "set_transform",
+      transform: { scale: 99, x: 5, y: -5, rotation: 400, flipX: true },
+    });
+    expect(edited).toMatchObject({
+      status: "editing",
+      transform: { scale: 3, rotation: 180, flipX: true },
+      dirty: true,
+    });
+    expect(edited.status === "editing" ? Number.isFinite(edited.transform.x) : false).toBe(true);
+    expect(edited.status === "editing" ? Number.isFinite(edited.transform.y) : false).toBe(true);
+
+    const withBg = transition(edited, {
+      type: "set_background",
+      background: { kind: "color", value: "#141b23" },
+    });
+    expect(withBg.status === "editing" ? withBg.history.past.length : 0).toBe(2);
+
+    const undone = transition(withBg, { type: "undo" });
+    expect(undone).toMatchObject({
+      status: "editing",
+      background: { kind: "transparent" },
+      transform: { scale: 3, rotation: 180, flipX: true },
+    });
+    const redone = transition(undone, { type: "redo" });
+    expect(redone).toMatchObject({
+      status: "editing",
+      background: { kind: "color", value: "#141b23" },
+    });
+    const undoneAgain = transition(redone, { type: "undo" });
+    const backToStart = transition(undoneAgain, { type: "undo" });
+    expect(backToStart).toMatchObject({
+      status: "editing",
+      background: { kind: "transparent" },
+      transform: { scale: 1, x: 0, y: 0, rotation: 0, flipX: false },
+      dirty: false,
+    });
+    expect(() => transition(backToStart, { type: "undo" })).toThrow(InvalidTransitionError);
   });
 
   it("exports from result, editing or exported", () => {

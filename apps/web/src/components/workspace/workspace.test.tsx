@@ -1,10 +1,10 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+﻿import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Workspace } from "@/components/workspace/workspace";
 import { activeImageAssetCount, releaseAllImageAssets } from "@/lib/image/assets";
 import { clearPendingUpload, stashPendingUpload } from "@/lib/image/pending-upload";
 import { workspaceStore } from "@/lib/state/store";
-import { makeSourceImage } from "@/test-support/images";
+import { makeSourceImage, pngBytes, svgBytes } from "@/test-support/images";
 
 const { prepareImageFile } = vi.hoisted(() => ({ prepareImageFile: vi.fn() }));
 
@@ -313,5 +313,283 @@ describe("Workspace", () => {
       expect(screen.getByText("Lista para cargar")).toBeInTheDocument();
       expect(activeImageAssetCount()).toBe(0);
     }
+  });
+
+  it("supports undo/redo, reset, compare/escape and export shortcuts", async () => {
+    render(<Workspace />);
+    await goToResult();
+    fireEvent.click(screen.getByRole("button", { name: "Editar fondo" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Lima" }));
+    expect(workspaceStore.getSnapshot().state).toMatchObject({
+      status: "editing",
+      background: { kind: "color", value: "#c6f24e" },
+    });
+
+    fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+    expect(workspaceStore.getSnapshot().state).toMatchObject({
+      status: "editing",
+      background: { kind: "transparent" },
+    });
+
+    fireEvent.keyDown(document.body, { key: "z", ctrlKey: true, shiftKey: true });
+    expect(workspaceStore.getSnapshot().state).toMatchObject({
+      background: { kind: "color", value: "#c6f24e" },
+    });
+
+    fireEvent.keyDown(document.body, { key: "z", metaKey: true });
+    expect(workspaceStore.getSnapshot().state).toMatchObject({
+      background: { kind: "transparent" },
+    });
+    fireEvent.keyDown(document.body, { key: "y", ctrlKey: true });
+    expect(workspaceStore.getSnapshot().state).toMatchObject({
+      background: { kind: "color", value: "#c6f24e" },
+    });
+
+    // Los atajos se ignoran mientras se escribe en un campo.
+    const scale = screen.getByLabelText("Escala");
+    fireEvent.change(scale, { target: { value: "150" } });
+    expect(workspaceStore.getSnapshot().state).toMatchObject({
+      transform: { scale: 1.5 },
+    });
+    const hex = screen.getByLabelText("Color personalizado");
+    fireEvent.keyDown(hex, { key: "z", ctrlKey: true });
+    expect(workspaceStore.getSnapshot().state).toMatchObject({
+      transform: { scale: 1.5 },
+    });
+
+    fireEvent.keyDown(document.body, { key: "r", altKey: true });
+    expect(workspaceStore.getSnapshot().state).toMatchObject({
+      transform: { scale: 1, x: 0, y: 0, rotation: 0, flipX: false },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Comparar antes / después" }));
+    expect(workspaceStore.getSnapshot().state.status).toBe("comparing");
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(workspaceStore.getSnapshot().state.status).toBe("editing");
+
+    // Escape sin comparación ni sheet no cambia el estado.
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(workspaceStore.getSnapshot().state.status).toBe("editing");
+
+    fireEvent.keyDown(document.body, { key: "e", ctrlKey: true });
+    expect(workspaceStore.getSnapshot().state.status).toBe("exporting");
+    finishExport();
+    expect(workspaceStore.getSnapshot().state.status).toBe("exported");
+
+    fireEvent.keyDown(document.body, { key: "e", ctrlKey: true });
+    expect(workspaceStore.getSnapshot().state.status).toBe("exporting");
+  });
+
+  it("uses a modal bottom sheet with trapped focus on mobile", async () => {
+    const originalMatchMedia = window.matchMedia;
+    window.matchMedia = ((query: string) => ({
+      matches: true,
+      media: query,
+      onchange: null,
+      addListener: () => undefined,
+      removeListener: () => undefined,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+      dispatchEvent: () => false,
+    })) as typeof window.matchMedia;
+
+    try {
+      render(<Workspace />);
+      await goToResult();
+      fireEvent.click(screen.getByRole("button", { name: "Editar fondo" }));
+
+      const dialog = screen.getByRole("dialog", { name: "Editar fondo" });
+      expect(dialog).toHaveAttribute("aria-modal", "true");
+      expect(screen.getByRole("button", { name: "Cerrar panel de edición" })).toBeVisible();
+      expect(screen.getByRole("tab", { name: "Color" })).toHaveFocus();
+
+      // El foco no se escapa del sheet al tabular en los extremos.
+      const close = screen.getByRole("button", { name: "Cerrar panel de edición" });
+      close.focus();
+      fireEvent.keyDown(document, { key: "Tab" });
+      expect(dialog.contains(document.activeElement)).toBe(true);
+
+      fireEvent.keyDown(document, { key: "Escape" });
+      expect(screen.queryByRole("dialog", { name: "Editar fondo" })).not.toBeInTheDocument();
+      const sheet = document.getElementById("editor-sheet");
+      expect(sheet).toHaveAttribute("inert");
+
+      const fondo = screen.getByRole("button", { name: "Fondo" });
+      fondo.focus();
+      fireEvent.click(fondo);
+      expect(screen.getByRole("dialog", { name: "Editar fondo" })).toBeInTheDocument();
+      const backdrop = document.querySelector("[data-sheet-backdrop]") as HTMLElement;
+      fireEvent.click(backdrop);
+      expect(screen.queryByRole("dialog", { name: "Editar fondo" })).not.toBeInTheDocument();
+      expect(fondo).toHaveFocus();
+
+      const nav = screen.getByRole("navigation", { name: "Acciones del editor" });
+      fireEvent.click(within(nav).getByRole("button", { name: "Comparar" }));
+      expect(workspaceStore.getSnapshot().state.status).toBe("comparing");
+      expect(within(nav).getByRole("button", { name: "Editor" })).toBeInTheDocument();
+      fireEvent.click(within(nav).getByRole("button", { name: "Editor" }));
+      expect(workspaceStore.getSnapshot().state.status).toBe("editing");
+
+      fireEvent.click(within(nav).getByRole("button", { name: "Comparar" }));
+      fireEvent.click(within(nav).getByRole("button", { name: "Editor" }));
+      // Abrir el sheet desde resultado también entra en edición.
+      act(() => {
+        workspaceStore.dispatch({ type: "request_new_image" });
+      });
+      expect(screen.queryByRole("dialog", { name: "Editar fondo" })).not.toBeInTheDocument();
+    } finally {
+      window.matchMedia = originalMatchMedia;
+    }
+  });
+
+  it("closes the mobile sheet when leaving composition and opens editor from result", async () => {
+    const originalMatchMedia = window.matchMedia;
+    window.matchMedia = ((query: string) => ({
+      matches: true,
+      media: query,
+      onchange: null,
+      addListener: () => undefined,
+      removeListener: () => undefined,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+      dispatchEvent: () => false,
+    })) as typeof window.matchMedia;
+    try {
+      render(<Workspace />);
+      await goToResult();
+      const nav = screen.getByRole("navigation", { name: "Acciones del editor" });
+      fireEvent.click(within(nav).getByRole("button", { name: "Fondo" }));
+      expect(workspaceStore.getSnapshot().state.status).toBe("editing");
+      expect(screen.getByRole("dialog", { name: "Editar fondo" })).toBeInTheDocument();
+
+      // Volver a resultado limpia el sheet al salir de la composición; en móvil
+      // la barra sigue disponible para reabrir el panel en estados sin composición.
+      act(() => {
+        workspaceStore.dispatch({ type: "reset" });
+      });
+      expect(screen.queryByRole("dialog", { name: "Editar fondo" })).not.toBeInTheDocument();
+      const idleNav = screen.getByRole("navigation", { name: "Acciones del editor" });
+      fireEvent.click(within(idleNav).getByRole("button", { name: "Abrir editor" }));
+      expect(screen.getByRole("dialog", { name: "Editar fondo" })).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: "Empieza con una imagen" })).toBeInTheDocument();
+    } finally {
+      window.matchMedia = originalMatchMedia;
+    }
+  });
+});
+
+describe("Workspace uploaded backgrounds", () => {
+  const originalCreate = URL.createObjectURL;
+  const originalRevoke = URL.revokeObjectURL;
+
+  beforeEach(() => {
+    vi.useRealTimers();
+    workspaceStore.reset();
+    releaseAllImageAssets();
+    clearPendingUpload();
+    prepareImageFile.mockReset();
+    let counter = 0;
+    URL.createObjectURL = vi.fn(() => {
+      counter += 1;
+      return `blob:fondo-${counter}`;
+    });
+    URL.revokeObjectURL = vi.fn();
+  });
+
+  afterEach(() => {
+    URL.createObjectURL = originalCreate;
+    URL.revokeObjectURL = originalRevoke;
+    releaseAllImageAssets();
+    clearPendingUpload();
+  });
+
+  function seedResult() {
+    act(() => {
+      workspaceStore.dispatch({
+        type: "select_file",
+        file: { name: "retrato.png", bytes: 100 },
+      });
+      workspaceStore.dispatch({
+        type: "validation_ok",
+        image: makeSourceImage({ name: "retrato.png", previewUrl: "blob:retrato" }),
+      });
+      workspaceStore.dispatch({ type: "start_processing" });
+      workspaceStore.dispatch({ type: "processing_succeeded" });
+      workspaceStore.dispatch({ type: "edit" });
+    });
+  }
+
+  it("validates own backgrounds, previews them and releases them when history evicts them", async () => {
+    render(<Workspace />);
+    seedResult();
+    const uploadInput = () =>
+      screen.getByLabelText("Subir una imagen de fondo") as HTMLInputElement;
+    fireEvent.click(screen.getByRole("tab", { name: "Subir" }));
+
+    const svg = new File([svgBytes() as BlobPart], "icono.svg", { type: "image/svg+xml" });
+    fireEvent.change(uploadInput(), { target: { files: [svg] } });
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(/SVG/));
+    expect(URL.createObjectURL).not.toHaveBeenCalled();
+
+    const png = new File([pngBytes(120, 80) as BlobPart], "mi-fondo.png", { type: "image/png" });
+    fireEvent.change(uploadInput(), { target: { files: [png] } });
+    await waitFor(() =>
+      expect(screen.getByText(/Fondo aplicado: imagen propia/)).toBeInTheDocument(),
+    );
+
+    expect(URL.createObjectURL).toHaveBeenCalledTimes(1);
+    expect(workspaceStore.getSnapshot().state).toMatchObject({
+      status: "editing",
+      background: { kind: "upload", name: "mi-fondo.png", fit: "cover" },
+    });
+    expect(screen.getByAltText("Fondo propio mi-fondo.png")).toHaveAttribute("src", "blob:fondo-1");
+    const diagnostics = screen.getByText(/Fondos propios vivos/).closest("li");
+    expect(diagnostics).toHaveTextContent("1");
+
+    // Cambiar el encaje del fondo activo también usa su preview local.
+    fireEvent.click(screen.getByRole("button", { name: "Encajar" }));
+    expect(workspaceStore.getSnapshot().state).toMatchObject({
+      background: { kind: "upload", fit: "contain" },
+    });
+
+    // El historial conserva el fondo mientras siga referenciado en algún paso.
+    act(() => {
+      workspaceStore.dispatch({
+        type: "set_background",
+        background: { kind: "color", value: "#c6f24e" },
+      });
+    });
+    expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+    expect(screen.getByText(/Fondos propios vivos/).closest("li")).toHaveTextContent("1");
+
+    // Al desbordar el límite de 20 pasos el fondo sale del historial y se revoca.
+    act(() => {
+      for (let index = 0; index < 21; index += 1) {
+        workspaceStore.dispatch({
+          type: "set_background",
+          background: { kind: "color", value: index % 2 === 0 ? "#141b23" : "#f2b8a0" },
+        });
+      }
+    });
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:fondo-1");
+    expect(screen.getByText(/Fondos propios vivos/).closest("li")).toHaveTextContent("0");
+  });
+
+  it("revokes remaining own backgrounds on reset and unmount", async () => {
+    const { unmount } = render(<Workspace />);
+    seedResult();
+    fireEvent.click(screen.getByRole("tab", { name: "Subir" }));
+    const png = new File([pngBytes(120, 80) as BlobPart], "otro.png", { type: "image/png" });
+    fireEvent.change(screen.getByLabelText("Subir una imagen de fondo"), {
+      target: { files: [png] },
+    });
+    await waitFor(() => expect(URL.createObjectURL).toHaveBeenCalledTimes(1));
+
+    act(() => {
+      workspaceStore.dispatch({ type: "reset" });
+    });
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:fondo-1");
+    unmount();
   });
 });

@@ -1,7 +1,6 @@
 "use client";
 
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
-import { Badge } from "@/components/ui/badge";
+import { useEffect, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Dropzone } from "@/components/ui/dropzone";
 import { ImagePickerButton } from "@/components/ui/image-picker-button";
@@ -9,10 +8,10 @@ import { InlineError } from "@/components/ui/inline-error";
 import { Spinner } from "@/components/ui/spinner";
 import { StageList } from "@/components/ui/stage-list";
 import {
-  colorBackgrounds,
-  gradientBackgrounds,
-  libraryBackgrounds,
-} from "@/components/workspace/mock-flow";
+  BackgroundEditor,
+  type UploadedBackgroundAsset,
+  type UploadedBackgroundInput,
+} from "@/components/workspace/background-editor";
 import type { AppConfig } from "@/lib/config/schema";
 import {
   formatBytes,
@@ -22,7 +21,7 @@ import {
   formatMegapixels,
 } from "@/lib/image/format";
 import { invalidMessage } from "@/lib/image/messages";
-import type { Background, SourceImage, WorkspaceEvent, WorkspaceState } from "@/lib/state/machine";
+import type { SourceImage, WorkspaceEvent, WorkspaceState } from "@/lib/state/machine";
 
 export interface WorkspacePanelProps {
   readonly state: WorkspaceState;
@@ -32,6 +31,8 @@ export interface WorkspacePanelProps {
   readonly onFile: (file: File) => void;
   /** Progreso de lectura 0–1 durante `validating`. */
   readonly uploadProgress?: number | null;
+  readonly uploadedBackgrounds?: Readonly<Record<string, UploadedBackgroundAsset>>;
+  readonly onUploadBackground?: (input: UploadedBackgroundInput) => void;
 }
 
 function useCountdown(retryAt: number | null): number {
@@ -55,6 +56,8 @@ export function WorkspacePanel({
   notify,
   onFile,
   uploadProgress = null,
+  uploadedBackgrounds = {},
+  onUploadBackground,
 }: WorkspacePanelProps) {
   const countdown = useCountdown(state.status === "rateLimited" ? state.retryAt : null);
   const limits = config.limits;
@@ -222,8 +225,8 @@ export function WorkspacePanel({
         return (
           <PanelBody eyebrow="Paso 02 de 02" title="Resultado simulado">
             <p className="text-sm text-ink-secondary">
-              La carga y la normalización son reales; el recorte con IA y la composición todavía se
-              simulan hasta F08/F10. Elige un fondo para probar el flujo.
+              La carga y la normalización son reales; el recorte del sujeto usa una máscara
+              simulada. Ya puedes editar el fondo y el encuadre en canvas.
             </p>
             <ul className="mt-4 space-y-2 text-sm text-ink-secondary">
               <li className="flex gap-2">
@@ -263,112 +266,22 @@ export function WorkspacePanel({
         return (
           <PanelBody eyebrow="Fondo" title="Editando el fondo (simulado)">
             <p className="text-sm text-ink-secondary">
-              La composición es una vista previa de F06; el recorte y la exportación reales llegan
-              en fases posteriores.
+              Color, degradado, biblioteca o tu propia imagen. El recorte del sujeto es una máscara
+              simulada; la composición en canvas es inmediata y local.
             </p>
-            <fieldset className="mt-4">
-              <legend className="text-sm font-semibold text-ink">Colores de estudio</legend>
-              <div className="mt-2 grid grid-cols-3 gap-2">
-                <BackgroundButton
-                  label="Sin fondo"
-                  selected={state.background.kind === "transparent"}
-                  onClick={() => selectBackground({ kind: "transparent" })}
-                  swatchClass="bg-[repeating-conic-gradient(var(--color-checker-a)_0_25%,var(--color-checker-b)_0_50%)] bg-[length:12px_12px]"
-                />
-                {colorBackgrounds.map((color) => (
-                  <BackgroundButton
-                    key={color.value}
-                    label={color.label}
-                    selected={
-                      state.background.kind === "color" && state.background.value === color.value
-                    }
-                    onClick={() => selectBackground({ kind: "color", value: color.value })}
-                    swatchStyle={{ backgroundColor: color.value }}
-                  />
-                ))}
-              </div>
-            </fieldset>
-
             <div className="mt-4">
-              <label htmlFor="custom-color" className="text-sm font-semibold text-ink">
-                Color personalizado
-              </label>
-              <input
-                id="custom-color"
-                type="color"
-                defaultValue={
-                  state.background.kind === "color" ? state.background.value : "#c6f24e"
-                }
-                onChange={(event) => selectBackground({ kind: "color", value: event.target.value })}
-                className="mt-2 h-11 w-full cursor-pointer rounded-[var(--radius-sm)] border border-line bg-panel p-1"
+              <BackgroundEditor
+                image={state.image}
+                background={state.background}
+                transform={state.transform}
+                history={state.history}
+                limits={limits}
+                aiEnabled={config.features.aiBackgrounds}
+                uploadedBackgrounds={uploadedBackgrounds}
+                dispatch={dispatch}
+                notify={notify}
+                onUploadBackground={onUploadBackground ?? (() => undefined)}
               />
-              <p className="mt-1 text-xs text-ink-muted">
-                Hex de 6 dígitos. El cambio se aplica en vivo.
-              </p>
-            </div>
-
-            <fieldset className="mt-4">
-              <legend className="text-sm font-semibold text-ink">Degradados</legend>
-              <div className="mt-2 grid grid-cols-2 gap-2">
-                {gradientBackgrounds.map((gradient) => (
-                  <BackgroundButton
-                    key={gradient.label}
-                    label={gradient.label}
-                    selected={
-                      state.background.kind === "gradient" &&
-                      state.background.value === gradient.value
-                    }
-                    onClick={() => selectBackground({ kind: "gradient", value: gradient.value })}
-                    swatchStyle={{ backgroundImage: gradient.value }}
-                  />
-                ))}
-              </div>
-            </fieldset>
-
-            <fieldset className="mt-4">
-              <legend className="text-sm font-semibold text-ink">Fondos curados</legend>
-              <div className="mt-2 grid grid-cols-2 gap-2">
-                {libraryBackgrounds.map((item) => (
-                  <BackgroundButton
-                    key={item.id}
-                    label={item.label}
-                    selected={
-                      state.background.kind === "library" && state.background.id === item.id
-                    }
-                    onClick={() => selectBackground({ kind: "library", id: item.id })}
-                    swatchStyle={{ backgroundColor: item.value }}
-                  />
-                ))}
-              </div>
-            </fieldset>
-
-            <div className="mt-4 rounded-[var(--radius-md)] border border-line bg-subtle p-3">
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-sm font-semibold text-ink">Fondo con IA</p>
-                <Badge tone={config.features.aiBackgrounds ? "brand" : "neutral"}>
-                  {config.features.aiBackgrounds ? "Activo" : "Desactivado"}
-                </Badge>
-              </div>
-              {config.features.aiBackgrounds ? (
-                <Button
-                  className="mt-2"
-                  size="compact"
-                  variant="secondary"
-                  onClick={() =>
-                    selectBackground({
-                      kind: "ai",
-                      prompt: "Estudio minimalista con luz cálida y sombras suaves",
-                    })
-                  }
-                >
-                  Usar fondo IA de ejemplo
-                </Button>
-              ) : (
-                <p className="mt-1 text-xs text-ink-muted">
-                  El feature flag <code>aiBackgrounds</code> está apagado. En F09 se conectará el
-                  generador real.
-                </p>
-              )}
             </div>
 
             <div className="mt-5 flex flex-col gap-2">
@@ -549,11 +462,6 @@ export function WorkspacePanel({
         );
     }
   }
-
-  function selectBackground(background: Background) {
-    dispatch({ type: "set_background", background });
-    notify(`Fondo aplicado: ${background.kind}.`);
-  }
 }
 
 function PanelBody({
@@ -592,43 +500,6 @@ function FileCard({ image }: { readonly image: SourceImage }) {
         </p>
       </div>
     </div>
-  );
-}
-
-function BackgroundButton({
-  label,
-  selected,
-  onClick,
-  swatchClass,
-  swatchStyle,
-}: {
-  readonly label: string;
-  readonly selected: boolean;
-  readonly onClick: () => void;
-  readonly swatchClass?: string;
-  readonly swatchStyle?: CSSProperties;
-}) {
-  return (
-    <button
-      type="button"
-      aria-pressed={selected}
-      onClick={onClick}
-      className={`flex min-h-14 cursor-pointer flex-col items-start gap-1 rounded-[var(--radius-sm)] border p-1.5 text-left text-xs font-medium text-ink-secondary transition-colors ${
-        selected
-          ? "border-link ring-2 ring-[var(--color-focus)]"
-          : "border-line hover:border-line-strong"
-      }`}
-    >
-      <span
-        aria-hidden="true"
-        className={`h-7 w-full rounded-[4px] border border-line ${swatchClass ?? ""}`}
-        style={swatchStyle}
-      />
-      <span className="flex w-full items-center justify-between gap-1 px-0.5">
-        {label}
-        {selected ? <span aria-hidden="true">✓</span> : null}
-      </span>
-    </button>
   );
 }
 

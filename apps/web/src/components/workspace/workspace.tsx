@@ -6,11 +6,17 @@ import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { LiveRegion } from "@/components/ui/live-region";
 import { StatusBar, type StatusTone } from "@/components/ui/status-bar";
+import type {
+  UploadedBackgroundAsset,
+  UploadedBackgroundInput,
+} from "@/components/workspace/background-editor";
 import { WorkspacePanel } from "@/components/workspace/workspace-panel";
 import { WorkspaceStage } from "@/components/workspace/workspace-stage";
 import { useAppConfig } from "@/hooks/use-app-config";
 import { useImagePaste } from "@/hooks/use-image-paste";
 import { analytics } from "@/lib/analytics";
+import { collectUploadIds } from "@/lib/composition/history";
+import { createGeometry, resetTransform } from "@/lib/composition/transform";
 import {
   activeImageAssetCount,
   registerImageAsset,
@@ -21,7 +27,10 @@ import { takePendingUpload } from "@/lib/image/pending-upload";
 import { prepareImageFile } from "@/lib/image/pipeline";
 import { isAbortError } from "@/lib/image/read";
 import {
+  canRedoHistory,
   canSelectFile,
+  canUndoHistory,
+  hasComposition,
   processingStages,
   type Background,
   type SourceImage,
@@ -29,6 +38,7 @@ import {
   type WorkspaceState,
 } from "@/lib/state/machine";
 import { useWorkspace, workspaceStore } from "@/lib/state/store";
+import { cn } from "@/lib/cn";
 
 const statusCopy: Record<
   WorkspaceState["status"],
@@ -79,8 +89,50 @@ export function Workspace() {
   const [toast, setToast] = useState<string | null>(null);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [liveAssets, setLiveAssets] = useState(() => activeImageAssetCount());
+  const [uploadedBackgrounds, setUploadedBackgrounds] = useState<
+    Record<string, UploadedBackgroundAsset>
+  >({});
+  const uploadedRef = useRef<Record<string, UploadedBackgroundAsset>>({});
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [isMobile, setIsMobile] = useState(false);
+  const sheetRef = useRef<HTMLDivElement>(null);
+  const sheetTriggerRef = useRef<HTMLButtonElement>(null);
   const abortRef = useRef<AbortController | null>(null);
   const previousStatus = useRef<WorkspaceState["status"]>(state.status);
+
+  const releaseUploadedAsset = useCallback((asset: UploadedBackgroundAsset) => {
+    if (asset.url.startsWith("blob:") && typeof URL.revokeObjectURL === "function") {
+      URL.revokeObjectURL(asset.url);
+    }
+  }, []);
+
+  const handleUploadBackground = useCallback(
+    (input: UploadedBackgroundInput) => {
+      const asset: UploadedBackgroundAsset = {
+        url: input.url,
+        name: input.name,
+        width: input.width,
+        height: input.height,
+      };
+      const next = { ...uploadedRef.current, [input.id]: asset };
+      uploadedRef.current = next;
+      setUploadedBackgrounds(next);
+      const background: Background = {
+        kind: "upload",
+        id: input.id,
+        name: input.name,
+        fit: input.fit,
+      };
+      if (!workspaceStore.dispatch({ type: "set_background", background })) {
+        releaseUploadedAsset(asset);
+        const rolledBack = { ...uploadedRef.current };
+        delete rolledBack[input.id];
+        uploadedRef.current = rolledBack;
+        setUploadedBackgrounds(rolledBack);
+      }
+    },
+    [releaseUploadedAsset],
+  );
 
   const dispatch = useCallback((event: WorkspaceEvent) => {
     workspaceStore.dispatch(event);
@@ -194,8 +246,209 @@ export function Workspace() {
       abortRef.current?.abort();
       abortRef.current = null;
       releaseAllImageAssets();
+      for (const asset of Object.values(uploadedRef.current)) {
+        if (asset.url.startsWith("blob:") && typeof URL.revokeObjectURL === "function") {
+          URL.revokeObjectURL(asset.url);
+        }
+      }
+      uploadedRef.current = {};
     };
   }, []);
+
+  // Libera fondos propios que ya no referencia ningún punto del historial.
+  useEffect(() => {
+    const base = state.status === "offline" || state.status === "unsaved" ? state.returnTo : state;
+    const keep = hasComposition(base) ? collectUploadIds(base.history) : new Set<string>();
+    const current = uploadedRef.current;
+    const stale = Object.keys(current).filter((id) => !keep.has(id));
+    if (stale.length === 0) {
+      return;
+    }
+    const next = { ...current };
+    for (const id of stale) {
+      const asset = next[id];
+      if (asset) {
+        releaseUploadedAsset(asset);
+      }
+      delete next[id];
+    }
+    uploadedRef.current = next;
+    setUploadedBackgrounds(next);
+  }, [state, releaseUploadedAsset]);
+
+  const compositionActive =
+    hasComposition(state) ||
+    ((state.status === "offline" || state.status === "unsaved") && hasComposition(state.returnTo));
+
+  // Ajuste de estado durante el render (sin efectos): al salir de la composición
+  // se cierra el sheet y al entrar en edición en móvil se abre una sola vez.
+  const [trackedComposition, setTrackedComposition] = useState(compositionActive);
+  if (trackedComposition !== compositionActive) {
+    setTrackedComposition(compositionActive);
+    if (!compositionActive) {
+      setSheetOpen(false);
+    }
+  }
+  const [trackedStatus, setTrackedStatus] = useState(state.status);
+  if (trackedStatus !== state.status) {
+    setTrackedStatus(state.status);
+    if ((state.status === "editing" || state.status === "exporting") && isMobile) {
+      setSheetOpen(true);
+    }
+  }
+
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+      return;
+    }
+    const query = window.matchMedia("(max-width: 1023px)");
+    const update = () => setIsMobile(query.matches);
+    update();
+    query.addEventListener?.("change", update);
+    return () => query.removeEventListener?.("change", update);
+  }, []);
+
+  const closeSheet = useCallback(() => {
+    setSheetOpen(false);
+  }, []);
+
+  // Foco atrapado y retorno al disparador mientras el bottom sheet está abierto.
+  useEffect(() => {
+    if (!sheetOpen) {
+      return;
+    }
+    const container = sheetRef.current;
+    if (!container) {
+      return;
+    }
+    // Se captura dentro del efecto: el cleanup no debe leer una ref mutable.
+    const trigger = sheetTriggerRef.current;
+    function focusable(): HTMLElement[] {
+      if (!container) {
+        return [];
+      }
+      return Array.from(
+        container.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      ).filter((element) => !element.hasAttribute("hidden"));
+    }
+    const initial =
+      container.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]') ?? container;
+    initial.focus();
+
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key !== "Tab") {
+        return;
+      }
+      const list = focusable();
+      if (list.length === 0) {
+        event.preventDefault();
+        container?.focus();
+        return;
+      }
+      const first = list[0] as HTMLElement;
+      const last = list[list.length - 1] as HTMLElement;
+      const active = document.activeElement;
+      if (event.shiftKey) {
+        if (active === first || !container?.contains(active)) {
+          event.preventDefault();
+          last.focus();
+        }
+      } else if (active === last || !container?.contains(active)) {
+        event.preventDefault();
+        first.focus();
+      }
+    }
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      if (trigger && trigger.isConnected !== false && typeof trigger.focus === "function") {
+        trigger.focus();
+      }
+    };
+  }, [sheetOpen]);
+
+  // Atajos de teclado del editor (F10): undo/redo, reset, exportar y cerrar.
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      const target = event.target as HTMLElement | null;
+      const editable = Boolean(
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable),
+      );
+
+      if (event.key === "Escape") {
+        if (sheetOpen) {
+          event.preventDefault();
+          setSheetOpen(false);
+          return;
+        }
+        if (state.status === "comparing") {
+          event.preventDefault();
+          dispatch({ type: "back_to_edit" });
+        }
+        return;
+      }
+
+      if (editable) {
+        return;
+      }
+
+      const current = workspaceStore.getSnapshot().state;
+      const mod = event.metaKey || event.ctrlKey;
+      const key = event.key.toLowerCase();
+
+      if (mod && key === "z") {
+        if (event.shiftKey) {
+          if (canRedoHistory(current)) {
+            event.preventDefault();
+            dispatch({ type: "redo" });
+          }
+        } else if (canUndoHistory(current)) {
+          event.preventDefault();
+          dispatch({ type: "undo" });
+        }
+        return;
+      }
+      if (mod && key === "y") {
+        if (canRedoHistory(current)) {
+          event.preventDefault();
+          dispatch({ type: "redo" });
+        }
+        return;
+      }
+      if (event.altKey && key === "r") {
+        const comp = hasComposition(current) ? current : undefined;
+        if (comp && (comp.status === "editing" || comp.status === "result")) {
+          event.preventDefault();
+          dispatch({
+            type: "set_transform",
+            transform: resetTransform(
+              createGeometry({ width: comp.image.width, height: comp.image.height }),
+            ),
+          });
+        }
+        return;
+      }
+      if (mod && key === "e") {
+        if (
+          current.status === "result" ||
+          current.status === "editing" ||
+          current.status === "exported"
+        ) {
+          event.preventDefault();
+          dispatch({ type: "open_export" });
+        }
+      }
+    }
+
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [dispatch, sheetOpen, state.status]);
 
   const processingStage = state.status === "processing" ? state.stage : null;
   useEffect(() => {
@@ -271,16 +524,46 @@ export function Workspace() {
   const base = visibleState(state);
   const image = "image" in base ? base.image : undefined;
   const background = "background" in base ? base.background : undefined;
+  const transform = "transform" in base ? base.transform : undefined;
+  const uploadBackgroundUrl =
+    background?.kind === "upload" ? (uploadedBackgrounds[background.id]?.url ?? null) : null;
+
+  function openFondoSheet() {
+    const current = workspaceStore.getSnapshot().state;
+    if (hasComposition(current)) {
+      if (current.status === "result" || current.status === "exported") {
+        dispatch({ type: "edit" });
+      } else if (current.status === "comparing") {
+        dispatch({ type: "back_to_edit" });
+      }
+    }
+    setSheetOpen(true);
+  }
+
+  function toggleCompare() {
+    if (base.status === "comparing") {
+      dispatch({ type: "back_to_edit" });
+    } else if (base.status === "result" || base.status === "editing") {
+      dispatch({ type: "compare" });
+    }
+  }
+
+  const canDownload =
+    base.status === "result" || base.status === "editing" || base.status === "exported";
+  const mobileActionClasses =
+    "inline-flex min-h-11 flex-1 cursor-pointer items-center justify-center rounded-[var(--radius-md)] px-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:text-ink-muted";
 
   return (
-    <main id="contenido" className="pb-16">
+    <main id="contenido" className="pb-28 lg:pb-16">
       <h1 className="sr-only">Editor de Cutly</h1>
       <div className="mx-auto w-full max-w-[var(--container-max)] px-[var(--container-pad)] pt-6">
         <div className="flex flex-wrap items-center gap-2 rounded-[var(--radius-md)] border border-line bg-subtle p-3 text-sm text-ink-secondary">
+          <Badge tone="brand">F10</Badge>
           <Badge tone="brand">F06</Badge>
           <p className="min-w-0 flex-1">
-            Carga, validación, orientación EXIF y preview son reales y locales. El recorte con IA y
-            la composición siguen siendo simulados.
+            Carga, validación, orientación EXIF y preview son reales y locales (F06). El editor de
+            fondos y la composición en canvas funcionan en tiempo real (F10); el recorte del sujeto
+            sigue siendo una máscara simulada.
           </p>
           <Badge tone={configStatus === "error" ? "warning" : "neutral"}>
             Config {configStatus === "loading" ? "cargando" : config.version}
@@ -334,18 +617,59 @@ export function Workspace() {
           <WorkspaceStage
             image={image}
             background={background}
+            transform={transform}
             comparing={base.status === "comparing"}
             simulated={base.status !== "ready"}
+            uploadBackgroundUrl={uploadBackgroundUrl}
           />
-          <WorkspacePanel
-            key={state.status}
-            state={state}
-            config={config}
-            dispatch={dispatch}
-            notify={notify}
-            onFile={handleFile}
-            uploadProgress={uploadProgress}
-          />
+          {sheetOpen ? (
+            <div
+              aria-hidden="true"
+              data-sheet-backdrop=""
+              onClick={closeSheet}
+              className="fixed inset-0 z-[var(--z-dialog)] bg-[var(--color-scrim)] lg:hidden"
+            />
+          ) : null}
+          <div
+            ref={sheetRef}
+            id="editor-sheet"
+            role={sheetOpen ? "dialog" : undefined}
+            aria-modal={sheetOpen ? true : undefined}
+            aria-labelledby={sheetOpen ? "editor-sheet-title" : undefined}
+            tabIndex={-1}
+            {...(isMobile && !sheetOpen ? { inert: true } : {})}
+            className={cn(
+              "lg:static lg:z-auto lg:block lg:max-h-none lg:overflow-visible lg:rounded-none lg:shadow-none",
+              sheetOpen
+                ? "fixed inset-x-0 bottom-0 z-[var(--z-dialog)] block max-h-[86dvh] overflow-y-auto rounded-t-[var(--radius-lg)] shadow-[var(--shadow-lg)]"
+                : "hidden lg:block",
+            )}
+          >
+            <div className="sticky top-0 z-10 flex items-center justify-between border-b border-line bg-panel/95 px-4 py-1 backdrop-blur lg:hidden">
+              <p id="editor-sheet-title" className="text-sm font-semibold text-ink">
+                Editar fondo
+              </p>
+              <button
+                type="button"
+                aria-label="Cerrar panel de edición"
+                onClick={closeSheet}
+                className="inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-[var(--radius-sm)] text-xl text-ink-secondary transition-colors hover:bg-subtle hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)]"
+              >
+                <span aria-hidden="true">×</span>
+              </button>
+            </div>
+            <WorkspacePanel
+              key={state.status}
+              state={state}
+              config={config}
+              dispatch={dispatch}
+              notify={notify}
+              onFile={handleFile}
+              uploadProgress={uploadProgress}
+              uploadedBackgrounds={uploadedBackgrounds}
+              onUploadBackground={handleUploadBackground}
+            />
+          </div>
         </div>
 
         <DemoTools
@@ -356,8 +680,58 @@ export function Workspace() {
           configStatus={configStatus}
           flags={config.features}
           liveAssets={liveAssets}
+          uploadedBackgrounds={Object.keys(uploadedBackgrounds).length}
         />
       </div>
+
+      <nav
+        aria-label="Acciones del editor"
+        className="fixed inset-x-0 bottom-0 z-[var(--z-header)] border-t border-line bg-panel/95 px-3 py-2 backdrop-blur lg:hidden"
+      >
+        <div className="mx-auto flex max-w-[var(--container-max)] gap-2">
+          {compositionActive ? (
+            <>
+              <button
+                ref={sheetTriggerRef}
+                type="button"
+                onClick={openFondoSheet}
+                className={`${mobileActionClasses} bg-brand text-brand-ink hover:bg-brand-hover`}
+              >
+                Fondo
+              </button>
+              <button
+                type="button"
+                onClick={toggleCompare}
+                disabled={
+                  base.status !== "result" &&
+                  base.status !== "editing" &&
+                  base.status !== "comparing"
+                }
+                className={`${mobileActionClasses} border border-line-strong bg-panel text-ink hover:bg-subtle`}
+              >
+                {base.status === "comparing" ? "Editor" : "Comparar"}
+              </button>
+              <button
+                type="button"
+                disabled={!canDownload}
+                onClick={() => dispatch({ type: "open_export" })}
+                className={`${mobileActionClasses} border border-line-strong bg-panel text-ink hover:bg-subtle`}
+              >
+                Descargar
+              </button>
+            </>
+          ) : (
+            <button
+              ref={sheetTriggerRef}
+              type="button"
+              onClick={() => setSheetOpen(true)}
+              className={`${mobileActionClasses} bg-brand text-brand-ink hover:bg-brand-hover`}
+            >
+              Abrir editor
+            </button>
+          )}
+        </div>
+      </nav>
 
       <LiveRegion key={revision} message={announcements[state.status]} />
       <Dialog
@@ -383,7 +757,7 @@ export function Workspace() {
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-4 left-1/2 z-[var(--z-toast)] w-[min(92vw,28rem)] -translate-x-1/2 rounded-[var(--radius-md)] border border-line bg-panel p-3 text-sm text-ink shadow-[var(--shadow-lg)]"
+          className="fixed bottom-20 left-1/2 z-[var(--z-toast)] w-[min(92vw,28rem)] -translate-x-1/2 rounded-[var(--radius-md)] border border-line bg-panel p-3 text-sm text-ink shadow-[var(--shadow-lg)] lg:bottom-4"
         >
           {toast}
         </div>
@@ -400,6 +774,7 @@ function DemoTools({
   configStatus,
   flags,
   liveAssets,
+  uploadedBackgrounds,
 }: {
   readonly state: WorkspaceState;
   readonly dispatch: (event: WorkspaceEvent) => void;
@@ -412,6 +787,7 @@ function DemoTools({
     readonly idempotency: boolean;
   };
   readonly liveAssets: number;
+  readonly uploadedBackgrounds: number;
 }) {
   const canGoOffline = state.status !== "offline" && state.status !== "unsaved";
   const isProcessing = state.status === "processing";
@@ -472,6 +848,9 @@ function DemoTools({
             </li>
             <li>
               Assets de imagen vivos: <code>{liveAssets}</code>
+            </li>
+            <li>
+              Fondos propios vivos: <code>{uploadedBackgrounds}</code>
             </li>
             <li>
               Flags: IA {String(flags.aiBackgrounds)} · fallback {String(flags.managedFallback)} ·
