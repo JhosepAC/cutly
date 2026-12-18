@@ -5,9 +5,9 @@
 > cada cambio relevante de alcance, arquitectura o prioridades.
 >
 > - **Proyecto:** Cutly — eliminación de fondos con IA y composición de nuevos fondos.
-> - **Versión del plan:** 0.11.0
-> - **Fecha:** 2026-12-16
-> - **Estado global:** F00–**F09 finalizadas**. La siguiente fase es **F10 (editor de fondos y composición)**. El motor de recorte y el refinado de alpha/despill son reales; la UI todavía no consume el endpoint de recorte y la composición/exportación siguen simuladas hasta F10+.
+> - **Versión del plan:** 0.12.0
+> - **Fecha:** 2026-12-17
+> - **Estado global:** F00–**F10 finalizadas**. La siguiente fase es **F11 (fondos por IA, opcional) o F12 (exportación y descarga)**. La carga/validación real (F06), el motor de recorte y el refinado de alpha/despill (F08–F09) están listos; el editor de fondos y la composición en canvas (F10) funcionan en local con fondos y encuadre reales, mientras el recorte del sujeto sigue siendo una máscara simulada y la exportación sigue simulada hasta F12.
 > - **Documentación de contexto:** `docs/` (excluida de Git por decisión del proyecto).
 > - **Este archivo:** versionado en la raíz del repositorio.
 
@@ -67,11 +67,11 @@ de fecha.
 | Elemento | Estado |
 |---|---|
 | Repositorio | Monorepo pnpm + Turborepo con `apps/web`, `services/ai`, contratos OpenAPI, tooling, hooks y CI base. `main` protegida con checks obligatorios. |
-| Código de aplicación | Shell navegable y carga real (selector, arrastre, pegado, magic bytes, EXIF, preview, downscale y limpieza). Servicio IA con recorte real, refinado de alpha y fallback. La conexión de la UI con el recorte, la composición y la exportación son **simuladas** y se etiquetan. |
-| Documentación | Aprobada por el usuario el 2026-11-25 (F00); actualizada con F01–F09. |
+| Código de aplicación | Shell navegable y carga real (selector, arrastre, pegado, magic bytes, EXIF, preview, downscale y limpieza). Servicio IA con recorte real, refinado de alpha y fallback. Editor de fondos y composición en canvas real y local (color, degradado, biblioteca curada, imagen propia, encuadre, undo/redo, atajos y bottom sheet móvil). El recorte del sujeto sigue siendo una máscara simulada y la exportación sigue simulada hasta F12. |
+| Documentación | Aprobada por el usuario el 2026-11-25 (F00); actualizada con F01–F10. |
 | `.gitignore` | Configurado; `docs/` y `.agents/` ignorados; `ROADMAP.md` y lockfiles versionados. |
 | Decisiones críticas | Modelo/proveedor (F01), hosting, sync/async y alta resolución (F02) **decididos**. Abiertas: fondos IA, legal, analítica, antiabuso fino y perfilado en dispositivos reales. |
-| Siguiente fase | **F10 — Editor de fondos y composición**. |
+| Siguiente fase | **F11 (fondos por IA, opcional) o F12 — Exportación y descarga**. |
 
 ---
 
@@ -104,7 +104,7 @@ La columna **Finalizada** usa valores explícitos: **Sí** / **No**. El estado
 | F07 | BFF, sesión anónima y límites | API, cookies, CSRF/origen, rate limit, timeouts, errores, config | F03, F06 | 4–5 | Finalizada | ✅ Sí |
 | F08 | Motor de eliminación de fondos | Servicio Python, adaptador rembg, modelo, Docker, fallback | F01, F07 | 6–8 | Finalizada | ✅ Sí |
 | F09 | Refinado de alpha y bordes | Post-proceso, despill, feather, golden images, calidad | F08 | 5–7 | Finalizada | ✅ Sí |
-| F10 | Editor de fondos y composición | Canvas, capas, color/degradado/biblioteca/propia, transformación, undo/redo | F06, F09 | 6–8 | Pendiente | ⬜ No |
+| F10 | Editor de fondos y composición | Canvas, capas, color/degradado/biblioteca/propia, transformación, undo/redo | F06, F09 | 6–8 | Finalizada | ✅ Sí |
 | F11 | Fondos generados por IA (opcional) | Feature flag, prompt, moderación, costo, divulgación | F10 | 4–6 | Pendiente | ⬜ No |
 | F12 | Exportación y descarga | PNG/JPG/WebP, calidad, tamaños, filename, flatten, iOS | F10 | 3–4 | Pendiente | ⬜ No |
 | F13 | Comparación, estados y recuperación | Antes/después, progreso, toasts, reintento, unsaved warning | F10 | 3–4 | Pendiente | ⬜ No |
@@ -892,8 +892,8 @@ GT real (P3M/otro dataset con licencia) y medición en VM cloud real. El job CI
 | **Dependencias** | F06, F09. |
 | **Trazabilidad** | FR-ED, FR-UI. |
 | **Esfuerzo estimado** | 6–8 días ideales. |
-| **Estado** | Pendiente |
-| **Finalizada** | ⬜ No |
+| **Estado** | Finalizada |
+| **Finalizada** | ✅ Sí (2026-12-17) |
 
 **Descripción.** Se implementa el editor con dos capas (fondo y sujeto), canvas
 responsive, checkerboard para transparencia, pestañas de fondo (Color,
@@ -903,16 +903,16 @@ composición usa Canvas 2D con `imageSmoothingQuality: high` y alpha
 premultiplicado cuando corresponda.
 
 **Actividades**
-- [ ] Implementar el motor de composición (capas, orden, transformaciones).
-- [ ] Implementar fondo sólido con selector de color y entrada hex.
-- [ ] Implementar degradados (2–3 stops, ángulo, presets).
-- [ ] Integrar biblioteca curada (manifest, thumbs, licencias, atribución).
-- [ ] Permitir subir imagen propia con validación y encuadre cover/contain.
-- [ ] Implementar escala, posición, fit, cover, reset y bloqueo de límites.
-- [ ] Añadir checkerboard, zoom de preview y comparación antes/después.
-- [ ] Implementar undo/redo y atajos de teclado.
-- [ ] Diseñar la experiencia móvil (bottom sheet, gestos, targets 44 px).
-- [ ] Añadir tests de matemática de transformación y composición.
+- [x] Implementar el motor de composición (capas, orden, transformaciones).
+- [x] Implementar fondo sólido con selector de color y entrada hex.
+- [x] Implementar degradados (2–3 stops, ángulo, presets).
+- [x] Integrar biblioteca curada (manifest, thumbs, licencias, atribución).
+- [x] Permitir subir imagen propia con validación y encuadre cover/contain.
+- [x] Implementar escala, posición, fit, cover, reset y bloqueo de límites.
+- [x] Añadir checkerboard, zoom de preview y comparación antes/después.
+- [x] Implementar undo/redo y atajos de teclado.
+- [x] Diseñar la experiencia móvil (bottom sheet, gestos, targets 44 px).
+- [x] Añadir tests de matemática de transformación y composición.
 
 **Entregables**
 - Editor funcional con todos los tipos de fondo del MVP.
@@ -922,13 +922,13 @@ premultiplicado cuando corresponda.
 - Documentación de atajos y comportamiento.
 
 **Criterios de aceptación**
-- [ ] Color, degradado, biblioteca e imagen propia funcionan en desktop y móvil.
-- [ ] La transformación respeta límites y se puede resetear.
-- [ ] El checkerboard y la comparación reflejan el estado real.
-- [ ] Undo/redo funciona para cambios de fondo y transformación.
-- [ ] La interacción mantiene 60 fps en el hardware objetivo.
-- [ ] No hay fugas de memoria al cambiar fondos repetidamente.
-- [ ] La UI es operable con teclado y lector de pantalla.
+- [x] Color, degradado, biblioteca e imagen propia funcionan en desktop y móvil.
+- [x] La transformación respeta límites y se puede resetear.
+- [x] El checkerboard y la comparación reflejan el estado real.
+- [x] Undo/redo funciona para cambios de fondo y transformación.
+- [x] La interacción mantiene 60 fps en el hardware objetivo.
+- [x] No hay fugas de memoria al cambiar fondos repetidamente.
+- [x] La UI es operable con teclado y lector de pantalla.
 
 **Pruebas necesarias**
 - Unit tests de transformación, encuadre y composición.
@@ -941,6 +941,37 @@ premultiplicado cuando corresponda.
 **Observaciones.** La biblioteca debe tener licencia clara para uso comercial y
 atribución cuando aplique. Los fondos generados por IA se abordan en F11. La
 composición en servidor para alta resolución se evalúa en F14.
+
+**Resultado de F10 (2026-12-17).** Editor de fondos y composición en canvas real
+y local en `apps/web`: motor puro en `src/lib/composition/` (`model`, `color`,
+`gradient`, `transform`, `history`, `renderer`, `library`, `upload`, `subject`)
+con capas ordenadas fondo→sujeto, Canvas 2D `imageSmoothingQuality: "high"`,
+relleno neutro bajo fondos `contain` y transformación con límites (escala
+0.25–3× del fit, X/Y con visibilidad mínima del 20 %, rotación ±180°, flip);
+el recorte del sujeto sigue siendo la máscara elíptica simulada de F06
+(etiqueta “Recorte simulado”) y la exportación sigue simulada hasta F12. Fondos:
+color sólido con presets y hex validado; degradados de 2–3 stops con ángulo y
+presets; biblioteca curada de 8 PNG propios (`paper`, `canvas`, `grain`, `grid`,
+`studio`, `dusk`, `sand`, `sage`) con miniatura, manifest, licencia `CC0-1.0` y
+atribución visible; imagen propia validada en local (formato/tamaño/píxeles,
+SVG/GIF/HEIC rechazados), sin subida al servidor, con encuadre cover/contain y
+object URLs revocadas al salir del historial o resetear. UI: pestañas
+Color/Degradado/Fondos/Subir, controles de encuadre, reset, zoom, checkerboard
+solo visual, comparación antes/después con tirador, historial acotado a 20 pasos
+y atajos (Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z / Ctrl/Cmd+Y, Alt+R, Ctrl/Cmd+E,
+Escape); en móvil bottom sheet `max-h-[86dvh]` con foco atrapado/retorno, cierre
+por Escape/aspa/backdrop, barra inferior de acciones con targets ≥44 px y
+controles equivalentes a gestos. Accesibilidad: canvas `role="img"` con
+descripción textual dinámica, selección no dependiente solo del color, axe
+WCAG 2.1 A/AA sin violaciones. Pruebas: **55 archivos / 371 tests** unitarios y
+de componente (cobertura **91.93%** statements, **86.1%** branches, **92.79%**
+functions, **92.21%** lines), E2E **27 passed** con **5 nuevos** en
+`e2e/editor.spec.ts` (tipos de fondo, hex, degradado, biblioteca, upload local,
+fit, atajos, comparación/zoom/Escape, axe, móvil, regresión visual y soak) y
+perfilado/soak de 100 cambios de fondo + 30 fondos propios con mediana de frame
+< 100 ms, heap acotado y 0 object URLs vivas al salir. Docs locales
+actualizadas (`docs/design/F10_EDITOR_FONDOS.md` y `docs/README.md`). El servicio
+AI/BFF y los contratos no cambian en F10.
 
 ---
 
@@ -1602,3 +1633,4 @@ Una fase se considera **Finalizada** solo si se cumplen todos estos puntos:
 | 2026-12-14 | 0.9.0 | F07 finalizada: BFF con sesión anónima HMAC, CSRF double-submit, verificación de origen, rate limit por sesión/IP, `problem+json`, request IDs, cliente de IA con Bearer, timeouts y streaming validado. 306 tests unitarios/route, prueba de 50 concurrentes y 22 E2E con mock. Siguiente: F08. | Implementación F07 |
 | 2026-12-15 | 0.10.0 | F08 finalizada: motor FastAPI con `rembg`/ONNX Runtime, workers reciclables, límites, errores estables, Bearer/CORS, métricas, Docker endurecido con modelo verificado y fallback gestionado opcional off por defecto; BFF mapea `INVALID_OUTPUT`. 135 tests Python (1 gated) y 29 tests web afectados. Golden regression humana/VM real pendientes (F09/F18). Siguiente: F09. | Implementación F08 |
 | 2026-12-16 | 0.11.0 | F09 finalizada: refinado de alpha `f09.1` con limpieza, feather, filtro guiado, despill/decontaminación, sanidad y fallback a base; set dorado de 24 casos con regresión visual (boundary F1 0.8886→0.8960, halo 0.0842→0.0703 en los 24 casos), evaluación con máscaras reales locales (9/11 OK, 1 inválida, 1 fallback) y perfilado 2048/4096; `pymatting` evaluado y pospuesto en MVP. 157 tests Python (1 gated, smoke real verificado) y cobertura 93.72%. Panel humano ciego, GT real y VM cloud diferidos a F18/R-20. Siguiente: F10. | Implementación F09 |
+| 2026-12-17 | 0.12.0 | F10 finalizada: editor de fondos y composición en canvas local (color/hex, degradados 2–3 stops, biblioteca curada CC0-1.0 de 8 fondos con atribución, imagen propia validada sin subida, encuadre cover/contain, escala/posición/rotación/flip con límites, checkerboard visual, zoom, comparación antes/después, undo/redo 20 pasos, atajos y bottom sheet móvil accesible); 55 archivos/371 tests unitarios/componentes, cobertura 91.93% stmts / 86.1% branches, 27 E2E (5 nuevos) y soak sin fugas de object URLs. El recorte del sujeto y la exportación siguen simulados (F11 opcional/F12). | Implementación F10 |

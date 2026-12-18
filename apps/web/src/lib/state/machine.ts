@@ -1,17 +1,46 @@
 /**
- * Máquina de estados del workspace de Cutly (F05, extendida en F06).
+ * Máquina de estados del workspace de Cutly (F05, extendida en F06 y F10).
  *
  * Es deliberadamente pura: no conoce React, red, timers ni el DOM. El store y la
  * UI envían eventos; `transition` devuelve el siguiente estado o lanza
  * `InvalidTransitionError` si la transición no está permitida.
  *
- * En F06 la carga y la validación son reales; el recorte y la composición se
- * siguen simulando hasta F08/F10.
+ * En F06 la carga y la validación son reales. F10 añade el documento de
+ * composición (fondo + transformación) con historial acotado para undo/redo.
  */
 
 import type { InvalidReason, SourceImage } from "@/lib/image/types";
 
-export type { InvalidReason, SourceImage };
+export type { InvalidReason, SourceImage } from "@/lib/image/types";
+import {
+  canRedo,
+  canUndo,
+  createHistory,
+  pushHistory,
+  redoHistory,
+  undoHistory,
+} from "@/lib/composition/history";
+import {
+  defaultTransform,
+  initialComposition,
+  isInitialComposition,
+  sameComposition,
+  transparentBackground,
+  type Background,
+  type CompositionDoc,
+  type HistoryState,
+  type Transform,
+} from "@/lib/composition/model";
+import { clampTransform, createGeometry } from "@/lib/composition/transform";
+
+export type {
+  Background,
+  CompositionDoc,
+  GradientStop,
+  HistoryState,
+  Transform,
+} from "@/lib/composition/model";
+export { transparentBackground } from "@/lib/composition/model";
 
 export type ProcessingStage = "checking" | "uploading" | "removing" | "refining" | "done";
 
@@ -22,15 +51,6 @@ export const processingStages: readonly ProcessingStage[] = [
   "refining",
   "done",
 ];
-
-export type Background =
-  | { kind: "transparent" }
-  | { kind: "color"; value: string }
-  | { kind: "gradient"; value: string }
-  | { kind: "library"; id: string }
-  | { kind: "ai"; prompt: string };
-
-export const transparentBackground: Background = { kind: "transparent" };
 
 /** Archivo elegido que todavía no ha pasado la validación. */
 export interface PendingImage {
@@ -49,6 +69,8 @@ interface WithImage {
 
 interface WithComposition extends WithImage {
   readonly background: Background;
+  readonly transform: Transform;
+  readonly history: HistoryState<CompositionDoc>;
   readonly dirty: boolean;
 }
 
@@ -97,6 +119,9 @@ export type WorkspaceEvent =
   | { readonly type: "compare" }
   | { readonly type: "back_to_edit" }
   | { readonly type: "set_background"; readonly background: Background }
+  | { readonly type: "set_transform"; readonly transform: Transform }
+  | { readonly type: "undo" }
+  | { readonly type: "redo" }
   | { readonly type: "open_export" }
   | { readonly type: "export_progress"; readonly progress: number }
   | { readonly type: "export_succeeded" }
@@ -169,6 +194,54 @@ export function currentImage(state: WorkspaceState): SourceImage | undefined {
   return state.image;
 }
 
+export function hasComposition(
+  state: WorkspaceState,
+): state is Extract<
+  WorkspaceState,
+  { status: "result" | "editing" | "comparing" | "exporting" | "exported" }
+> {
+  return (
+    state.status === "result" ||
+    state.status === "editing" ||
+    state.status === "comparing" ||
+    state.status === "exporting" ||
+    state.status === "exported"
+  );
+}
+
+export function currentComposition(state: WorkspaceState): CompositionDoc | undefined {
+  if (!hasComposition(state)) {
+    return undefined;
+  }
+  return { background: state.background, transform: state.transform };
+}
+
+export function canUndoHistory(state: WorkspaceState): boolean {
+  return hasComposition(state) && canUndo(state.history);
+}
+
+export function canRedoHistory(state: WorkspaceState): boolean {
+  return hasComposition(state) && canRedo(state.history);
+}
+
+function clampForImage(transform: Transform, image: SourceImage): Transform {
+  return clampTransform(transform, createGeometry({ width: image.width, height: image.height }));
+}
+
+function fieldsFromDoc(
+  image: SourceImage,
+  doc: CompositionDoc,
+  history: HistoryState<CompositionDoc>,
+): WithComposition {
+  return {
+    image,
+    background: doc.background,
+    transform: doc.transform,
+    history,
+    dirty: !isInitialComposition(doc),
+  };
+}
+
 /**
  * Aplica un evento. Es total para eventos válidos y explícita para los inválidos:
  * nunca deja el estado en un limbo silencioso.
@@ -224,10 +297,13 @@ export function transition(state: WorkspaceState, event: WorkspaceEvent): Worksp
 
     case "processing_succeeded": {
       if (state.status === "processing") {
+        const doc = initialComposition();
         return {
           status: "result",
           image: state.image,
-          background: transparentBackground,
+          background: doc.background,
+          transform: doc.transform,
+          history: createHistory(doc),
           dirty: false,
         };
       }
@@ -277,6 +353,8 @@ export function transition(state: WorkspaceState, event: WorkspaceEvent): Worksp
           status: "editing",
           image: state.image,
           background: state.background,
+          transform: state.transform,
+          history: state.history,
           dirty: state.dirty,
         };
       }
@@ -289,6 +367,8 @@ export function transition(state: WorkspaceState, event: WorkspaceEvent): Worksp
           status: "comparing",
           image: state.image,
           background: state.background,
+          transform: state.transform,
+          history: state.history,
           dirty: state.dirty,
         };
       }
@@ -301,6 +381,8 @@ export function transition(state: WorkspaceState, event: WorkspaceEvent): Worksp
           status: "editing",
           image: state.image,
           background: state.background,
+          transform: state.transform,
+          history: state.history,
           dirty: state.dirty,
         };
       }
@@ -309,11 +391,57 @@ export function transition(state: WorkspaceState, event: WorkspaceEvent): Worksp
 
     case "set_background": {
       if (state.status === "result" || state.status === "editing") {
+        const nextDoc: CompositionDoc = {
+          background: event.background,
+          transform: state.transform,
+        };
+        const history = pushHistory(state.history, nextDoc, { equals: sameComposition });
         return {
           status: "editing",
-          image: state.image,
-          background: event.background,
-          dirty: true,
+          ...fieldsFromDoc(state.image, history.present, history),
+        };
+      }
+      break;
+    }
+
+    case "set_transform": {
+      if (state.status === "result" || state.status === "editing") {
+        const nextDoc: CompositionDoc = {
+          background: state.background,
+          transform: clampForImage(event.transform, state.image),
+        };
+        const history = pushHistory(state.history, nextDoc, { equals: sameComposition });
+        return {
+          status: "editing",
+          ...fieldsFromDoc(state.image, history.present, history),
+        };
+      }
+      break;
+    }
+
+    case "undo": {
+      if (
+        (state.status === "result" || state.status === "editing" || state.status === "exported") &&
+        canUndo(state.history)
+      ) {
+        const history = undoHistory(state.history);
+        return {
+          status: "editing",
+          ...fieldsFromDoc(state.image, history.present, history),
+        };
+      }
+      break;
+    }
+
+    case "redo": {
+      if (
+        (state.status === "result" || state.status === "editing" || state.status === "exported") &&
+        canRedo(state.history)
+      ) {
+        const history = redoHistory(state.history);
+        return {
+          status: "editing",
+          ...fieldsFromDoc(state.image, history.present, history),
         };
       }
       break;
@@ -325,6 +453,8 @@ export function transition(state: WorkspaceState, event: WorkspaceEvent): Worksp
           status: "exporting",
           image: state.image,
           background: state.background,
+          transform: state.transform,
+          history: state.history,
           dirty: state.dirty,
           progress: 0,
         };
@@ -348,6 +478,8 @@ export function transition(state: WorkspaceState, event: WorkspaceEvent): Worksp
           status: "exported",
           image: state.image,
           background: state.background,
+          transform: state.transform,
+          history: state.history,
           dirty: false,
         };
       }
@@ -360,6 +492,8 @@ export function transition(state: WorkspaceState, event: WorkspaceEvent): Worksp
           status: "editing",
           image: state.image,
           background: state.background,
+          transform: state.transform,
+          history: state.history,
           dirty: state.dirty,
         };
       }
@@ -378,6 +512,8 @@ export function transition(state: WorkspaceState, event: WorkspaceEvent): Worksp
               status: "editing",
               image: state.image,
               background: state.background,
+              transform: state.transform,
+              history: state.history,
               dirty: state.dirty,
             },
           };
@@ -436,4 +572,24 @@ export function transition(state: WorkspaceState, event: WorkspaceEvent): Worksp
   }
 
   throw new InvalidTransitionError(state.status, event.type);
+}
+
+/** Utilidad para inicializar estados de test/UI con el documento por defecto. */
+export function makeCompositionFields(
+  input: {
+    readonly background?: Background;
+    readonly transform?: Transform;
+  } = {},
+): Pick<WithComposition, "background" | "transform" | "history" | "dirty"> {
+  const doc: CompositionDoc = {
+    background: input.background ?? transparentBackground,
+    transform: input.transform ?? defaultTransform(),
+  };
+  const history = createHistory(doc);
+  return {
+    background: doc.background,
+    transform: doc.transform,
+    history,
+    dirty: !isInitialComposition(doc),
+  };
 }

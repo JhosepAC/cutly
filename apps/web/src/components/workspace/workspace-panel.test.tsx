@@ -1,10 +1,13 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { WorkspacePanel } from "@/components/workspace/workspace-panel";
 import { WorkspaceStage } from "@/components/workspace/workspace-stage";
+import { formatClock } from "@/components/workspace/workspace-panel";
 import { defaultAppConfig, type AppConfig } from "@/lib/config/schema";
+import { createHistory, pushHistory } from "@/lib/composition/history";
+import { initialComposition, type CompositionDoc, type Background } from "@/lib/composition/model";
 import type { PendingImage, WorkspaceState } from "@/lib/state/machine";
-import { makeSourceImage } from "@/test-support/images";
+import { makeSourceImage, pngBytes, svgBytes } from "@/test-support/images";
 
 const image = makeSourceImage({
   name: "retrato-estudio.png",
@@ -14,7 +17,13 @@ const image = makeSourceImage({
   type: "image/png",
 });
 const pending: PendingImage = { name: "retrato-estudio.png", bytes: 3_400_000 };
-const composition = { image, background: { kind: "transparent" } as const, dirty: false };
+const composition = {
+  image,
+  background: { kind: "transparent" } as const,
+  transform: { scale: 1, x: 0, y: 0, rotation: 0, flipX: false },
+  history: createHistory(initialComposition()),
+  dirty: false,
+};
 
 const states: Record<string, WorkspaceState> = {
   idle: { status: "idle" },
@@ -41,11 +50,17 @@ function renderPanel(
   state: WorkspaceState,
   config: AppConfig = defaultAppConfig,
   uploadProgress: number | null = null,
+  extra: {
+    readonly uploadedBackgrounds?: Readonly<
+      Record<string, { url: string; name: string; width: number; height: number }>
+    >;
+  } = {},
 ) {
   const dispatch = vi.fn();
   const notify = vi.fn();
   const onFile = vi.fn();
-  render(
+  const onUploadBackground = vi.fn();
+  const view = render(
     <WorkspacePanel
       state={state}
       config={config}
@@ -53,9 +68,31 @@ function renderPanel(
       notify={notify}
       onFile={onFile}
       uploadProgress={uploadProgress}
+      uploadedBackgrounds={extra.uploadedBackgrounds ?? {}}
+      onUploadBackground={onUploadBackground}
     />,
   );
-  return { dispatch, notify, onFile };
+  return { dispatch, notify, onFile, onUploadBackground, ...view };
+}
+
+function editingStateWithHistory(
+  present: CompositionDoc,
+  past: readonly CompositionDoc[],
+  future: readonly CompositionDoc[] = [],
+) {
+  let history = createHistory(past[0] ?? initialComposition());
+  for (const doc of past.slice(1)) {
+    history = pushHistory(history, doc);
+  }
+  history = pushHistory(history, present);
+  return {
+    status: "editing",
+    image,
+    background: present.background,
+    transform: present.transform,
+    history: { ...history, future },
+    dirty: true,
+  } satisfies WorkspaceState;
 }
 
 describe("WorkspacePanel", () => {
@@ -161,53 +198,280 @@ describe("WorkspacePanel", () => {
     expect(dispatch).toHaveBeenNthCalledWith(3, { type: "open_export" });
   });
 
-  it("applies every background kind and warns when AI is disabled", () => {
+  it("switches background tabs with keyboard and applies color, gradient and library", () => {
     const { dispatch, notify } = renderPanel(states.editing as WorkspaceState);
+    expect(
+      screen.getByRole("heading", { name: "Editando el fondo (simulado)" }),
+    ).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Sin fondo" }));
     fireEvent.click(screen.getByRole("button", { name: "Lima" }));
-    fireEvent.click(screen.getByRole("button", { name: "Atardecer" }));
-    fireEvent.click(
-      within(screen.getByRole("group", { name: "Fondos curados" })).getByRole("button", {
-        name: "Papel",
-      }),
-    );
-    fireEvent.change(screen.getByLabelText("Color personalizado"), {
-      target: { value: "#123456" },
-    });
-
-    expect(dispatch).toHaveBeenCalledWith({
-      type: "set_background",
-      background: { kind: "transparent" },
-    });
     expect(dispatch).toHaveBeenCalledWith({
       type: "set_background",
       background: { kind: "color", value: "#c6f24e" },
     });
+
+    const hex = screen.getByLabelText("Color personalizado");
+    fireEvent.change(hex, { target: { value: "#12345" } });
+    expect(screen.getByRole("alert")).toHaveTextContent("Usa un hex de 6 dígitos");
+    fireEvent.change(hex, { target: { value: "#123456" } });
     expect(dispatch).toHaveBeenCalledWith({
       type: "set_background",
-      background: { kind: "gradient", value: "linear-gradient(135deg, #f5b7a1, #c6f24e)" },
+      background: { kind: "color", value: "#c6f24e" },
     });
-    expect(dispatch).toHaveBeenCalledWith({
-      type: "set_background",
-      background: { kind: "library", id: "paper" },
-    });
-    expect(dispatch).toHaveBeenCalledWith({
+    expect(dispatch).toHaveBeenLastCalledWith({
       type: "set_background",
       background: { kind: "color", value: "#123456" },
     });
     expect(notify).toHaveBeenCalled();
-    expect(screen.getByText(/aiBackgrounds/)).toBeInTheDocument();
+
+    const colorTab = screen.getByRole("tab", { name: "Color" });
+    colorTab.focus();
+    fireEvent.keyDown(colorTab, { key: "ArrowRight" });
+    expect(screen.getByRole("tab", { name: "Degradado" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: "Degradado" })).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "Atardecer" }));
+    expect(dispatch).toHaveBeenCalledWith({
+      type: "set_background",
+      background: {
+        kind: "gradient",
+        stops: [
+          { color: "#f5b7a1", position: 0 },
+          { color: "#c6f24e", position: 100 },
+        ],
+        angle: 135,
+      },
+    });
+
+    fireEvent.keyDown(screen.getByRole("tab", { name: "Degradado" }), { key: "End" });
+    expect(screen.getByRole("tab", { name: "Subir" })).toHaveAttribute("aria-selected", "true");
+    fireEvent.keyDown(screen.getByRole("tab", { name: "Subir" }), { key: "Home" });
+    expect(screen.getByRole("tab", { name: "Color" })).toHaveAttribute("aria-selected", "true");
+    fireEvent.click(screen.getByRole("tab", { name: "Fondos" }));
+    const libraryGroup = screen.getByRole("group", { name: "Fondos curados" });
+    fireEvent.click(within(libraryGroup).getByRole("button", { name: /Papel/ }));
+    expect(dispatch).toHaveBeenCalledWith({
+      type: "set_background",
+      background: { kind: "library", id: "paper", fit: "cover" },
+    });
+    expect(within(libraryGroup).getAllByText(/CC0/).length).toBeGreaterThan(0);
   });
 
-  it("enables the AI background behind its feature flag", () => {
+  it("edits gradient stops, angle and background fit", async () => {
+    const gradientBackground: Background = {
+      kind: "gradient",
+      stops: [
+        { color: "#111111", position: 0 },
+        { color: "#eeeeee", position: 100 },
+      ],
+      angle: 90,
+    };
+    const { dispatch } = renderPanel({
+      status: "editing",
+      image,
+      ...createHistoryFields(gradientBackground),
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Añadir stop" }));
+    const added = dispatch.mock.calls.at(-1)?.[0];
+    expect(added.type).toBe("set_background");
+    expect(added.background.kind).toBe("gradient");
+    expect(added.background.stops).toHaveLength(3);
+
+    fireEvent.change(screen.getByLabelText("Ángulo del degradado"), {
+      target: { value: "180" },
+    });
+    expect(dispatch).toHaveBeenLastCalledWith({
+      type: "set_background",
+      background: expect.objectContaining({ kind: "gradient", angle: 180 }),
+    });
+    fireEvent.change(screen.getByLabelText("Posición del stop 1"), {
+      target: { value: "10" },
+    });
+    expect(dispatch).toHaveBeenLastCalledWith({
+      type: "set_background",
+      background: expect.objectContaining({
+        stops: expect.arrayContaining([{ color: "#111111", position: 10 }]),
+      }),
+    });
+
+    fireEvent.click(screen.getByRole("tab", { name: "Fondos" }));
+    fireEvent.click(screen.getByRole("button", { name: "Encajar" }));
+    fireEvent.click(
+      within(screen.getByRole("group", { name: "Fondos curados" })).getByRole("button", {
+        name: /Papel/,
+      }),
+    );
+    expect(dispatch).toHaveBeenLastCalledWith({
+      type: "set_background",
+      background: { kind: "library", id: "paper", fit: "contain" },
+    });
+  });
+
+  it("removes the middle stop from a three-stop gradient and adjusts angle", () => {
+    const gradientBackground: Background = {
+      kind: "gradient",
+      stops: [
+        { color: "#000000", position: 0 },
+        { color: "#888888", position: 50 },
+        { color: "#ffffff", position: 100 },
+      ],
+      angle: 0,
+    };
+    const { dispatch } = renderPanel({
+      status: "editing",
+      image,
+      ...createHistoryFields(gradientBackground),
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Quitar stop central" }));
+    expect(dispatch).toHaveBeenLastCalledWith({
+      type: "set_background",
+      background: {
+        kind: "gradient",
+        stops: [
+          { color: "#000000", position: 0 },
+          { color: "#ffffff", position: 100 },
+        ],
+        angle: 0,
+      },
+    });
+    fireEvent.change(screen.getByLabelText("Color del stop 1"), {
+      target: { value: "#ff0000" },
+    });
+    expect(dispatch).toHaveBeenLastCalledWith({
+      type: "set_background",
+      background: expect.objectContaining({
+        stops: expect.arrayContaining([{ color: "#ff0000", position: 0 }]),
+      }),
+    });
+  });
+
+  it("validates and previews own background uploads without sending to the server", async () => {
+    const { onUploadBackground, dispatch } = renderPanel(
+      states.editing as WorkspaceState,
+      defaultAppConfig,
+      null,
+      {
+        uploadedBackgrounds: {
+          bg_1: { url: "blob:bg-1", name: "fondo.png", width: 120, height: 80 },
+        },
+      },
+    );
+    fireEvent.click(screen.getByRole("tab", { name: "Subir" }));
+    const input = screen.getByLabelText("Subir una imagen de fondo");
+
+    const svg = new File([svgBytes() as BlobPart], "icono.svg", { type: "image/svg+xml" });
+    fireEvent.change(input, { target: { files: [svg] } });
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Los SVG"));
+    expect(onUploadBackground).not.toHaveBeenCalled();
+
+    const png = new File([pngBytes(120, 80) as BlobPart], "fondo.png", { type: "image/png" });
+    fireEvent.change(input, { target: { files: [png] } });
+    await waitFor(() => expect(onUploadBackground).toHaveBeenCalledTimes(1));
+    expect(onUploadBackground).toHaveBeenCalledWith(
+      expect.objectContaining({ name: "fondo.png", width: 120, height: 80, fit: "cover" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Encajar" }));
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+
+  it("changes fit for an active uploaded background and shows its preview", () => {
+    const background: Background = {
+      kind: "upload",
+      id: "bg_9",
+      name: "mio.png",
+      fit: "cover",
+    };
+    const { dispatch } = renderPanel(
+      { status: "editing", image, ...createHistoryFields(background) },
+      defaultAppConfig,
+      null,
+      {
+        uploadedBackgrounds: {
+          bg_9: { url: "blob:mio", name: "mio.png", width: 640, height: 480 },
+        },
+      },
+    );
+    expect(screen.getByAltText("Fondo propio mio.png")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "Subir" }));
+    fireEvent.click(screen.getByRole("button", { name: "Encajar" }));
+    expect(dispatch).toHaveBeenLastCalledWith({
+      type: "set_background",
+      background: { kind: "upload", id: "bg_9", name: "mio.png", fit: "contain" },
+    });
+  });
+
+  it("adjusts subject transform with sliders, buttons and flip", () => {
+    const { dispatch } = renderPanel(states.editing as WorkspaceState);
+    fireEvent.change(screen.getByLabelText("Escala"), { target: { value: "150" } });
+    expect(dispatch).toHaveBeenLastCalledWith({
+      type: "set_transform",
+      transform: { scale: 1.5, x: 0, y: 0, rotation: 0, flipX: false },
+    });
+    fireEvent.change(screen.getByLabelText("Horizontal"), { target: { value: "20" } });
+    expect(dispatch).toHaveBeenLastCalledWith({
+      type: "set_transform",
+      transform: { scale: 1, x: 0.2, y: 0, rotation: 0, flipX: false },
+    });
+    fireEvent.change(screen.getByLabelText("Vertical"), { target: { value: "-20" } });
+    expect(dispatch).toHaveBeenLastCalledWith({
+      type: "set_transform",
+      transform: { scale: 1, x: 0, y: -0.2, rotation: 0, flipX: false },
+    });
+    fireEvent.change(screen.getByLabelText("Rotación"), { target: { value: "45" } });
+    expect(dispatch).toHaveBeenLastCalledWith({
+      type: "set_transform",
+      transform: { scale: 1, x: 0, y: 0, rotation: 45, flipX: false },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Voltear horizontal" }));
+    expect(dispatch).toHaveBeenLastCalledWith({
+      type: "set_transform",
+      transform: { scale: 1, x: 0, y: 0, rotation: 0, flipX: true },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Centrar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ajustar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cubrir lienzo" }));
+    fireEvent.click(screen.getByRole("button", { name: "Restablecer" }));
+    expect(dispatch).toHaveBeenLastCalledWith({
+      type: "set_transform",
+      transform: { scale: 1, x: 0, y: 0, rotation: 0, flipX: false },
+    });
+  });
+
+  it("enables undo/redo only when history allows it", () => {
+    const first: CompositionDoc = {
+      background: { kind: "color", value: "#c6f24e" },
+      transform: { scale: 1, x: 0, y: 0, rotation: 0, flipX: false },
+    };
+    const second: CompositionDoc = {
+      background: { kind: "color", value: "#141b23" },
+      transform: { scale: 1.5, x: 0, y: 0, rotation: 0, flipX: false },
+    };
+    const firstRender = renderPanel(
+      editingStateWithHistory(second, [initialComposition(), first], [first]),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Deshacer" }));
+    fireEvent.click(screen.getByRole("button", { name: "Rehacer" }));
+    expect(firstRender.dispatch).toHaveBeenCalledWith({ type: "undo" });
+    expect(firstRender.dispatch).toHaveBeenCalledWith({ type: "redo" });
+    firstRender.unmount();
+
+    renderPanel(states.editing as WorkspaceState);
+    expect(screen.getByRole("button", { name: "Deshacer" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Rehacer" })).toBeDisabled();
+  });
+
+  it("hides the AI tab behind its feature flag and shows it when enabled", () => {
+    const first = renderPanel(states.editing as WorkspaceState);
+    expect(screen.queryByRole("tab", { name: /IA/ })).not.toBeInTheDocument();
+    expect(screen.getByText(/aiBackgrounds/)).toBeInTheDocument();
+    first.unmount();
+
     const config: AppConfig = {
       ...defaultAppConfig,
       features: { ...defaultAppConfig.features, aiBackgrounds: true },
     };
     const { dispatch } = renderPanel(states.editing as WorkspaceState, config);
-
-    expect(screen.getByText("Activo")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: /IA/ }));
     fireEvent.click(screen.getByRole("button", { name: "Usar fondo IA de ejemplo" }));
     expect(dispatch).toHaveBeenCalledWith({
       type: "set_background",
@@ -216,6 +480,16 @@ describe("WorkspacePanel", () => {
         prompt: "Estudio minimalista con luz cálida y sombras suaves",
       },
     });
+  });
+
+  it("shows AI active state in compact disclosure when disabled is irrelevant", () => {
+    const config: AppConfig = {
+      ...defaultAppConfig,
+      features: { ...defaultAppConfig.features, aiBackgrounds: true },
+    };
+    renderPanel(states.editing as WorkspaceState, config);
+    expect(screen.getByRole("tab", { name: /IA/ })).toBeInTheDocument();
+    expect(screen.queryByText(/aiBackgrounds/)).not.toBeInTheDocument();
   });
 
   it("compares and exports from the editor", () => {
@@ -298,39 +572,82 @@ describe("WorkspacePanel", () => {
   });
 });
 
+function createHistoryFields(background: Background) {
+  const doc: CompositionDoc = {
+    background,
+    transform: { scale: 1, x: 0, y: 0, rotation: 0, flipX: false },
+  };
+  return {
+    background,
+    transform: doc.transform,
+    history: createHistory(doc),
+    dirty: false,
+  };
+}
+
 describe("WorkspaceStage", () => {
   it("prompts for an image when idle", () => {
     render(<WorkspaceStage />);
-    expect(screen.getByText(/Elige, arrastra o pega una imagen/)).toBeInTheDocument();
+    expect(
+      screen.getAllByText("Elige, arrastra o pega una imagen para ver la composición aquí.").length,
+    ).toBeGreaterThan(0);
   });
 
-  it("renders the real preview, caption and background", () => {
-    render(
-      <WorkspaceStage
-        image={image}
-        background={{ kind: "color", value: "#c6f24e" }}
-        label="retrato de ejemplo"
-      />,
-    );
+  it("renders the real preview in the ready state", () => {
+    render(<WorkspaceStage image={image} label="retrato de ejemplo" />);
     expect(
       screen.getByRole("img", { name: "Vista previa de retrato-estudio.png" }),
     ).toHaveAttribute("src", image.previewUrl);
     expect(screen.getByText("retrato de ejemplo")).toBeInTheDocument();
-    expect(screen.getByText(/Color #C6F24E/)).toBeInTheDocument();
   });
 
-  it("renders the comparison slider and the simulated badge", () => {
-    render(<WorkspaceStage image={image} comparing simulated />);
+  it("renders the composition canvas with description, badge and zoom", () => {
+    render(
+      <WorkspaceStage
+        image={image}
+        background={{ kind: "color", value: "#c6f24e" }}
+        transform={{ scale: 1.2, x: 0.1, y: -0.1, rotation: 10, flipX: true }}
+      />,
+    );
+    expect(
+      screen.getByRole("img", { name: /Composición de retrato-estudio.png: fondo Color #C6F24E/ }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText(/Color #C6F24E/).length).toBeGreaterThan(0);
+    const zoom = screen.getByRole("slider", { name: "Zoom de la vista previa" });
+    fireEvent.change(zoom, { target: { value: "130" } });
+    expect(screen.getByText("130%")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Aumentar zoom" }));
+    expect(screen.getByText("140%")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Reducir zoom" }));
+    expect(screen.getByText("130%")).toBeInTheDocument();
+  });
+
+  it("renders the comparison slider, labels and simulated badge", () => {
+    render(
+      <WorkspaceStage
+        image={image}
+        background={{ kind: "color", value: "#c6f24e" }}
+        comparing
+        simulated
+      />,
+    );
     const slider = screen.getByRole("slider", { name: "Posición del tirador" });
     fireEvent.change(slider, { target: { value: "80" } });
     expect(slider).toHaveValue("80");
+    fireEvent.keyDown(slider, { key: "Home" });
+    expect(slider).toHaveValue("0");
+    fireEvent.keyDown(slider, { key: "End" });
+    expect(slider).toHaveValue("100");
     expect(screen.getByText("Antes")).toBeInTheDocument();
     expect(screen.getByText("Después (simulado)")).toBeInTheDocument();
     expect(screen.getByText("Recorte simulado")).toBeInTheDocument();
   });
 
-  it("shows dimensions and format in the caption", () => {
+  it("shows dimensions and format in the caption and formats countdowns", () => {
     render(<WorkspaceStage image={image} />);
     expect(screen.getByText(/retrato-estudio.png · 2048 × 2560 px · PNG/)).toBeInTheDocument();
+    expect(formatClock(119)).toBe("01:59");
+    expect(formatClock(0)).toBe("00:00");
+    expect(formatClock(-5)).toBe("00:00");
   });
 });
