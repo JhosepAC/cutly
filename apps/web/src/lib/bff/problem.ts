@@ -94,7 +94,8 @@ export const ERROR_CATALOG: Record<ErrorCode, ErrorDefinition> = {
     status: 403,
     title: "Necesitamos tu consentimiento",
     slug: "consent-required",
-    detail: "Acepta el tratamiento de la imagen para continuar.",
+    detail:
+      "Acepta el envío del prompt al servicio de IA y el uso de la imagen generada con divulgación.",
   },
   PROMPT_REJECTED: {
     status: 422,
