@@ -158,6 +158,42 @@ describe("drawBackgroundLayer", () => {
       { offset: 1, color: "#a3b18a" },
     ]);
   });
+
+  it("draws a generated AI PNG with cover by default or the requested fit", () => {
+    const ctx = fakeContext();
+    drawBackgroundLayer(
+      ctx as unknown as CanvasRenderingContext2D,
+      800,
+      1000,
+      { kind: "ai", id: "ai_1", prompt: "estudio" },
+      image(400, 500),
+    );
+    expect(ctx.fillStyle).toBe("#cfd8d3");
+    expect(ctx.imageSmoothingQuality).toBe("high");
+    expect(ctx.drawImage).toHaveBeenCalledWith(expect.anything(), 0, 0, 800, 1000);
+
+    const contain = fakeContext();
+    drawBackgroundLayer(
+      contain as unknown as CanvasRenderingContext2D,
+      800,
+      1000,
+      { kind: "ai", id: "ai_2", prompt: "estudio", fit: "contain" },
+      image(400, 500),
+      "#123456",
+    );
+    expect(contain.fillStyle).toBe("#123456");
+    expect(contain.drawImage).toHaveBeenCalledWith(expect.anything(), 0, 0, 800, 1000);
+
+    const narrow = fakeContext();
+    drawBackgroundLayer(
+      narrow as unknown as CanvasRenderingContext2D,
+      800,
+      1000,
+      { kind: "ai", id: "ai_3", prompt: "estudio", fit: "contain" },
+      image(400, 200),
+    );
+    expect(narrow.drawImage).toHaveBeenCalledWith(expect.anything(), 0, 300, 800, 400);
+  });
 });
 
 describe("renderComposition", () => {

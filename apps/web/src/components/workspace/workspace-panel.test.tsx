@@ -472,14 +472,14 @@ describe("WorkspacePanel", () => {
     };
     const { dispatch } = renderPanel(states.editing as WorkspaceState, config);
     fireEvent.click(screen.getByRole("tab", { name: /IA/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Usar fondo IA de ejemplo" }));
-    expect(dispatch).toHaveBeenCalledWith({
-      type: "set_background",
-      background: {
-        kind: "ai",
-        prompt: "Estudio minimalista con luz cálida y sombras suaves",
-      },
-    });
+    expect(screen.getByText("Privacidad y uso")).toBeInTheDocument();
+    expect(screen.getByLabelText("Prompt")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Generar fondo" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Estudio cálido" }));
+    expect(screen.getByLabelText("Prompt")).toHaveValue(
+      "Estudio minimalista con luz cálida y sombras suaves",
+    );
+    expect(dispatch).not.toHaveBeenCalled();
   });
 
   it("shows AI active state in compact disclosure when disabled is irrelevant", () => {

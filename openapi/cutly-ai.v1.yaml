@@ -22,6 +22,7 @@ servers:
     description: Red privada (Fly.io 6PN o Docker Compose local)
 tags:
   - name: inference
+  - name: backgrounds
   - name: ops
 
 paths:
@@ -161,6 +162,154 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
 
+  /v1/ai-backgrounds:
+    post:
+      tags: [backgrounds]
+      operationId: generateAiBackgroundInternal
+      summary: Generar un fondo PNG a partir de un prompt moderado
+      description: |
+        Contrato síncrono interno del generador opcional de fondos IA (F11).
+        Recibe JSON breve (máx. 4 KiB), valida y modera el prompt, genera en un
+        hilo con timeout duro y devuelve un PNG RGB con cabeceras de origen,
+        modelo, costo y moderación. No persiste ni registra el prompt ni la
+        imagen. Con `CUTLY_AI_BACKGROUNDS_ENABLED=false` responde
+        `403 FEATURE_DISABLED` (kill switch del servicio sin redeploy).
+
+        Proveedores: `local` (por defecto, determinista con PIL/numpy, costo 0,
+        sin red), `fake` (solo fuera de producción) y `managed` (adaptador HTTP
+        opcional a un proveedor externo con contrato JSON→PNG).
+      security:
+        - serviceToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AiBackgroundRequest"
+            examples:
+              preset:
+                value:
+                  prompt: Estudio minimalista con luz cálida y sombras suaves
+                  style: photo
+                  aspectRatio: "4:5"
+      responses:
+        "200":
+          description: PNG RGB del fondo generado
+          headers:
+            X-Request-Id:
+              description: Propagado desde el BFF.
+              schema:
+                type: string
+            X-Cutly-AI-Origin:
+              description: Origen declarado del fondo.
+              schema:
+                type: string
+                const: generated
+            X-Cutly-AI-Provider:
+              description: Proveedor que generó la imagen.
+              schema:
+                type: string
+                pattern: "^[A-Za-z0-9._-]{1,64}$"
+            X-Cutly-AI-Model:
+              description: Identificador del modelo o generador.
+              schema:
+                type: string
+                pattern: "^[A-Za-z0-9._-]{1,64}$"
+            X-Cutly-AI-Model-Version:
+              description: Hash corto de la versión del generador.
+              schema:
+                type: string
+                pattern: "^[a-f0-9]{8,64}$"
+            X-Cutly-AI-Cost-Usd:
+              description: Costo estimado en USD (4 decimales).
+              schema:
+                type: string
+                pattern: "^\\d+\\.\\d{4}$"
+            X-Cutly-AI-Moderated:
+              description: El prompt fue moderado antes de generar.
+              schema:
+                type: string
+                const: "true"
+            X-Cutly-Generation-Ms:
+              description: Duración total de la generación en milisegundos.
+              schema:
+                type: integer
+                minimum: 0
+            X-Cutly-Output-Width:
+              description: Ancho del PNG devuelto.
+              schema:
+                type: integer
+                minimum: 64
+                maximum: 4096
+            X-Cutly-Output-Height:
+              description: Alto del PNG devuelto.
+              schema:
+                type: integer
+                minimum: 64
+                maximum: 4096
+          content:
+            image/png:
+              schema:
+                type: string
+                format: binary
+        "400":
+          description: JSON inválido, demasiado grande, campos extra o estilo/aspecto fuera del catálogo.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "401":
+          description: Token de servicio ausente o inválido.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "403":
+          description: Fondos IA desactivados en el servicio (`FEATURE_DISABLED`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "422":
+          description: Prompt rechazado por moderación o formato (`PROMPT_REJECTED` + `category`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              examples:
+                injection:
+                  value:
+                    type: https://cutly.app/problems/prompt-rejected
+                    title: El prompt no cumple las normas
+                    status: 422
+                    detail: El prompt contiene instrucciones que no se pueden procesar.
+                    code: PROMPT_REJECTED
+                    category: injection
+                    requestId: req_01JQ8Z3K4M5N6P7Q8R9S0T1V2W
+        "500":
+          description: Error inesperado.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "502":
+          description: El proveedor falló o devolvió una salida inválida (`PROVIDER_ERROR`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "504":
+          description: La generación superó el timeout duro.
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                minimum: 1
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+
   /health:
     get:
       tags: [ops]
@@ -262,6 +411,24 @@ components:
           additionalProperties:
             type: string
             enum: [ok, unavailable, degraded]
+    AiBackgroundRequest:
+      type: object
+      additionalProperties: false
+      required: [prompt]
+      properties:
+        prompt:
+          type: string
+          minLength: 3
+          maxLength: 300
+          description: Descripción breve; el servicio la modera y no la registra.
+        style:
+          type: string
+          enum: [photo, illustration, minimal, abstract]
+          default: photo
+        aspectRatio:
+          type: string
+          enum: ["1:1", "4:3", "3:4", "16:9", "9:16", "4:5"]
+          default: "4:5"
     Problem:
       type: object
       additionalProperties: true
@@ -291,9 +458,16 @@ components:
             - MODEL_UNAVAILABLE
             - RESOURCE_EXHAUSTED
             - INFERENCE_TIMEOUT
+            - FEATURE_DISABLED
+            - PROMPT_REJECTED
+            - PROVIDER_ERROR
             - INTERNAL_ERROR
         requestId:
           type: string
         retryAfter:
           type: integer
           minimum: 0
+        category:
+          type: string
+          description: Categoría estable de rechazo de moderación (solo `PROMPT_REJECTED`).
+          enum: [injection, privacy, safety, format]

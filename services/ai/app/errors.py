@@ -15,6 +15,9 @@ PROBLEM_TITLES: dict[str, str] = {
     "MODEL_UNAVAILABLE": "Servicio de IA no disponible",
     "RESOURCE_EXHAUSTED": "Servicio de IA saturado",
     "INFERENCE_TIMEOUT": "La inferencia tardó demasiado",
+    "FEATURE_DISABLED": "Función no disponible",
+    "PROMPT_REJECTED": "El prompt no cumple las normas",
+    "PROVIDER_ERROR": "El proveedor de IA falló",
     "INTERNAL_ERROR": "Error interno",
 }
 
@@ -29,6 +32,9 @@ PROBLEM_SLUGS: dict[str, str] = {
     "MODEL_UNAVAILABLE": "model-unavailable",
     "RESOURCE_EXHAUSTED": "resource-exhausted",
     "INFERENCE_TIMEOUT": "inference-timeout",
+    "FEATURE_DISABLED": "feature-disabled",
+    "PROMPT_REJECTED": "prompt-rejected",
+    "PROVIDER_ERROR": "provider-error",
     "INTERNAL_ERROR": "internal-error",
 }
 

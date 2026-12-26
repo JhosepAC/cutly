@@ -67,6 +67,17 @@ class Settings(BaseSettings):
     # defecto (el BFF llama servidor-a-servidor).
     cors_origins: str = ""
 
+    # Fondos generados por IA (F11). El endpoint interno está protegido por
+    # token; el flag público vive en el BFF (FEATURE_AI_BACKGROUNDS).
+    backgrounds_enabled: bool = True
+    background_provider: Literal["local", "fake", "managed"] = "local"
+    background_model_name: str = "cutly-background-managed-v1"
+    background_provider_url: str | None = None
+    background_provider_api_key: str | None = None
+    background_provider_api_key_header: str = "X-Api-Key"
+    background_timeout_seconds: float = Field(default=15.0, gt=0, le=60)
+    background_cost_per_image_usd: float = Field(default=0.005, ge=0, le=0.02)
+
     # Fallback gestionado opcional (F01 lo recomienda apagado por defecto).
     managed_fallback_enabled: bool = False
     managed_fallback_url: str | None = None
@@ -99,9 +110,18 @@ class Settings(BaseSettings):
             raise ValueError(
                 "managed_fallback_enabled requiere managed_fallback_url y managed_fallback_api_key"
             )
+        if self.background_provider == "managed" and (
+            not self.background_provider_url or not self.background_provider_api_key
+        ):
+            raise ValueError(
+                "background_provider=managed requiere background_provider_url "
+                "y background_provider_api_key"
+            )
         if self.environment == "production":
             if self.provider == "fake":
                 raise ValueError("provider=fake no está permitido en producción")
+            if self.background_provider == "fake":
+                raise ValueError("background_provider=fake no está permitido en producción")
             if not self.service_token or len(self.service_token) < 32:
                 raise ValueError(
                     "CUTLY_AI_SERVICE_TOKEN es obligatorio en producción (mínimo 32 caracteres)"

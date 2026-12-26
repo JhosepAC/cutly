@@ -73,33 +73,36 @@ export function drawBackgroundLayer(
       return;
     }
     case "library":
-    case "upload": {
+    case "upload":
+    case "ai": {
       // Relleno neutro debajo: en `contain` evita esquinas transparentes.
       fillSolid(ctx, width, height, fallbackColor);
       if (backgroundImage) {
         const rect = backgroundDrawRect(
           { width: backgroundImage.width, height: backgroundImage.height },
           { width, height },
-          background.fit,
+          background.fit ?? "cover",
         );
         ctx.imageSmoothingEnabled = true;
         ctx.imageSmoothingQuality = "high";
         ctx.drawImage(backgroundImage.source, rect.x, rect.y, rect.width, rect.height);
+        return;
+      }
+      if (background.kind === "ai") {
+        // Fallback determinista mientras carga el PNG o si el asset ya no existe.
+        const endpoints = gradientEndpoints({ width, height }, 135);
+        const gradient = ctx.createLinearGradient(
+          endpoints.x0,
+          endpoints.y0,
+          endpoints.x1,
+          endpoints.y1,
+        );
+        gradient.addColorStop(0, "#dbe5d0");
+        gradient.addColorStop(1, "#a3b18a");
+        ctx.fillStyle = gradient;
+        ctx.fillRect(0, 0, width, height);
       }
       return;
-    }
-    case "ai": {
-      const endpoints = gradientEndpoints({ width, height }, 135);
-      const gradient = ctx.createLinearGradient(
-        endpoints.x0,
-        endpoints.y0,
-        endpoints.x1,
-        endpoints.y1,
-      );
-      gradient.addColorStop(0, "#dbe5d0");
-      gradient.addColorStop(1, "#a3b18a");
-      ctx.fillStyle = gradient;
-      ctx.fillRect(0, 0, width, height);
     }
   }
 }

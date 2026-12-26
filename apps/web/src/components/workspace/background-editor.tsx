@@ -7,6 +7,22 @@ import {
   colorBackgrounds,
   gradientPreviewStyle,
 } from "@/components/workspace/background-presentation";
+import {
+  aiBackgroundObjectUrl,
+  requestAiBackground,
+  type AiBackgroundApiFailure,
+} from "@/lib/ai/backgrounds-api";
+import {
+  AI_BACKGROUND_ASPECT_RATIOS,
+  AI_BACKGROUND_PRESETS,
+  AI_BACKGROUND_PROMPT_MAX_LENGTH,
+  AI_BACKGROUND_PROMPT_MIN_LENGTH,
+  AI_BACKGROUND_STYLES,
+  aspectRatioLabel,
+  styleLabel,
+  type AiBackgroundAspectRatio,
+  type AiBackgroundStyle,
+} from "@/lib/ai/backgrounds-policy";
 import { normalizeHex } from "@/lib/composition/color";
 import {
   addGradientStop,
@@ -59,6 +75,21 @@ export interface UploadedBackgroundInput {
   readonly fit: BackgroundFit;
 }
 
+export interface GeneratedBackgroundAsset {
+  readonly id: string;
+  readonly url: string;
+  readonly prompt: string;
+  readonly style: AiBackgroundStyle;
+  readonly aspectRatio: AiBackgroundAspectRatio;
+  readonly width: number;
+  readonly height: number;
+  readonly provider: string;
+  readonly model: string;
+  readonly modelVersion: string;
+  readonly costUsd: number;
+  readonly disclosure: "generated-by-ai";
+}
+
 type TabId = "color" | "gradient" | "library" | "upload" | "ai";
 
 export interface BackgroundEditorProps {
@@ -69,9 +100,11 @@ export interface BackgroundEditorProps {
   readonly limits: ImageLimits;
   readonly aiEnabled: boolean;
   readonly uploadedBackgrounds?: Readonly<Record<string, UploadedBackgroundAsset>>;
+  readonly generatedBackgrounds?: Readonly<Record<string, GeneratedBackgroundAsset>>;
   readonly dispatch: (event: WorkspaceEvent) => void;
   readonly notify: (message: string) => void;
   readonly onUploadBackground: (input: UploadedBackgroundInput) => void;
+  readonly onGeneratedBackground?: (asset: GeneratedBackgroundAsset) => void;
 }
 
 function tabForBackground(background: Background): TabId {
@@ -103,6 +136,19 @@ function makeUploadId(): string {
   return `bg_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
 }
 
+function makeAiBackgroundId(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return `ai_${crypto.randomUUID()}`;
+  }
+  return `ai_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+}
+
+type AiGenerationState =
+  | { readonly status: "idle" }
+  | { readonly status: "loading" }
+  | { readonly status: "success"; readonly id: string }
+  | { readonly status: "error"; readonly failure: AiBackgroundApiFailure };
+
 export function BackgroundEditor({
   image,
   background,
@@ -111,9 +157,11 @@ export function BackgroundEditor({
   limits,
   aiEnabled,
   uploadedBackgrounds = {},
+  generatedBackgrounds = {},
   dispatch,
   notify,
   onUploadBackground,
+  onGeneratedBackground,
 }: BackgroundEditorProps) {
   const geometry = createGeometry({ width: image.width, height: image.height });
   const [activeTab, setActiveTab] = useState<TabId>(() => {
@@ -151,8 +199,17 @@ export function BackgroundEditor({
     | { readonly status: "error"; readonly reason: InvalidReason }
   >({ status: "idle" });
   const uploadController = useRef<AbortController | null>(null);
+  const [aiPrompt, setAiPrompt] = useState("");
+  const [aiStyle, setAiStyle] = useState<AiBackgroundStyle>("photo");
+  const [aiAspectRatio, setAiAspectRatio] = useState<AiBackgroundAspectRatio>("4:5");
+  const [aiConsent, setAiConsent] = useState(false);
+  const [aiState, setAiState] = useState<AiGenerationState>({ status: "idle" });
+  const aiController = useRef<AbortController | null>(null);
   const hexHintId = useId();
   const uploadErrorTitleId = useId();
+  const aiPromptHintId = useId();
+  const aiConsentHintId = useId();
+  const aiErrorTitleId = useId();
 
   // Sincroniza el hex con cambios externos (presets, undo/redo) durante el
   // render, sin un efecto que provoque renders en cascada.
@@ -168,6 +225,7 @@ export function BackgroundEditor({
   useEffect(() => {
     return () => {
       uploadController.current?.abort();
+      aiController.current?.abort();
     };
   }, []);
 
@@ -299,6 +357,133 @@ export function BackgroundEditor({
     }
   }
 
+  function applyAiPreset(preset: (typeof AI_BACKGROUND_PRESETS)[number]): void {
+    setAiPrompt(preset.prompt);
+    setAiStyle(preset.style);
+    setAiAspectRatio(preset.aspectRatio);
+    setAiState({ status: "idle" });
+  }
+
+  function cancelAiGeneration(): void {
+    aiController.current?.abort();
+    aiController.current = null;
+    setAiState({ status: "idle" });
+    notify("Generación cancelada. No se aplicó ningún fondo.");
+  }
+
+  async function handleGenerateAi(promptOverride?: string): Promise<void> {
+    const prompt = (promptOverride ?? aiPrompt).trim();
+    if (!aiConsent) {
+      setAiState({
+        status: "error",
+        failure: {
+          ok: false,
+          status: 403,
+          code: "CONSENT_REQUIRED",
+          detail: "Acepta el aviso de privacidad antes de generar el fondo.",
+        },
+      });
+      return;
+    }
+    if (
+      prompt.length < AI_BACKGROUND_PROMPT_MIN_LENGTH ||
+      prompt.length > AI_BACKGROUND_PROMPT_MAX_LENGTH
+    ) {
+      setAiState({
+        status: "error",
+        failure: {
+          ok: false,
+          status: 422,
+          code: "PROMPT_REJECTED",
+          detail: `El prompt debe tener entre ${AI_BACKGROUND_PROMPT_MIN_LENGTH} y ${AI_BACKGROUND_PROMPT_MAX_LENGTH} caracteres.`,
+          category: "format",
+        },
+      });
+      return;
+    }
+
+    aiController.current?.abort();
+    const controller = new AbortController();
+    aiController.current = controller;
+    setAiState({ status: "loading" });
+
+    try {
+      const result = await requestAiBackground({
+        prompt,
+        style: aiStyle,
+        aspectRatio: aiAspectRatio,
+        signal: controller.signal,
+      });
+      if (controller.signal.aborted) {
+        return;
+      }
+      if (!result.ok) {
+        setAiState({ status: "error", failure: result });
+        return;
+      }
+
+      const id = makeAiBackgroundId();
+      const asset: GeneratedBackgroundAsset = {
+        id,
+        url: aiBackgroundObjectUrl(result.bytes),
+        prompt,
+        style: aiStyle,
+        aspectRatio: aiAspectRatio,
+        width: result.width,
+        height: result.height,
+        provider: result.provider,
+        model: result.model,
+        modelVersion: result.modelVersion,
+        costUsd: result.costUsd,
+        disclosure: "generated-by-ai",
+      };
+      onGeneratedBackground?.(asset);
+      setAiState({ status: "success", id });
+      selectBackground(
+        {
+          kind: "ai",
+          id,
+          prompt,
+          fit: "cover",
+          style: aiStyle,
+          aspectRatio: aiAspectRatio,
+          origin: "generated",
+          provider: result.provider,
+          model: result.model,
+          modelVersion: result.modelVersion,
+          costUsd: result.costUsd,
+          width: result.width,
+          height: result.height,
+          disclosure: "generated-by-ai",
+        },
+        "Fondo aplicado: generado por IA.",
+      );
+    } catch (error) {
+      if (controller.signal.aborted || (error instanceof Error && error.name === "AbortError")) {
+        return;
+      }
+      setAiState({
+        status: "error",
+        failure: {
+          ok: false,
+          status: 503,
+          code: "MODEL_UNAVAILABLE",
+          detail: "No pudimos conectar con el generador. Inténtalo de nuevo.",
+        },
+      });
+    } finally {
+      if (aiController.current === controller) {
+        aiController.current = null;
+      }
+    }
+  }
+
+  function applyAiFallback(): void {
+    applyLibrary("paper", "cover");
+    setAiState({ status: "idle" });
+    notify("Fondo de respaldo aplicado: Papel.");
+  }
+
   const transformChange = (next: Transform): void => {
     dispatch({ type: "set_transform", transform: next });
   };
@@ -307,6 +492,15 @@ export function BackgroundEditor({
   const undoAvailable = canUndo(history);
   const redoAvailable = canRedo(history);
   const uploadAsset = displayedUploadId ? uploadedBackgrounds[displayedUploadId] : undefined;
+  const activeAiAsset =
+    background.kind === "ai" && background.id ? generatedBackgrounds[background.id] : undefined;
+  const aiPromptLength = aiPrompt.trim().length;
+  const aiBusy = aiState.status === "loading";
+  const aiCanGenerate =
+    aiConsent &&
+    aiPromptLength >= AI_BACKGROUND_PROMPT_MIN_LENGTH &&
+    aiPromptLength <= AI_BACKGROUND_PROMPT_MAX_LENGTH &&
+    !aiBusy;
   const selectedLibraryItem = selectedLibraryId ? getLibraryItem(selectedLibraryId) : undefined;
   const activeGradient = displayedGradient;
 
@@ -786,25 +980,216 @@ export function BackgroundEditor({
           className="mt-4"
         >
           <p className="text-sm text-ink-secondary">
-            Fondo generado por IA (experimental). El proveedor real llega en F11; por ahora puedes
-            aplicar un ejemplo descriptivo.
+            Describe el fondo que quieres. La generación es opcional, pasa por moderación y la
+            imagen se marca como generada por IA.
           </p>
-          <Button
-            className="mt-3 min-h-11"
-            variant="secondary"
-            block
-            onClick={() =>
-              selectBackground(
-                {
-                  kind: "ai",
-                  prompt: "Estudio minimalista con luz cálida y sombras suaves",
-                },
-                "Fondo aplicado: IA.",
-              )
-            }
-          >
-            Usar fondo IA de ejemplo
-          </Button>
+
+          <div className="mt-3 rounded-[var(--radius-md)] border border-line bg-subtle p-3 text-xs text-ink-secondary">
+            <p className="font-semibold text-ink">Privacidad y uso</p>
+            <p className="mt-1">
+              Tu prompt se envía al servicio de IA para crear el fondo. No incluyas datos
+              personales, enlaces ni información sensible. No guardamos el prompt en nuestros
+              registros y la imagen generada se queda en tu navegador.
+            </p>
+          </div>
+
+          <fieldset className="mt-4">
+            <legend className="text-sm font-semibold text-ink">Describe el fondo</legend>
+            <label
+              htmlFor="ai-prompt"
+              className="mt-2 block text-xs font-medium text-ink-secondary"
+            >
+              Prompt
+            </label>
+            <textarea
+              id="ai-prompt"
+              rows={3}
+              maxLength={AI_BACKGROUND_PROMPT_MAX_LENGTH}
+              value={aiPrompt}
+              aria-describedby={aiPromptHintId}
+              onChange={(event) => {
+                setAiPrompt(event.target.value);
+                if (aiState.status === "error") {
+                  setAiState({ status: "idle" });
+                }
+              }}
+              placeholder="Estudio minimalista con luz cálida y sombras suaves"
+              className="mt-1 w-full resize-y rounded-[var(--radius-sm)] border border-line-strong bg-panel px-3 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)]"
+            />
+            <p id={aiPromptHintId} className="mt-1 text-xs text-ink-muted">
+              {aiPromptLength} de {AI_BACKGROUND_PROMPT_MAX_LENGTH} caracteres · mínimo{" "}
+              {AI_BACKGROUND_PROMPT_MIN_LENGTH}
+            </p>
+          </fieldset>
+
+          <fieldset className="mt-4">
+            <legend className="text-sm font-semibold text-ink">Presets</legend>
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              {AI_BACKGROUND_PRESETS.map((preset) => (
+                <Button
+                  key={preset.id}
+                  type="button"
+                  size="compact"
+                  variant={aiPrompt === preset.prompt ? "primary" : "secondary"}
+                  aria-pressed={aiPrompt === preset.prompt}
+                  className="min-h-11"
+                  onClick={() => applyAiPreset(preset)}
+                >
+                  {preset.label}
+                </Button>
+              ))}
+            </div>
+          </fieldset>
+
+          <div className="mt-4 grid grid-cols-2 gap-3">
+            <label className="text-xs font-medium text-ink-secondary">
+              <span>Estilo</span>
+              <select
+                value={aiStyle}
+                onChange={(event) => setAiStyle(event.target.value as AiBackgroundStyle)}
+                className="mt-1 h-11 w-full rounded-[var(--radius-sm)] border border-line-strong bg-panel px-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)]"
+              >
+                {AI_BACKGROUND_STYLES.map((style) => (
+                  <option key={style.value} value={style.value}>
+                    {style.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="text-xs font-medium text-ink-secondary">
+              <span>Formato</span>
+              <select
+                value={aiAspectRatio}
+                onChange={(event) =>
+                  setAiAspectRatio(event.target.value as AiBackgroundAspectRatio)
+                }
+                className="mt-1 h-11 w-full rounded-[var(--radius-sm)] border border-line-strong bg-panel px-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)]"
+              >
+                {AI_BACKGROUND_ASPECT_RATIOS.map((ratio) => (
+                  <option key={ratio.value} value={ratio.value}>
+                    {ratio.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+
+          <label className="mt-4 flex items-start gap-2 text-xs text-ink-secondary">
+            <input
+              type="checkbox"
+              checked={aiConsent}
+              aria-describedby={aiConsentHintId}
+              onChange={(event) => {
+                setAiConsent(event.target.checked);
+                if (aiState.status === "error" && aiState.failure.code === "CONSENT_REQUIRED") {
+                  setAiState({ status: "idle" });
+                }
+              }}
+              className="mt-0.5 size-4 accent-[var(--color-action)]"
+            />
+            <span>
+              Acepto que mi prompt se envíe al servicio de IA y que la imagen se identifique como
+              generada por IA.
+            </span>
+          </label>
+          <p id={aiConsentHintId} className="mt-1 text-xs text-ink-muted">
+            La moderación automática puede rechazar el prompt sin generar ni conservar la imagen.
+          </p>
+
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button
+              type="button"
+              className="min-h-11 flex-1"
+              disabled={!aiCanGenerate}
+              aria-busy={aiBusy}
+              onClick={() => void handleGenerateAi()}
+            >
+              {aiBusy ? "Generando…" : "Generar fondo"}
+            </Button>
+            {aiBusy ? (
+              <Button
+                type="button"
+                variant="secondary"
+                className="min-h-11"
+                onClick={cancelAiGeneration}
+              >
+                Cancelar
+              </Button>
+            ) : null}
+          </div>
+
+          {aiState.status === "loading" ? (
+            <p role="status" aria-live="polite" className="mt-2 text-sm text-ink-secondary">
+              Generando el fondo. Puedes cancelar y seguir editando.
+            </p>
+          ) : null}
+
+          {aiState.status === "error" ? (
+            <div
+              role="alert"
+              aria-labelledby={aiErrorTitleId}
+              className="mt-3 rounded-[var(--radius-md)] border border-danger bg-danger-bg p-3 text-sm text-danger"
+            >
+              <p id={aiErrorTitleId} className="font-semibold">
+                {aiFailureTitle(aiState.failure)}
+              </p>
+              <p className="mt-1">{aiState.failure.detail}</p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  size="compact"
+                  className="min-h-11"
+                  onClick={() => void handleGenerateAi()}
+                >
+                  Reintentar
+                </Button>
+                <Button
+                  type="button"
+                  size="compact"
+                  variant="secondary"
+                  className="min-h-11"
+                  onClick={applyAiFallback}
+                >
+                  Usar fondo Papel
+                </Button>
+              </div>
+            </div>
+          ) : null}
+
+          {activeAiAsset ? (
+            <div className="mt-4 rounded-[var(--radius-md)] border border-line bg-subtle p-3">
+              <div className="flex items-start gap-3">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={activeAiAsset.url}
+                  alt={`Fondo generado por IA: ${activeAiAsset.prompt}`}
+                  className="size-16 shrink-0 rounded-[var(--radius-sm)] border border-line object-cover"
+                />
+                <div className="min-w-0 text-xs text-ink-secondary">
+                  <p className="text-sm font-semibold text-ink">Fondo generado por IA</p>
+                  <p className="truncate">{activeAiAsset.prompt}</p>
+                  <p>
+                    {styleLabel(activeAiAsset.style)} ·{" "}
+                    {aspectRatioLabel(activeAiAsset.aspectRatio)} · {activeAiAsset.width} ×{" "}
+                    {activeAiAsset.height} px
+                  </p>
+                  <p className="mt-1 text-ink-muted">
+                    {activeAiAsset.provider} · {activeAiAsset.model} · costo{" "}
+                    {activeAiAsset.costUsd.toFixed(4)} USD
+                  </p>
+                </div>
+              </div>
+            </div>
+          ) : background.kind === "ai" ? (
+            <p className="mt-3 text-xs text-ink-muted">
+              Fondo IA de ejemplo sin imagen asociada; se muestra el respaldo visual.
+            </p>
+          ) : null}
+
+          <p className="mt-3 text-xs text-ink-muted">
+            Divulgación: los fondos generados por IA se etiquetan en el lienzo y en la composición.
+            La imagen no se persiste en el servidor.
+          </p>
         </div>
       ) : null}
 
@@ -939,6 +1324,30 @@ export function BackgroundEditor({
       ) : null}
     </div>
   );
+}
+
+function aiFailureTitle(failure: AiBackgroundApiFailure): string {
+  switch (failure.code) {
+    case "CONSENT_REQUIRED":
+      return "Falta tu consentimiento";
+    case "PROMPT_REJECTED":
+      return "El prompt no cumple las normas";
+    case "RATE_LIMITED":
+      return "Demasiados intentos";
+    case "BUDGET_EXCEEDED":
+      return "Límite de uso alcanzado";
+    case "INFERENCE_TIMEOUT":
+      return "La generación tardó demasiado";
+    case "FEATURE_DISABLED":
+      return "Función no disponible";
+    case "INVALID_OUTPUT":
+    case "PROVIDER_ERROR":
+    case "MODEL_UNAVAILABLE":
+    case "RESOURCE_EXHAUSTED":
+      return "El generador no está disponible";
+    default:
+      return "No pudimos generar el fondo";
+  }
 }
 
 function RangeField({
