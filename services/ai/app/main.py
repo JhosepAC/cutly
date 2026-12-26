@@ -13,8 +13,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from app.api.backgrounds import router as backgrounds_router
 from app.api.health import router as health_router
 from app.api.inference import router as inference_router
+from app.backgrounds.providers import (
+    BackgroundGenerationProvider,
+    create_background_provider,
+)
 from app.config import Settings, get_settings
 from app.errors import ApiError, problem_payload
 from app.inference.runner import InferenceRunner, InlineRunner, ProcessInferenceRunner
@@ -106,6 +111,7 @@ def create_app(
     *,
     provider: BackgroundRemovalProvider | None = None,
     runner: InferenceRunner | None = None,
+    background_provider: BackgroundGenerationProvider | None = None,
 ) -> FastAPI:
     """Construye la aplicación con dependencias inyectables para tests."""
     resolved_settings = settings or get_settings()
@@ -121,6 +127,7 @@ def create_app(
             settings=resolved_settings,
             metrics=metrics,
         )
+    resolved_backgrounds = background_provider or create_background_provider(resolved_settings)
 
     app = FastAPI(
         title="Cutly AI",
@@ -133,6 +140,7 @@ def create_app(
     app.state.settings = resolved_settings
     app.state.metrics = metrics
     app.state.runner = resolved_runner
+    app.state.background_provider = resolved_backgrounds
 
     cors_origins = resolved_settings.cors_origin_list
     if cors_origins:
@@ -152,6 +160,13 @@ def create_app(
                 "X-Cutly-Output-Width",
                 "X-Cutly-Output-Height",
                 "X-Cutly-Refined",
+                "X-Cutly-AI-Origin",
+                "X-Cutly-AI-Provider",
+                "X-Cutly-AI-Model",
+                "X-Cutly-AI-Model-Version",
+                "X-Cutly-AI-Cost-Usd",
+                "X-Cutly-AI-Moderated",
+                "X-Cutly-Generation-Ms",
             ],
         )
     # Debe ser el middleware más externo para inyectar X-Request-Id en todas
@@ -213,6 +228,7 @@ def create_app(
 
     app.include_router(health_router)
     app.include_router(inference_router)
+    app.include_router(backgrounds_router)
 
     @app.get("/", include_in_schema=False)
     def root() -> dict[str, str]:
