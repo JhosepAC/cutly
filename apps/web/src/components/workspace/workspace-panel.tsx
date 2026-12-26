@@ -9,6 +9,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { StageList } from "@/components/ui/stage-list";
 import {
   BackgroundEditor,
+  type GeneratedBackgroundAsset,
   type UploadedBackgroundAsset,
   type UploadedBackgroundInput,
 } from "@/components/workspace/background-editor";
@@ -32,7 +33,9 @@ export interface WorkspacePanelProps {
   /** Progreso de lectura 0–1 durante `validating`. */
   readonly uploadProgress?: number | null;
   readonly uploadedBackgrounds?: Readonly<Record<string, UploadedBackgroundAsset>>;
+  readonly generatedBackgrounds?: Readonly<Record<string, GeneratedBackgroundAsset>>;
   readonly onUploadBackground?: (input: UploadedBackgroundInput) => void;
+  readonly onGeneratedBackground?: (asset: GeneratedBackgroundAsset) => void;
 }
 
 function useCountdown(retryAt: number | null): number {
@@ -57,7 +60,9 @@ export function WorkspacePanel({
   onFile,
   uploadProgress = null,
   uploadedBackgrounds = {},
+  generatedBackgrounds = {},
   onUploadBackground,
+  onGeneratedBackground,
 }: WorkspacePanelProps) {
   const countdown = useCountdown(state.status === "rateLimited" ? state.retryAt : null);
   const limits = config.limits;
@@ -278,9 +283,11 @@ export function WorkspacePanel({
                 limits={limits}
                 aiEnabled={config.features.aiBackgrounds}
                 uploadedBackgrounds={uploadedBackgrounds}
+                generatedBackgrounds={generatedBackgrounds}
                 dispatch={dispatch}
                 notify={notify}
                 onUploadBackground={onUploadBackground ?? (() => undefined)}
+                onGeneratedBackground={onGeneratedBackground ?? (() => undefined)}
               />
             </div>
 
