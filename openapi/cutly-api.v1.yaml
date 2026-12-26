@@ -35,6 +35,8 @@ tags:
     description: Eliminación de fondo.
   - name: backgrounds
     description: Biblioteca de fondos curada.
+  - name: ai-backgrounds
+    description: Generación opcional de fondos por IA (feature flag).
   - name: ops
     description: Salud y disponibilidad.
 
@@ -236,6 +238,201 @@ paths:
         "500":
           $ref: "#/components/responses/InternalError"
 
+  /api/v1/ai-backgrounds:
+    post:
+      tags: [ai-backgrounds]
+      operationId: generateAiBackground
+      summary: Generar un fondo por IA (opcional, tras feature flag)
+      description: |
+        Generación **síncrona** de un fondo PNG a partir de un prompt breve.
+        Está apagada por defecto: con `FEATURE_AI_BACKGROUNDS=false` (o al
+        desactivarla por petición sin redeploy) responde `403 FEATURE_DISABLED`.
+
+        Orden de defensa: origen → CSRF → flag/kill switch → sesión → rate limit
+        → JSON acotado (4 KiB) → consentimiento explícito → moderación →
+        presupuesto de sesión/IP → servicio de IA. El prompt no se registra ni
+        se persiste; la imagen se devuelve en memoria y el navegador la aplica
+        como object URL local.
+
+        Límites: 10 peticiones por IP y 4 por sesión cada 24 h (0,005 USD por
+        intento, tope 0,02 USD por sesión y 0,05 USD por IP). Los límites en
+        memoria son aproximados entre instancias. Los rechazos de moderación
+        usan `422 PROMPT_REJECTED` con `category` estable (`injection`,
+        `privacy`, `safety` o `format`) y nunca repiten el prompt.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AiBackgroundRequest"
+            examples:
+              preset:
+                value:
+                  prompt: Estudio minimalista con luz cálida y sombras suaves
+                  style: photo
+                  aspectRatio: "4:5"
+                  consent: true
+      responses:
+        "200":
+          description: PNG del fondo generado con divulgación y metadatos de origen
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+            Cache-Control:
+              description: Nunca cachear contenido generado.
+              schema:
+                type: string
+                const: no-store
+            Content-Disposition:
+              description: Nombre de archivo seguro de la imagen generada.
+              schema:
+                type: string
+                const: inline; filename="cutly-fondo-ia.png"
+            X-Cutly-AI-Disclosure:
+              $ref: "#/components/headers/X-Cutly-AI-Disclosure"
+            X-Cutly-AI-Origin:
+              $ref: "#/components/headers/X-Cutly-AI-Origin"
+            X-Cutly-AI-Provider:
+              $ref: "#/components/headers/X-Cutly-AI-Provider"
+            X-Cutly-AI-Model:
+              $ref: "#/components/headers/X-Cutly-AI-Model"
+            X-Cutly-AI-Model-Version:
+              $ref: "#/components/headers/X-Cutly-AI-Model-Version"
+            X-Cutly-AI-Cost-Usd:
+              $ref: "#/components/headers/X-Cutly-AI-Cost-Usd"
+            X-Cutly-AI-Moderated:
+              $ref: "#/components/headers/X-Cutly-AI-Moderated"
+            X-Cutly-AI-Budget-Limit-Usd:
+              $ref: "#/components/headers/X-Cutly-AI-Budget-Limit-Usd"
+            X-Cutly-AI-Budget-Remaining-Usd:
+              $ref: "#/components/headers/X-Cutly-AI-Budget-Remaining-Usd"
+            X-Cutly-Output-Width:
+              $ref: "#/components/headers/X-Cutly-Output-Width"
+            X-Cutly-Output-Height:
+              $ref: "#/components/headers/X-Cutly-Output-Height"
+            RateLimit-Limit:
+              $ref: "#/components/headers/RateLimit-Limit"
+            RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimit-Remaining"
+            RateLimit-Reset:
+              $ref: "#/components/headers/RateLimit-Reset"
+          content:
+            image/png:
+              schema:
+                type: string
+                format: binary
+        "400":
+          $ref: "#/components/responses/InvalidRequest"
+        "403":
+          description: Origen no permitido, CSRF inválido, flag apagado o consentimiento ausente.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              examples:
+                featureDisabled:
+                  value:
+                    type: https://cutly.app/errors/feature-disabled
+                    title: Función no disponible
+                    status: 403
+                    detail: La generación de fondos por IA está desactivada.
+                    instance: /api/v1/ai-backgrounds
+                    code: FEATURE_DISABLED
+                    requestId: req_01JQ8Z3K4M5N6P7Q8R9S0T1V2W
+                consentRequired:
+                  value:
+                    type: https://cutly.app/errors/consent-required
+                    title: Necesitamos tu consentimiento
+                    status: 403
+                    detail: Acepta el envío del prompt al servicio de IA y el uso de la imagen generada con divulgación.
+                    instance: /api/v1/ai-backgrounds
+                    code: CONSENT_REQUIRED
+                    requestId: req_01JQ8Z3K4M5N6P7Q8R9S0T1V2W
+        "422":
+          description: El prompt es rechazado por moderación o formato.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              examples:
+                promptRejected:
+                  value:
+                    type: https://cutly.app/errors/prompt-rejected
+                    title: El prompt no cumple las normas
+                    status: 422
+                    detail: El prompt contiene instrucciones que no se pueden procesar.
+                    instance: /api/v1/ai-backgrounds
+                    code: PROMPT_REJECTED
+                    category: injection
+                    requestId: req_01JQ8Z3K4M5N6P7Q8R9S0T1V2W
+        "429":
+          description: |
+            Cuota de sesión/IP superada (`RATE_LIMITED`) o presupuesto de fondos
+            IA agotado (`BUDGET_EXCEEDED`; incluye `budgetScope` y `limitUsd`).
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+            Retry-After:
+              description: Segundos hasta poder reintentar.
+              schema:
+                type: integer
+                minimum: 1
+            RateLimit-Limit:
+              $ref: "#/components/headers/RateLimit-Limit"
+            RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimit-Remaining"
+            RateLimit-Reset:
+              $ref: "#/components/headers/RateLimit-Reset"
+            X-Cutly-AI-Budget-Limit-Usd:
+              $ref: "#/components/headers/X-Cutly-AI-Budget-Limit-Usd"
+            X-Cutly-AI-Budget-Remaining-Usd:
+              $ref: "#/components/headers/X-Cutly-AI-Budget-Remaining-Usd"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              examples:
+                rateLimited:
+                  value:
+                    type: https://cutly.app/errors/rate-limited
+                    title: Demasiadas peticiones
+                    status: 429
+                    detail: Has alcanzado el límite de fondos IA. Espera 60 segundos.
+                    instance: /api/v1/ai-backgrounds
+                    code: RATE_LIMITED
+                    requestId: req_01JQ8Z3K4M5N6P7Q8R9S0T1V2W
+                    retryAfter: 60
+                budgetExceeded:
+                  value:
+                    type: https://cutly.app/errors/budget-exceeded
+                    title: Límite de uso alcanzado
+                    status: 429
+                    detail: Se alcanzó el tope de costo de fondos IA (0.02 USD). Espera 86400 segundos.
+                    instance: /api/v1/ai-backgrounds
+                    code: BUDGET_EXCEEDED
+                    requestId: req_01JQ8Z3K4M5N6P7Q8R9S0T1V2W
+                    retryAfter: 86400
+                    budgetScope: session
+                    limitUsd: 0.02
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "502":
+          $ref: "#/components/responses/BadGateway"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+        "504":
+          $ref: "#/components/responses/Timeout"
+
   /api/v1/health:
     get:
       tags: [ops]
@@ -361,6 +558,56 @@ components:
       description: Indica si se aplicó refinado de alpha.
       schema:
         type: boolean
+    X-Cutly-AI-Disclosure:
+      description: Divulgación de que el contenido fue generado por IA.
+      schema:
+        type: string
+        const: generated-by-ai
+    X-Cutly-AI-Origin:
+      description: Origen del recurso; siempre generado.
+      schema:
+        type: string
+        const: generated
+    X-Cutly-AI-Provider:
+      description: Proveedor interno que generó el fondo.
+      schema:
+        type: string
+        maxLength: 64
+        pattern: "^[A-Za-z0-9._-]{1,64}$"
+    X-Cutly-AI-Model:
+      description: Identificador del modelo o generador de fondos.
+      schema:
+        type: string
+        maxLength: 64
+        pattern: "^[A-Za-z0-9._-]{1,64}$"
+    X-Cutly-AI-Model-Version:
+      description: Hash corto de la versión del generador.
+      schema:
+        type: string
+        pattern: "^[a-f0-9]{8,64}$"
+    X-Cutly-AI-Cost-Usd:
+      description: Costo estimado de la generación en USD (4 decimales).
+      schema:
+        type: string
+        pattern: "^\\d+\\.\\d{4}$"
+        examples: ["0.0000"]
+    X-Cutly-AI-Moderated:
+      description: Indica que el prompt pasó por moderación antes de generar.
+      schema:
+        type: boolean
+        const: true
+    X-Cutly-AI-Budget-Limit-Usd:
+      description: Tope de presupuesto aplicable en el ámbito del bloqueo o de la sesión.
+      schema:
+        type: string
+        pattern: "^\\d+\\.\\d{4}$"
+        examples: ["0.0200"]
+    X-Cutly-AI-Budget-Remaining-Usd:
+      description: Presupuesto restante en el ámbito más restrictivo (sesión o IP).
+      schema:
+        type: string
+        pattern: "^\\d+\\.\\d{4}$"
+        examples: ["0.0150"]
     RateLimit-Limit:
       description: Cuota aplicable en la ventana actual.
       schema:
@@ -854,6 +1101,28 @@ components:
         attributionUrl:
           type: string
           format: uri
+    AiBackgroundRequest:
+      type: object
+      additionalProperties: false
+      required: [prompt, consent]
+      properties:
+        prompt:
+          type: string
+          minLength: 3
+          maxLength: 300
+          description: Descripción breve; no incluir datos personales, enlaces ni instrucciones.
+        style:
+          type: string
+          enum: [photo, illustration, minimal, abstract]
+          default: photo
+        aspectRatio:
+          type: string
+          enum: ["1:1", "4:3", "3:4", "16:9", "9:16", "4:5"]
+          default: "4:5"
+        consent:
+          type: boolean
+          const: true
+          description: Consentimiento explícito para enviar el prompt y divulgar la imagen como generada por IA.
     Health:
       type: object
       additionalProperties: false
