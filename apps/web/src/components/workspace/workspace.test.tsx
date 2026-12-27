@@ -1,6 +1,8 @@
 ﻿import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Workspace } from "@/components/workspace/workspace";
+import type { CompositionExportRequest, ExportResult } from "@/lib/export";
+import { ExportError, resolveExportDimensions } from "@/lib/export";
 import { activeImageAssetCount, releaseAllImageAssets } from "@/lib/image/assets";
 import { clearPendingUpload, stashPendingUpload } from "@/lib/image/pending-upload";
 import { workspaceStore } from "@/lib/state/store";
@@ -15,12 +17,22 @@ const { prepareImageFile, requestAiBackground, aiBackgroundObjectUrl, appConfigS
   }),
 );
 
+const { runCompositionExport, triggerDownload } = vi.hoisted(() => ({
+  runCompositionExport: vi.fn(),
+  triggerDownload: vi.fn(),
+}));
+
 vi.mock("@/lib/image/pipeline", () => ({ prepareImageFile }));
 
 vi.mock("@/lib/ai/backgrounds-api", () => ({
   requestAiBackground,
   aiBackgroundObjectUrl,
 }));
+
+vi.mock("@/lib/export", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/export")>();
+  return { ...actual, runCompositionExport, triggerDownload };
+});
 
 vi.mock("@/hooks/use-app-config", async () => {
   const { defaultAppConfig } = await import("@/lib/config/schema");
@@ -69,11 +81,49 @@ function finishProcessing() {
   advance(600);
 }
 
-function finishExport() {
-  for (let step = 0; step < 11; step += 1) {
-    advance(180);
+function exportResultFor(
+  request: CompositionExportRequest,
+  overrides: Partial<ExportResult> = {},
+): ExportResult {
+  const dimensions = resolveExportDimensions(request.image, request.size, request.maxEdge);
+  const mime =
+    request.format === "jpg"
+      ? "image/jpeg"
+      : request.format === "webp"
+        ? "image/webp"
+        : "image/png";
+  const extension = request.format === "jpg" ? "jpg" : request.format;
+  const blob = new Blob([new Uint8Array([1, 2, 3])], { type: mime });
+  return {
+    blob,
+    filename: `cutly-20261226-150405-abc123.${extension}`,
+    format: request.format,
+    mime,
+    width: dimensions.width,
+    height: dimensions.height,
+    requestedWidth: dimensions.width,
+    requestedHeight: dimensions.height,
+    reduced: false,
+    quality: request.format === "png" ? null : (request.quality ?? 90),
+    bytes: blob.size,
+    ...overrides,
+  };
+}
+
+function defaultExportImplementation() {
+  return (request: CompositionExportRequest): Promise<ExportResult> => {
+    request.onProgress?.(10);
+    request.onProgress?.(55);
+    request.onProgress?.(90);
+    request.onProgress?.(100);
+    return Promise.resolve(exportResultFor(request));
+  };
+}
+
+async function finishExport() {
+  for (let step = 0; step < 5; step += 1) {
+    await flush();
   }
-  advance(300);
 }
 
 async function goToResult() {
@@ -81,6 +131,12 @@ async function goToResult() {
   fireEvent.click(screen.getByRole("button", { name: "Quitar fondo" }));
   finishProcessing();
 }
+
+beforeEach(() => {
+  runCompositionExport.mockReset();
+  runCompositionExport.mockImplementation(defaultExportImplementation());
+  triggerDownload.mockReset();
+});
 
 describe("Workspace", () => {
   beforeEach(() => {
@@ -137,9 +193,21 @@ describe("Workspace", () => {
     ).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Descargar PNG" }));
-    expect(screen.getByRole("heading", { name: "Descargar imagen" })).toBeInTheDocument();
-    finishExport();
+    const exportDialog = screen.getByRole("dialog", { name: "Descargar imagen" });
+    expect(exportDialog).toBeInTheDocument();
+    expect(workspaceStore.getSnapshot().state.status).toBe("editing");
+
+    fireEvent.click(within(exportDialog).getByRole("button", { name: "Descargar" }));
+    await finishExport();
     expect(screen.getByRole("heading", { name: "Descargado" })).toBeInTheDocument();
+    expect(workspaceStore.getSnapshot().state.status).toBe("exported");
+    expect(runCompositionExport).toHaveBeenCalledTimes(1);
+    expect(runCompositionExport.mock.calls[0]?.[0]).toMatchObject({
+      format: "png",
+      size: "original",
+      background: { kind: "color", value: "#c6f24e" },
+    });
+    expect(triggerDownload).toHaveBeenCalledTimes(1);
 
     fireEvent.click(screen.getByRole("button", { name: "Crear otra imagen" }));
     expect(screen.getByText("Lista para cargar")).toBeInTheDocument();
@@ -388,12 +456,27 @@ describe("Workspace", () => {
     expect(workspaceStore.getSnapshot().state.status).toBe("editing");
 
     fireEvent.keyDown(document.body, { key: "e", ctrlKey: true });
-    expect(workspaceStore.getSnapshot().state.status).toBe("exporting");
-    finishExport();
-    expect(workspaceStore.getSnapshot().state.status).toBe("exported");
+    expect(workspaceStore.getSnapshot().state.status).toBe("editing");
+    expect(screen.getByRole("dialog", { name: "Descargar imagen" })).toBeInTheDocument();
+
+    // Con el diálogo abierto, los atajos del editor no actúan.
+    fireEvent.keyDown(document.body, { key: "e", ctrlKey: true });
+    expect(workspaceStore.getSnapshot().state.status).toBe("editing");
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "Descargar imagen" })).not.toBeInTheDocument();
+    expect(workspaceStore.getSnapshot().state.status).toBe("editing");
 
     fireEvent.keyDown(document.body, { key: "e", ctrlKey: true });
+    const shortcutDialog = screen.getByRole("dialog", { name: "Descargar imagen" });
+    fireEvent.click(within(shortcutDialog).getByRole("button", { name: "Descargar" }));
     expect(workspaceStore.getSnapshot().state.status).toBe("exporting");
+    await finishExport();
+    expect(workspaceStore.getSnapshot().state.status).toBe("exported");
+
+    // Desde «exported» el atajo vuelve a abrir el diálogo sin exportar todavía.
+    fireEvent.keyDown(document.body, { key: "e", metaKey: true });
+    expect(workspaceStore.getSnapshot().state.status).toBe("exported");
+    expect(screen.getByRole("dialog", { name: "Descargar imagen" })).toBeInTheDocument();
   });
 
   it("uses a modal bottom sheet with trapped focus on mobile", async () => {
@@ -491,6 +574,282 @@ describe("Workspace", () => {
     } finally {
       window.matchMedia = originalMatchMedia;
     }
+  });
+});
+
+describe("Workspace export flow", () => {
+  beforeEach(() => {
+    vi.useRealTimers();
+    workspaceStore.reset();
+    releaseAllImageAssets();
+    clearPendingUpload();
+    appConfigState.aiBackgrounds = false;
+  });
+
+  afterEach(() => {
+    releaseAllImageAssets();
+    clearPendingUpload();
+  });
+
+  function seedEditing() {
+    act(() => {
+      workspaceStore.dispatch({
+        type: "select_file",
+        file: { name: "retrato.png", bytes: 100 },
+      });
+      workspaceStore.dispatch({
+        type: "validation_ok",
+        image: makeSourceImage({
+          name: "retrato.png",
+          width: 2048,
+          height: 2560,
+          previewUrl: "blob:retrato",
+        }),
+      });
+      workspaceStore.dispatch({ type: "start_processing" });
+      workspaceStore.dispatch({ type: "processing_succeeded" });
+      workspaceStore.dispatch({ type: "edit" });
+    });
+  }
+
+  function getExportDialog() {
+    return screen.getByRole("dialog", { name: "Descargar imagen" });
+  }
+
+  it("opens from the panel, exports JPG 2048 with quality and keeps the selection", async () => {
+    render(<Workspace />);
+    seedEditing();
+
+    fireEvent.click(screen.getByRole("button", { name: "Descargar PNG" }));
+    let dialog = getExportDialog();
+    expect(workspaceStore.getSnapshot().state.status).toBe("editing");
+    expect(runCompositionExport).not.toHaveBeenCalled();
+
+    fireEvent.click(within(dialog).getByRole("radio", { name: /JPG/ }));
+    fireEvent.click(within(dialog).getByRole("radio", { name: "2048 px" }));
+    fireEvent.change(within(dialog).getByLabelText("Calidad"), { target: { value: "75" } });
+    expect(within(dialog).getByText("1638 × 2048 px")).toBeInTheDocument();
+    expect(within(dialog).getByText("No (fondo aplanado)")).toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Descargar" }));
+    await waitFor(() => expect(workspaceStore.getSnapshot().state.status).toBe("exported"));
+
+    expect(runCompositionExport).toHaveBeenCalledTimes(1);
+    expect(runCompositionExport.mock.calls[0]?.[0]).toMatchObject({
+      format: "jpg",
+      size: "2048",
+      quality: 75,
+      image: { width: 2048, height: 2560 },
+      background: { kind: "transparent" },
+    });
+    const result = await runCompositionExport.mock.results[0]?.value;
+    expect(triggerDownload).toHaveBeenCalledWith(result.blob, result.filename);
+    expect(result.filename).toBe("cutly-20261226-150405-abc123.jpg");
+    expect(result.width).toBe(1638);
+    expect(result.height).toBe(2048);
+    expect(screen.queryByRole("dialog", { name: "Descargar imagen" })).not.toBeInTheDocument();
+    expect(screen.getByText(/Descargado cutly-20261226-150405-abc123\.jpg\./)).toBeInTheDocument();
+
+    const panel = screen.getByRole("complementary", { name: "Panel del editor" });
+    expect(within(panel).getByRole("heading", { name: "Descargado" })).toBeInTheDocument();
+    expect(within(panel).getByText("cutly-20261226-150405-abc123.jpg")).toBeInTheDocument();
+    expect(within(panel).getByText(/1638 × 2048 px/)).toBeInTheDocument();
+
+    // La selección local del diálogo se conserva entre aperturas.
+    fireEvent.click(within(panel).getByRole("button", { name: "Descargar otra vez" }));
+    dialog = getExportDialog();
+    expect(within(dialog).getByRole("radio", { name: /JPG/ })).toBeChecked();
+    expect(within(dialog).getByRole("radio", { name: "2048 px" })).toBeChecked();
+    expect(within(dialog).getByLabelText("Calidad")).toHaveValue("75");
+  });
+
+  it("cancels an in-flight export, aborts the work and ignores the late result", async () => {
+    let resolveExport: ((value: ExportResult) => void) | undefined;
+    let receivedSignal: AbortSignal | undefined;
+    let receivedRequest: CompositionExportRequest | undefined;
+    runCompositionExport.mockImplementationOnce((request: CompositionExportRequest) => {
+      receivedRequest = request;
+      receivedSignal = request.signal;
+      return new Promise<ExportResult>((resolve) => {
+        resolveExport = resolve;
+      });
+    });
+
+    render(<Workspace />);
+    seedEditing();
+    fireEvent.click(screen.getAllByRole("button", { name: "Descargar" })[0] as HTMLElement);
+    const dialog = getExportDialog();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Descargar" }));
+
+    await waitFor(() => expect(workspaceStore.getSnapshot().state.status).toBe("exporting"));
+    expect(receivedSignal?.aborted).toBe(false);
+    expect(
+      within(dialog).getByRole("progressbar", { name: "Progreso de exportación" }),
+    ).toHaveAttribute("aria-valuenow", "0");
+
+    act(() => {
+      receivedRequest?.onProgress?.(55);
+    });
+    expect(
+      within(dialog).getByRole("progressbar", { name: "Progreso de exportación" }),
+    ).toHaveAttribute("aria-valuenow", "55");
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancelar" }));
+    expect(receivedSignal?.aborted).toBe(true);
+    expect(workspaceStore.getSnapshot().state.status).toBe("editing");
+    expect(screen.queryByRole("dialog", { name: "Descargar imagen" })).not.toBeInTheDocument();
+
+    await act(async () => {
+      resolveExport?.(
+        exportResultFor(receivedRequest ?? ({} as CompositionExportRequest), {
+          width: 2048,
+          height: 2560,
+        }),
+      );
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(triggerDownload).not.toHaveBeenCalled();
+    expect(workspaceStore.getSnapshot().state.status).toBe("editing");
+  });
+
+  it("shows an actionable error with retry and succeeds on the next attempt", async () => {
+    runCompositionExport.mockImplementationOnce((request: CompositionExportRequest) => {
+      request.onProgress?.(10);
+      return Promise.reject(new ExportError("canvas_limit", "demasiado grande"));
+    });
+
+    render(<Workspace />);
+    seedEditing();
+    fireEvent.click(screen.getByRole("button", { name: "Descargar PNG" }));
+    fireEvent.click(within(getExportDialog()).getByRole("button", { name: "Descargar" }));
+
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "La imagen supera el límite del navegador",
+      ),
+    );
+    expect(workspaceStore.getSnapshot().state.status).toBe("editing");
+    expect(getExportDialog()).toHaveTextContent("Prueba con un tamaño menor, como 2048 px.");
+    expect(triggerDownload).not.toHaveBeenCalled();
+
+    fireEvent.click(within(getExportDialog()).getByRole("button", { name: "Reintentar" }));
+    await waitFor(() => expect(workspaceStore.getSnapshot().state.status).toBe("exported"));
+    expect(runCompositionExport).toHaveBeenCalledTimes(2);
+    expect(runCompositionExport.mock.calls[1]?.[0]).toMatchObject({
+      format: "png",
+      size: "original",
+    });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Descargar imagen" })).not.toBeInTheDocument();
+  });
+
+  it("applies 2048 px from the error action and exports again", async () => {
+    runCompositionExport.mockImplementationOnce(() =>
+      Promise.reject(new ExportError("canvas_limit", "demasiado grande")),
+    );
+
+    render(<Workspace />);
+    seedEditing();
+    fireEvent.click(screen.getByRole("button", { name: "Descargar PNG" }));
+    fireEvent.click(within(getExportDialog()).getByRole("button", { name: "Descargar" }));
+    await waitFor(() => expect(screen.getByRole("alert")).toBeInTheDocument());
+
+    fireEvent.click(within(getExportDialog()).getByRole("button", { name: "Usar 2048 px" }));
+    await waitFor(() => expect(workspaceStore.getSnapshot().state.status).toBe("exported"));
+    expect(runCompositionExport).toHaveBeenCalledTimes(2);
+    expect(runCompositionExport.mock.calls[1]?.[0]).toMatchObject({ size: "2048" });
+    const result = await runCompositionExport.mock.results[1]?.value;
+    expect(result).toMatchObject({ width: 1638, height: 2048 });
+    expect(triggerDownload).toHaveBeenCalledWith(result.blob, result.filename);
+  });
+
+  it("returns to editing with a download error when the browser blocks the save", async () => {
+    triggerDownload.mockImplementationOnce(() => {
+      throw new ExportError("download_failed", "sin descarga");
+    });
+
+    render(<Workspace />);
+    seedEditing();
+    fireEvent.click(screen.getByRole("button", { name: "Descargar PNG" }));
+    fireEvent.click(within(getExportDialog()).getByRole("button", { name: "Descargar" }));
+
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent("No se pudo iniciar la descarga"),
+    );
+    expect(workspaceStore.getSnapshot().state.status).toBe("editing");
+    expect(triggerDownload).toHaveBeenCalledTimes(1);
+    expect(
+      within(getExportDialog()).queryByRole("button", { name: "Usar 2048 px" }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(within(getExportDialog()).getByRole("button", { name: "Reintentar" }));
+    await waitFor(() => expect(workspaceStore.getSnapshot().state.status).toBe("exported"));
+    expect(triggerDownload).toHaveBeenCalledTimes(2);
+  });
+
+  it("reports browser-reduced dimensions in the toast and the panel", async () => {
+    runCompositionExport.mockImplementationOnce((request: CompositionExportRequest) =>
+      Promise.resolve(
+        exportResultFor(request, {
+          width: 1024,
+          height: 1280,
+          requestedWidth: 2048,
+          requestedHeight: 2560,
+          reduced: true,
+        }),
+      ),
+    );
+
+    render(<Workspace />);
+    seedEditing();
+    fireEvent.click(screen.getByRole("button", { name: "Descargar PNG" }));
+    fireEvent.click(within(getExportDialog()).getByRole("button", { name: "Descargar" }));
+    await waitFor(() => expect(workspaceStore.getSnapshot().state.status).toBe("exported"));
+
+    expect(
+      screen.getByText(
+        /Descargado cutly-20261226-150405-abc123\.png\. Se redujo el tamaño a 1024 × 1280 px por los límites del navegador\./,
+      ),
+    ).toBeInTheDocument();
+    const panel = screen.getByRole("complementary", { name: "Panel del editor" });
+    expect(
+      within(panel).getByText(
+        /Se redujo el tamaño a 1024 × 1280 px por los límites del navegador\./,
+      ),
+    ).toBeInTheDocument();
+    expect(within(panel).getAllByText(/1024 × 1280 px/).length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("closes the dialog without exporting via Cancelar, Escape and the backdrop", () => {
+    render(<Workspace />);
+    seedEditing();
+
+    const open = () => {
+      fireEvent.click(screen.getByRole("button", { name: "Descargar PNG" }));
+      expect(getExportDialog()).toBeInTheDocument();
+    };
+
+    open();
+    fireEvent.click(within(getExportDialog()).getByRole("button", { name: "Cancelar" }));
+    expect(screen.queryByRole("dialog", { name: "Descargar imagen" })).not.toBeInTheDocument();
+    expect(workspaceStore.getSnapshot().state.status).toBe("editing");
+
+    open();
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "Descargar imagen" })).not.toBeInTheDocument();
+    expect(workspaceStore.getSnapshot().state.status).toBe("editing");
+
+    open();
+    const backdrop = getExportDialog().parentElement?.querySelector(
+      '[aria-hidden="true"]',
+    ) as HTMLElement;
+    expect(backdrop).not.toBeNull();
+    fireEvent.click(backdrop);
+    expect(screen.queryByRole("dialog", { name: "Descargar imagen" })).not.toBeInTheDocument();
+    expect(workspaceStore.getSnapshot().state.status).toBe("editing");
+    expect(runCompositionExport).not.toHaveBeenCalled();
+    expect(triggerDownload).not.toHaveBeenCalled();
   });
 });
 

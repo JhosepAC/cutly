@@ -349,8 +349,14 @@ test.describe("F10 · móvil y bottom sheet", () => {
     await page.getByRole("button", { name: "Cerrar panel de edición" }).tap();
     await expect(dialog).toBeHidden();
     await nav.getByRole("button", { name: "Descargar" }).tap();
-    await expect(dialog).toBeVisible();
-    await expect(dialog).toContainText(/Descargar imagen|Descargado/);
+    // F12: la acción móvil abre el diálogo de exportación, no el bottom sheet.
+    const exportDialog = page.getByRole("dialog", { name: "Descargar imagen" });
+    await expect(exportDialog).toBeVisible();
+    await expect(dialog).toBeHidden();
+    await exportDialog.getByRole("button", { name: "Cancelar" }).tap();
+    await expect(exportDialog).toBeHidden();
+    await expect(dialog).toBeHidden();
+    await expect(nav.getByRole("button", { name: "Descargar" })).toBeFocused();
   });
 });
 

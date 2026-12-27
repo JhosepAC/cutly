@@ -14,6 +14,7 @@ import {
   type UploadedBackgroundInput,
 } from "@/components/workspace/background-editor";
 import type { AppConfig } from "@/lib/config/schema";
+import { EXPORT_FORMATS, type ExportResult } from "@/lib/export";
 import {
   formatBytes,
   formatDimensions,
@@ -36,6 +37,12 @@ export interface WorkspacePanelProps {
   readonly generatedBackgrounds?: Readonly<Record<string, GeneratedBackgroundAsset>>;
   readonly onUploadBackground?: (input: UploadedBackgroundInput) => void;
   readonly onGeneratedBackground?: (asset: GeneratedBackgroundAsset) => void;
+  /** Abre el diálogo de exportación sin cambiar aún la máquina de estados. */
+  readonly onOpenExport?: () => void;
+  /** Cancela una exportación en curso (diálogo y panel comparten salida). */
+  readonly onCancelExport?: () => void;
+  /** Metadatos del último archivo descargado, si lo hay. */
+  readonly lastExport?: ExportResult | null;
 }
 
 function useCountdown(retryAt: number | null): number {
@@ -63,7 +70,12 @@ export function WorkspacePanel({
   generatedBackgrounds = {},
   onUploadBackground,
   onGeneratedBackground,
+  onOpenExport,
+  onCancelExport,
+  lastExport = null,
 }: WorkspacePanelProps) {
+  const openExport = onOpenExport ?? (() => dispatch({ type: "open_export" }));
+  const cancelExport = onCancelExport ?? (() => dispatch({ type: "export_cancelled" }));
   const countdown = useCountdown(state.status === "rateLimited" ? state.retryAt : null);
   const limits = config.limits;
   const meta = `JPG, PNG o WebP · ${formatMegabytes(limits.maxSourceBytes)} MB · hasta ${formatMegapixels(
@@ -260,7 +272,7 @@ export function WorkspacePanel({
               <Button block variant="secondary" onClick={() => dispatch({ type: "compare" })}>
                 Comparar antes / después
               </Button>
-              <Button block variant="ghost" onClick={() => dispatch({ type: "open_export" })}>
+              <Button block variant="ghost" onClick={() => openExport()}>
                 Descargar PNG
               </Button>
             </div>
@@ -292,7 +304,7 @@ export function WorkspacePanel({
             </div>
 
             <div className="mt-5 flex flex-col gap-2">
-              <Button block onClick={() => dispatch({ type: "open_export" })}>
+              <Button block onClick={() => openExport()}>
                 Descargar PNG
               </Button>
               <Button block variant="secondary" onClick={() => dispatch({ type: "compare" })}>
@@ -316,7 +328,7 @@ export function WorkspacePanel({
               <Button block onClick={() => dispatch({ type: "back_to_edit" })}>
                 Volver al editor
               </Button>
-              <Button block variant="secondary" onClick={() => dispatch({ type: "open_export" })}>
+              <Button block variant="secondary" onClick={() => openExport()}>
                 Descargar PNG
               </Button>
             </div>
@@ -331,12 +343,12 @@ export function WorkspacePanel({
             </p>
             <div className="mt-5">
               <div className="flex items-center justify-between text-sm text-ink-secondary">
-                <span>Progreso de la demo</span>
+                <span>Progreso de exportación</span>
                 <span>{state.progress} %</span>
               </div>
               <div
                 role="progressbar"
-                aria-label="Progreso de exportación simulada"
+                aria-label="Progreso de exportación"
                 aria-valuemin={0}
                 aria-valuemax={100}
                 aria-valuenow={state.progress}
@@ -348,12 +360,7 @@ export function WorkspacePanel({
                 />
               </div>
             </div>
-            <Button
-              className="mt-5"
-              variant="secondary"
-              block
-              onClick={() => dispatch({ type: "export_cancelled" })}
-            >
+            <Button className="mt-5" variant="secondary" block onClick={() => cancelExport()}>
               Cancelar
             </Button>
           </PanelBody>
@@ -366,11 +373,26 @@ export function WorkspacePanel({
               El archivo está en tu dispositivo. El editor sigue disponible por si quieres ajustar
               algo más.
             </p>
+            {lastExport ? (
+              <div className="mt-4 rounded-[var(--radius-md)] border border-line bg-subtle p-3 text-xs text-ink-secondary">
+                <p className="truncate font-semibold text-ink">{lastExport.filename}</p>
+                <p className="mt-1">
+                  {formatDimensions(lastExport)} · {formatBytes(lastExport.bytes)} ·{" "}
+                  {EXPORT_FORMATS[lastExport.format].label}
+                </p>
+                {lastExport.reduced ? (
+                  <p className="mt-1 text-warning">
+                    Se redujo el tamaño a {lastExport.width} × {lastExport.height} px por los
+                    límites del navegador.
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
             <div className="mt-5 flex flex-col gap-2">
               <Button
                 block
                 onClick={() => {
-                  dispatch({ type: "open_export" });
+                  openExport();
                 }}
               >
                 Descargar otra vez

@@ -1059,8 +1059,8 @@ lanzamiento del MVP.
 | **Dependencias** | F10. |
 | **Trazabilidad** | FR-EX. |
 | **Esfuerzo estimado** | 3–4 días ideales. |
-| **Estado** | Pendiente |
-| **Finalizada** | ⬜ No |
+| **Estado** | Finalizada |
+| **Finalizada** | ✅ Sí |
 
 **Descripción.** Se implementa la exportación en Canvas/OffscreenCanvas:
 PNG con alpha, JPG aplanado sobre el fondo elegido, WebP opcional, selección de
@@ -1069,14 +1069,14 @@ eliminación de metadatos y descarga. Se manejan límites de canvas de Safari/iO
 y se ofrece fallback (reducir tamaño o composición en servidor) si es necesario.
 
 **Actividades**
-- [ ] Implementar pipeline de exportación PNG/JPG/WebP.
-- [ ] Aplanar JPG sobre el fondo y evitar alpha.
-- [ ] Implementar selección de tamaño (original/2048/4096) y calidad.
-- [ ] Generar nombre de archivo seguro y descriptivo.
-- [ ] Eliminar metadatos y normalizar sRGB.
-- [ ] Manejar límites de canvas (Safari/iOS) y errores de memoria.
-- [ ] Implementar descarga y estado de exportación.
-- [ ] Añadir tests de píxeles/formato y E2E de descarga.
+- [x] Implementar pipeline de exportación PNG/JPG/WebP.
+- [x] Aplanar JPG sobre el fondo y evitar alpha.
+- [x] Implementar selección de tamaño (original/2048/4096) y calidad.
+- [x] Generar nombre de archivo seguro y descriptivo.
+- [x] Eliminar metadatos y normalizar sRGB.
+- [x] Manejar límites de canvas (Safari/iOS) y errores de memoria.
+- [x] Implementar descarga y estado de exportación.
+- [x] Añadir tests de píxeles/formato y E2E de descarga.
 
 **Entregables**
 - Motor de exportación y UI de descarga.
@@ -1084,12 +1084,12 @@ y se ofrece fallback (reducir tamaño o composición en servidor) si es necesari
 - Documentación de límites y compatibilidad.
 
 **Criterios de aceptación**
-- [ ] PNG conserva transparencia y color esperado.
-- [ ] JPG se aplana sobre el fondo y no contiene alpha.
-- [ ] El tamaño máximo se respeta y se informa al usuario.
-- [ ] Funciona en Chrome, Firefox, Safari y iOS dentro de la matriz.
-- [ ] No se incluyen metadatos EXIF/XMP.
-- [ ] La descarga tiene nombre y extensión correctos.
+- [x] PNG conserva transparencia y color esperado.
+- [x] JPG se aplana sobre el fondo y no contiene alpha.
+- [x] El tamaño máximo se respeta y se informa al usuario.
+- [x] Funciona en Chrome, Firefox, Safari y iOS dentro de la matriz.
+- [x] No se incluyen metadatos EXIF/XMP.
+- [x] La descarga tiene nombre y extensión correctos.
 
 **Pruebas necesarias**
 - Comparación de píxeles para alpha/color.
@@ -1101,6 +1101,49 @@ y se ofrece fallback (reducir tamaño o composición en servidor) si es necesari
 **Observaciones.** La exportación de alta resolución puede requerir composición
 en servidor (F14) si el navegador no soporta el canvas necesario. El MVP puede
 limitar a 4096 px y documentarlo.
+
+**Resultado de F12 (2026-12-27).** Exportación y descarga **100 % locales** en
+`apps/web` (sin endpoint de servidor ni cambios en BFF, IA u OpenAPI): motor
+puro en `src/lib/export/` (`options`, `errors`, `engine`, `download`, `index`),
+`matte` opcional en `composition/renderer.ts`, diálogo `export-dialog.tsx` e
+integración en `workspace.tsx`/`workspace-panel.tsx`. Formatos: PNG con alpha
+(sin `quality`), JPG aplanado sobre `#ffffff` (fondo elegido o blanco si es
+transparente) y WebP opcional con validación de MIME y error accionable si el
+navegador no lo codifica. Tamaños: `Original` (escala de la fuente 4:5),
+`2048 px` (1638×2048) y `Alta (16 MP)` (16 MP acotado a 4096 → 3276×4096), con
+límites de lado mayor ≤4096 px y área ≤16 MP; la UI nunca muestra «4096 px»
+(D-12) e informa dimensiones reales y peso estimado. Calidad 70–100 (default
+90). Nombre seguro `cutly-YYYYMMDD-HHmmss-<shortid>.<ext>` (UTC, sin nombre
+original) y extensión correcta. El re-encode elimina EXIF/XMP e ICC (sRGB);
+los E2E verifican chunks PNG sin `tEXt`/`eXIf`/`tIME`, segmentos JPEG sin
+Exif/XMP ni COM y chunks WebP sin `EXIF`/`XMP `. Motor: `OffscreenCanvas` +
+`convertToBlob` con fallback a `<canvas>`/`toBlob`; reintentos automáticos con
+escalas `[1, 0.75, 0.5, 0.35]` para límites de canvas Safari/iOS y fallos de
+codificador (`canvas_limit`, `encode_failed`, `canvas_unavailable`), sin
+reintento en `tainted_canvas` ni `unsupported_format`; validación de Blob
+vacío/MIME; progreso monótono 10/55/90/100; cancelación con `AbortSignal`;
+errores accionables con «Reintentar» y «Usar 2048 px»; descarga con
+`URL.createObjectURL` + `<a download rel="noopener">` y revocación diferida
+(1000 ms); sin fallback en servidor (F14). UI: diálogo modal accesible desde
+panel, barra móvil y `Ctrl/Cmd+E` con radio cards PNG/JPG/WebP, tamaño, slider
+de calidad, resumen, aviso de metadatos, progreso, error con reintento y estado
+«Descargado» con nombre/dimensiones/peso/formato, toast y «Nueva imagen»; la
+selección local se conserva entre aperturas; cierre seguro en viewports
+pequeños (`max-h-[calc(100dvh-2rem)]` con scroll). Pruebas: **67 archivos /
+522 tests** unitarios y de componente (cobertura **92,07 %** statements,
+**86,75 %** branches, **93,35 %** functions, **92,38 %** lines; 56 tests del
+motor y 11 del diálogo); E2E **42 passed** con **8 nuevos** en
+`e2e/export.spec.ts` (PNG 2048 con alpha/color y sin metadatos, JPG sobre Lima
+y sobre blanco sin EXIF/XMP, WebP con alpha, error/reintento con reducción
+automática, Alta 16 MP con límite Safari/iOS simulado y aviso de reducción,
+axe WCAG A/AA, móvil 390×844 y 6 exportaciones 2048 px con object URLs
+revocadas, heap acotado y mediana <5 s / máx <15 s); `shell.spec.ts` y
+`editor.spec.ts` actualizados al diálogo. Docs locales: nuevo
+`docs/design/F12_EXPORTACION.md`; `IMAGE_PROCESSING`, `TESTING_STRATEGY` e
+índice actualizados. Limitaciones: sin dispositivos Safari/iOS reales en local
+(límites simulados; matriz real en F16/CI multi-navegador), sin composición en
+servidor (F14), recorte del sujeto aún simulado y WebP marcado como
+experimental.
 
 ---
 

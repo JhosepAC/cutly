@@ -234,6 +234,28 @@ describe("renderComposition", () => {
     expect(ctx.drawImage).not.toHaveBeenCalled();
     expect(ctx.fillRect).toHaveBeenCalled();
   });
+
+  it("paints an optional solid matte under the composition", () => {
+    const ctx = fakeContext();
+    renderComposition(ctx as unknown as CanvasRenderingContext2D, {
+      ...options({ background: { kind: "transparent" }, matte: "#ffffff" }),
+    });
+    expect(ctx.fillStyle).toBe("#ffffff");
+    expect(ctx.fillRect).toHaveBeenCalledTimes(1);
+    expect(ctx.fillRect).toHaveBeenCalledWith(0, 0, 800, 1000);
+
+    const plain = fakeContext();
+    renderComposition(plain as unknown as CanvasRenderingContext2D, {
+      ...options({ background: { kind: "transparent" } }),
+    });
+    expect(plain.fillRect).not.toHaveBeenCalled();
+
+    const invalid = fakeContext();
+    renderComposition(invalid as unknown as CanvasRenderingContext2D, {
+      ...options({ background: { kind: "transparent" }, matte: "no-es-color" }),
+    });
+    expect(invalid.fillRect).not.toHaveBeenCalled();
+  });
 });
 
 describe("CompositionRenderer", () => {
@@ -291,6 +313,43 @@ describe("CompositionRenderer", () => {
 
     renderer.dispose();
     renderer.dispose();
+  });
+
+  it("caches the background matte and invalidates the cache when it changes", () => {
+    const canvas = document.createElement("canvas");
+    const originalCreateElement = document.createElement.bind(document);
+    let backgroundCanvas: HTMLCanvasElement | null = null;
+    const createSpy = vi.spyOn(document, "createElement").mockImplementation((tag: string) => {
+      const element = originalCreateElement(tag);
+      if (tag === "canvas" && !backgroundCanvas) {
+        backgroundCanvas = element as HTMLCanvasElement;
+      }
+      return element;
+    });
+    try {
+      const renderer = new CompositionRenderer(canvas);
+      const base = options({
+        background: { kind: "transparent" },
+        backgroundImage: image(),
+      });
+
+      renderer.render({ ...base, matte: "#ffffff" });
+      expect(backgroundCanvas).not.toBeNull();
+      const bgCtx = contextOf(backgroundCanvas as unknown as HTMLCanvasElement);
+      expect(bgCtx.fillStyle).toBe("#ffffff");
+      expect(bgCtx.fillRect).toHaveBeenCalledTimes(1);
+      expect(bgCtx.fillRect).toHaveBeenCalledWith(0, 0, 800, 1000);
+
+      renderer.render({ ...base, matte: "#ffffff" });
+      expect(bgCtx.fillRect).toHaveBeenCalledTimes(1);
+
+      renderer.render({ ...base, matte: "#000000" });
+      expect(bgCtx.fillRect).toHaveBeenCalledTimes(2);
+      expect(bgCtx.fillStyle).toBe("#000000");
+      renderer.dispose();
+    } finally {
+      createSpy.mockRestore();
+    }
   });
 
   it("renders library images with stable source identities", () => {

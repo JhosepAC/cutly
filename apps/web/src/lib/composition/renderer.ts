@@ -25,6 +25,8 @@ export interface RenderOptions {
   readonly geometry?: CompositionGeometry | undefined;
   readonly transform?: Transform | undefined;
   readonly fallbackColor?: string | undefined;
+  /** Relleno sólido bajo la composición (p. ej. blanco al aplanar JPG). */
+  readonly matte?: string | undefined;
 }
 
 const DEFAULT_FALLBACK = "#cfd8d3";
@@ -37,6 +39,21 @@ function fillSolid(
 ): void {
   ctx.fillStyle = color;
   ctx.fillRect(0, 0, width, height);
+}
+
+function applyMatte(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  matte: string | undefined,
+): void {
+  if (!matte) {
+    return;
+  }
+  const color = normalizeHex(matte);
+  if (color) {
+    fillSolid(ctx, width, height, color);
+  }
 }
 
 /** Dibuja solo la capa de fondo; el llamador limpia el canvas antes. */
@@ -143,6 +160,7 @@ export function renderComposition(ctx: CanvasRenderingContext2D, options: Render
   ctx.clearRect(0, 0, width, height);
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = "high";
+  applyMatte(ctx, width, height, options.matte);
   drawBackgroundLayer(
     ctx,
     width,
@@ -182,7 +200,7 @@ function cacheKeyFor(options: RenderOptions): string {
   const imageKey = image
     ? `${sourceIdentity(image.source)}:${Math.round(image.width)}x${Math.round(image.height)}`
     : "none";
-  return `${options.width}x${options.height}|${JSON.stringify(options.background)}|${imageKey}|${options.fallbackColor ?? DEFAULT_FALLBACK}`;
+  return `${options.width}x${options.height}|${JSON.stringify(options.background)}|${imageKey}|${options.fallbackColor ?? DEFAULT_FALLBACK}|${options.matte ?? ""}`;
 }
 
 /**
@@ -235,6 +253,7 @@ export class CompositionRenderer {
           return true;
         }
         bgCtx.clearRect(0, 0, options.width, options.height);
+        applyMatte(bgCtx, options.width, options.height, options.matte);
         drawBackgroundLayer(
           bgCtx,
           options.width,

@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { getLibraryItem } from "@/lib/composition/library";
+import { transparentBackground, type Background } from "@/lib/composition/model";
 import {
   loadLayerImage,
   buildSimulatedCutout,
@@ -84,4 +86,45 @@ export function useSimulatedSubject(
   }, [image, key]);
 
   return state && state.key === key ? state.layer : null;
+}
+
+export interface CompositionLayerSource {
+  readonly image?: { readonly id: string; readonly previewUrl: string } | undefined;
+  readonly background?: Background | undefined;
+  /** Object URL del fondo propio activo (nunca sale del navegador). */
+  readonly uploadBackgroundUrl?: string | null | undefined;
+  /** Object URL del PNG generado por IA activo (nunca sale del navegador). */
+  readonly aiBackgroundUrl?: string | null | undefined;
+}
+
+export interface CompositionLayers {
+  readonly backgroundImage: LayerImage | null;
+  readonly subject: LayerImage | null;
+}
+
+/**
+ * Resuelve las dos capas de la composición (fondo y sujeto) una sola vez para
+ * la preview y la exportación. Los fondos de biblioteca se cargan con CORS para
+ * que el canvas no quede contaminado.
+ */
+export function useCompositionLayers({
+  image,
+  background,
+  uploadBackgroundUrl = null,
+  aiBackgroundUrl = null,
+}: CompositionLayerSource): CompositionLayers {
+  const compositionBackground = background ?? transparentBackground;
+  let backgroundUrl: string | undefined;
+  let backgroundCrossOrigin = false;
+  if (compositionBackground.kind === "library") {
+    backgroundUrl = getLibraryItem(compositionBackground.id)?.src;
+    backgroundCrossOrigin = true;
+  } else if (compositionBackground.kind === "upload") {
+    backgroundUrl = uploadBackgroundUrl ?? undefined;
+  } else if (compositionBackground.kind === "ai") {
+    backgroundUrl = aiBackgroundUrl ?? undefined;
+  }
+  const backgroundImage = useLayerImage(backgroundUrl, { crossOrigin: backgroundCrossOrigin });
+  const subject = useSimulatedSubject(image);
+  return { backgroundImage, subject };
 }
