@@ -6,15 +6,30 @@ import { clearPendingUpload, stashPendingUpload } from "@/lib/image/pending-uplo
 import { workspaceStore } from "@/lib/state/store";
 import { makeSourceImage, pngBytes, svgBytes } from "@/test-support/images";
 
-const { prepareImageFile } = vi.hoisted(() => ({ prepareImageFile: vi.fn() }));
+const { prepareImageFile, requestAiBackground, aiBackgroundObjectUrl, appConfigState } = vi.hoisted(
+  () => ({
+    prepareImageFile: vi.fn(),
+    requestAiBackground: vi.fn(),
+    aiBackgroundObjectUrl: vi.fn(),
+    appConfigState: { aiBackgrounds: false },
+  }),
+);
 
 vi.mock("@/lib/image/pipeline", () => ({ prepareImageFile }));
+
+vi.mock("@/lib/ai/backgrounds-api", () => ({
+  requestAiBackground,
+  aiBackgroundObjectUrl,
+}));
 
 vi.mock("@/hooks/use-app-config", async () => {
   const { defaultAppConfig } = await import("@/lib/config/schema");
   return {
     useAppConfig: () => ({
-      config: defaultAppConfig,
+      config: {
+        ...defaultAppConfig,
+        features: { ...defaultAppConfig.features, aiBackgrounds: appConfigState.aiBackgrounds },
+      },
       status: "ready",
       error: null,
       reload: vi.fn(),
@@ -476,6 +491,132 @@ describe("Workspace", () => {
     } finally {
       window.matchMedia = originalMatchMedia;
     }
+  });
+});
+
+describe("Workspace AI backgrounds", () => {
+  const originalRevoke = URL.revokeObjectURL;
+
+  beforeEach(() => {
+    vi.useRealTimers();
+    workspaceStore.reset();
+    releaseAllImageAssets();
+    clearPendingUpload();
+    prepareImageFile.mockReset();
+    prepareImageFile.mockImplementation(async (picked: File) => ({
+      ok: true,
+      image: makeSourceImage({ name: picked.name, previewUrl: "blob:retrato" }),
+    }));
+    appConfigState.aiBackgrounds = true;
+    requestAiBackground.mockReset();
+    requestAiBackground.mockResolvedValue({
+      ok: true,
+      bytes: pngBytes(320, 400),
+      width: 320,
+      height: 400,
+      provider: "local",
+      model: "procedural-backgrounds",
+      modelVersion: "abcdef12",
+      costUsd: 0,
+      disclosure: "generated-by-ai",
+    });
+    aiBackgroundObjectUrl.mockReset();
+    aiBackgroundObjectUrl.mockReturnValue("blob:generated-ia");
+    URL.revokeObjectURL = vi.fn();
+  });
+
+  afterEach(() => {
+    appConfigState.aiBackgrounds = false;
+    URL.revokeObjectURL = originalRevoke;
+    releaseAllImageAssets();
+    clearPendingUpload();
+  });
+
+  function seedEditing() {
+    act(() => {
+      workspaceStore.dispatch({
+        type: "select_file",
+        file: { name: "retrato.png", bytes: 100 },
+      });
+      workspaceStore.dispatch({
+        type: "validation_ok",
+        image: makeSourceImage({ name: "retrato.png", previewUrl: "blob:retrato" }),
+      });
+      workspaceStore.dispatch({ type: "start_processing" });
+      workspaceStore.dispatch({ type: "processing_succeeded" });
+      workspaceStore.dispatch({ type: "edit" });
+    });
+  }
+
+  async function generateFromEditor() {
+    fireEvent.click(screen.getByRole("tab", { name: /IA/ }));
+    fireEvent.change(screen.getByLabelText("Prompt"), {
+      target: { value: "Estudio minimalista con luz cálida" },
+    });
+    const consent = screen.getByRole("checkbox");
+    if (!(consent as HTMLInputElement).checked) {
+      fireEvent.click(consent);
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Generar fondo" }));
+    await waitFor(() =>
+      expect(screen.getByText(/Fondo aplicado: generado por IA/)).toBeInTheDocument(),
+    );
+  }
+
+  it("generates, displays and revokes AI backgrounds through the workspace", async () => {
+    const { unmount } = render(<Workspace />);
+    seedEditing();
+    await generateFromEditor();
+
+    expect(aiBackgroundObjectUrl).toHaveBeenCalledTimes(1);
+    expect(workspaceStore.getSnapshot().state).toMatchObject({
+      status: "editing",
+      background: { kind: "ai", prompt: "Estudio minimalista con luz cálida" },
+    });
+    expect(screen.getByText("Generado por IA")).toBeInTheDocument();
+    expect(
+      screen.getByAltText("Fondo generado por IA: Estudio minimalista con luz cálida"),
+    ).toHaveAttribute("src", "blob:generated-ia");
+    expect(screen.getByText(/Fondos IA vivos/).closest("li")).toHaveTextContent("1");
+
+    // Salir de la composición libera el PNG generado.
+    act(() => {
+      workspaceStore.dispatch({ type: "reset" });
+    });
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:generated-ia");
+    expect(screen.getByText(/Fondos IA vivos/).closest("li")).toHaveTextContent("0");
+    unmount();
+  });
+
+  it("revokes the AI PNG when the history evicts it and on unmount", async () => {
+    const { unmount } = render(<Workspace />);
+    seedEditing();
+    await generateFromEditor();
+
+    act(() => {
+      for (let index = 0; index < 21; index += 1) {
+        workspaceStore.dispatch({
+          type: "set_background",
+          background: { kind: "color", value: index % 2 === 0 ? "#141b23" : "#f2b8a0" },
+        });
+      }
+    });
+    await waitFor(() => expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:generated-ia"));
+
+    aiBackgroundObjectUrl.mockReturnValueOnce("blob:generated-second");
+    await generateFromEditor();
+    expect(aiBackgroundObjectUrl).toHaveBeenCalledTimes(2);
+    unmount();
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:generated-second");
+  });
+
+  it("hides the AI tab when the feature flag is off", async () => {
+    appConfigState.aiBackgrounds = false;
+    render(<Workspace />);
+    seedEditing();
+    expect(screen.queryByRole("tab", { name: /IA/ })).not.toBeInTheDocument();
+    expect(screen.getByText(/aiBackgrounds/)).toBeInTheDocument();
+    expect(requestAiBackground).not.toHaveBeenCalled();
   });
 });
 

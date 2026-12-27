@@ -5,9 +5,9 @@
 > cada cambio relevante de alcance, arquitectura o prioridades.
 >
 > - **Proyecto:** Cutly — eliminación de fondos con IA y composición de nuevos fondos.
-> - **Versión del plan:** 0.12.0
+> - **Versión del plan:** 0.13.0
 > - **Fecha:** 2026-12-17
-> - **Estado global:** F00–**F10 finalizadas**. La siguiente fase es **F11 (fondos por IA, opcional) o F12 (exportación y descarga)**. La carga/validación real (F06), el motor de recorte y el refinado de alpha/despill (F08–F09) están listos; el editor de fondos y la composición en canvas (F10) funcionan en local con fondos y encuadre reales, mientras el recorte del sujeto sigue siendo una máscara simulada y la exportación sigue simulada hasta F12.
+> - **Estado global:** F00–**F11 finalizadas**. La siguiente fase es **F12 (exportación y descarga)**. La carga/validación real (F06), el motor de recorte y el refinado de alpha/despill (F08–F09), el editor de fondos y la composición en canvas (F10) y los fondos generados por IA opcionales tras feature flag (F11: proveedor local determinista, moderación, presupuesto y divulgación) están listos; el recorte del sujeto sigue siendo una máscara simulada y la exportación sigue simulada hasta F12.
 > - **Documentación de contexto:** `docs/` (excluida de Git por decisión del proyecto).
 > - **Este archivo:** versionado en la raíz del repositorio.
 
@@ -70,8 +70,8 @@ de fecha.
 | Código de aplicación | Shell navegable y carga real (selector, arrastre, pegado, magic bytes, EXIF, preview, downscale y limpieza). Servicio IA con recorte real, refinado de alpha y fallback. Editor de fondos y composición en canvas real y local (color, degradado, biblioteca curada, imagen propia, encuadre, undo/redo, atajos y bottom sheet móvil). El recorte del sujeto sigue siendo una máscara simulada y la exportación sigue simulada hasta F12. |
 | Documentación | Aprobada por el usuario el 2026-11-25 (F00); actualizada con F01–F10. |
 | `.gitignore` | Configurado; `docs/` y `.agents/` ignorados; `ROADMAP.md` y lockfiles versionados. |
-| Decisiones críticas | Modelo/proveedor (F01), hosting, sync/async y alta resolución (F02) **decididos**. Abiertas: fondos IA, legal, analítica, antiabuso fino y perfilado en dispositivos reales. |
-| Siguiente fase | **F11 (fondos por IA, opcional) o F12 — Exportación y descarga**. |
+| Decisiones críticas | Modelo/proveedor (F01), hosting, sync/async y alta resolución (F02) **decididos**; fondos IA decididos en F11 (ADR-0010: local-first tras flag off por defecto, proveedor gestionado diferido a F15). Abiertas: legal, analítica, antiabuso fino y perfilado en dispositivos reales. |
+| Siguiente fase | **F12 — Exportación y descarga**. |
 
 ---
 
@@ -105,7 +105,7 @@ La columna **Finalizada** usa valores explícitos: **Sí** / **No**. El estado
 | F08 | Motor de eliminación de fondos | Servicio Python, adaptador rembg, modelo, Docker, fallback | F01, F07 | 6–8 | Finalizada | ✅ Sí |
 | F09 | Refinado de alpha y bordes | Post-proceso, despill, feather, golden images, calidad | F08 | 5–7 | Finalizada | ✅ Sí |
 | F10 | Editor de fondos y composición | Canvas, capas, color/degradado/biblioteca/propia, transformación, undo/redo | F06, F09 | 6–8 | Finalizada | ✅ Sí |
-| F11 | Fondos generados por IA (opcional) | Feature flag, prompt, moderación, costo, divulgación | F10 | 4–6 | Pendiente | ⬜ No |
+| F11 | Fondos generados por IA (opcional) | Feature flag, prompt, moderación, costo, divulgación | F10 | 4–6 | Finalizada | ✅ Sí |
 | F12 | Exportación y descarga | PNG/JPG/WebP, calidad, tamaños, filename, flatten, iOS | F10 | 3–4 | Pendiente | ⬜ No |
 | F13 | Comparación, estados y recuperación | Antes/después, progreso, toasts, reintento, unsaved warning | F10 | 3–4 | Pendiente | ⬜ No |
 | F14 | Rendimiento, memoria y alta resolución | Code splitting, workers, warm pool, refinado 4096, load test | F09, F12 | 4–6 | Pendiente | ⬜ No |
@@ -985,8 +985,8 @@ AI/BFF y los contratos no cambian en F10.
 | **Dependencias** | F10. |
 | **Trazabilidad** | FR-ED (AI), NFR-COST, NFR-SEC, NFR-PRIV. |
 | **Esfuerzo estimado** | 4–6 días ideales. |
-| **Estado** | Pendiente (opcional; no bloquea el MVP) |
-| **Finalizada** | ⬜ No |
+| **Estado** | Finalizada (opcional; no bloquea el MVP) |
+| **Finalizada** | ✅ Sí |
 
 **Descripción.** Detrás de un feature flag, se añade un campo de prompt,
 moderación de contenido, proveedor de generación, límites de uso, tope de costo,
@@ -994,14 +994,14 @@ divulgación de que el fondo es generado por IA y fallback a fondos estáticos. 
 decide go/no-go con datos de F01/F02 y revisión legal.
 
 **Actividades**
-- [ ] Evaluar proveedores, calidad, latencia, costo y licencia de uso comercial.
-- [ ] Definir contrato API y modo sync/async.
-- [ ] Implementar UI de prompt y presets, con advertencia de uso.
-- [ ] Implementar moderación de prompts y manejo de rechazos.
-- [ ] Implementar rate limit y tope de costo por sesión/IP.
-- [ ] Añadir feature flag (off por defecto) y kill switch.
-- [ ] Añadir divulgación y metadatos de origen.
-- [ ] Documentar limitaciones y política de contenido.
+- [x] Evaluar proveedores, calidad, latencia, costo y licencia de uso comercial.
+- [x] Definir contrato API y modo sync/async.
+- [x] Implementar UI de prompt y presets, con advertencia de uso.
+- [x] Implementar moderación de prompts y manejo de rechazos.
+- [x] Implementar rate limit y tope de costo por sesión/IP.
+- [x] Añadir feature flag (off por defecto) y kill switch.
+- [x] Añadir divulgación y metadatos de origen.
+- [x] Documentar limitaciones y política de contenido.
 
 **Entregables**
 - Funcionalidad tras flag, o decisión documentada de no implementar.
@@ -1011,12 +1011,12 @@ decide go/no-go con datos de F01/F02 y revisión legal.
 - ADR de la decisión.
 
 **Criterios de aceptación**
-- [ ] El flag está off por defecto y se puede desactivar sin deploy.
-- [ ] El costo por sesión/día está acotado y monitorizado.
-- [ ] Los prompts inseguros se rechazan con mensaje claro.
-- [ ] La UI divulga el origen IA del fondo.
-- [ ] No se compromete la privacidad ni se envían imágenes sin consentimiento.
-- [ ] Go/no-go registrado con evidencia.
+- [x] El flag está off por defecto y se puede desactivar sin deploy.
+- [x] El costo por sesión/día está acotado y monitorizado.
+- [x] Los prompts inseguros se rechazan con mensaje claro.
+- [x] La UI divulga el origen IA del fondo.
+- [x] No se compromete la privacidad ni se envían imágenes sin consentimiento.
+- [x] Go/no-go registrado con evidencia.
 
 **Pruebas necesarias**
 - Pruebas de moderación y prompts adversarios.
@@ -1025,8 +1025,27 @@ decide go/no-go con datos de F01/F02 y revisión legal.
 - Revisión de latencia y errores del proveedor.
 - Revisión legal de términos y licencias.
 
-**Observaciones.** Si no es viable, se marca como no implementada y se mantiene
-en mejoras futuras. No debe retrasar M3/M4 ni el lanzamiento del MVP.
+**Observaciones y decisión go/no-go.** **GO condicional (opcional).** Se
+implementó un generador local determinista (PIL/numpy, costo real 0, sin red ni
+pesos externos) detrás de `FEATURE_AI_BACKGROUNDS=false` en el BFF y con kill
+switch adicional `CUTLY_AI_BACKGROUNDS_ENABLED` en el servicio IA, evaluados por
+petición sin redeploy. Contrato síncrono `POST /api/v1/ai-backgrounds` →
+`POST /v1/ai-backgrounds` con consentimiento explícito, moderación duplicada
+(`injection`, `privacy`, `safety`, `format`), presupuesto de 0,02 USD por sesión
+(4 intentos × 0,005 USD) y 0,05 USD por IP (10 intentos) en 24 h, divulgación
+`X-Cutly-AI-*` + badge visible y fallback estático Papel. **NO-GO** para
+proveedores externos gestionados hasta completar benchmark con credenciales
+reales, contrato/DPA y revisión legal en F15; el adaptador `managed` queda
+implementado y probado con HTTP falso, sin habilitar. Evidencia local: ADR-0010,
+`docs/product/AI_BACKGROUND_POLICY.md`, contratos OpenAPI actualizados, 62
+archivos / 445 tests web (cobertura 92.38% stmts / 87.23% branches), pruebas
+Python del servicio IA y E2E `ai-backgrounds.spec.ts` (7 tests: flag off/on,
+axe WCAG A/AA en la pestaña IA, moderación adversaria + fallback, errores
+502/504/salida inválida + reintento, cancelación y tope de costo). Limitaciones:
+el generador local no es fotorrealista ni semántico; la moderación regex puede
+tener falsos positivos/negativos; los límites en memoria son aproximados entre
+instancias y no cubren un proveedor externo real. No retrasa M3/M4 ni el
+lanzamiento del MVP.
 
 ---
 
@@ -1634,3 +1653,4 @@ Una fase se considera **Finalizada** solo si se cumplen todos estos puntos:
 | 2026-12-15 | 0.10.0 | F08 finalizada: motor FastAPI con `rembg`/ONNX Runtime, workers reciclables, límites, errores estables, Bearer/CORS, métricas, Docker endurecido con modelo verificado y fallback gestionado opcional off por defecto; BFF mapea `INVALID_OUTPUT`. 135 tests Python (1 gated) y 29 tests web afectados. Golden regression humana/VM real pendientes (F09/F18). Siguiente: F09. | Implementación F08 |
 | 2026-12-16 | 0.11.0 | F09 finalizada: refinado de alpha `f09.1` con limpieza, feather, filtro guiado, despill/decontaminación, sanidad y fallback a base; set dorado de 24 casos con regresión visual (boundary F1 0.8886→0.8960, halo 0.0842→0.0703 en los 24 casos), evaluación con máscaras reales locales (9/11 OK, 1 inválida, 1 fallback) y perfilado 2048/4096; `pymatting` evaluado y pospuesto en MVP. 157 tests Python (1 gated, smoke real verificado) y cobertura 93.72%. Panel humano ciego, GT real y VM cloud diferidos a F18/R-20. Siguiente: F10. | Implementación F09 |
 | 2026-12-17 | 0.12.0 | F10 finalizada: editor de fondos y composición en canvas local (color/hex, degradados 2–3 stops, biblioteca curada CC0-1.0 de 8 fondos con atribución, imagen propia validada sin subida, encuadre cover/contain, escala/posición/rotación/flip con límites, checkerboard visual, zoom, comparación antes/después, undo/redo 20 pasos, atajos y bottom sheet móvil accesible); 55 archivos/371 tests unitarios/componentes, cobertura 91.93% stmts / 86.1% branches, 27 E2E (5 nuevos) y soak sin fugas de object URLs. El recorte del sujeto y la exportación siguen simulados (F11 opcional/F12). | Implementación F10 |
+| 2026-12-18 | 0.13.0 | F11 finalizada (opcional, go condicional): fondos IA tras `FEATURE_AI_BACKGROUNDS=false` y `CUTLY_AI_BACKGROUNDS_ENABLED`; proveedor local determinista PIL/numpy (costo 0, sin red) y adaptador `managed` opcional diferido a F15; contrato síncrono BFF↔IA con consentimiento, moderación duplicada, presupuesto 0,02 USD sesión / 0,05 USD IP, divulgación y fallback Papel; pestaña IA con presets y axe. Nuevos ADR-0010 y política de contenido local; OpenAPI y Compose actualizados. | Implementación F11 |

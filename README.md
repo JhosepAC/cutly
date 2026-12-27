@@ -4,26 +4,31 @@ Aplicación web anónima para eliminar el fondo de imágenes con IA y reemplazar
 por colores, degradados, imágenes de una biblioteca, imágenes propias o fondos
 generados por IA.
 
-> **Estado: F00–F10 finalizadas.** El monorepo, la calidad de código, los tests,
+> **Estado: F00–F11 finalizadas.** El monorepo, la calidad de código, los tests,
 > el CI, la protección de `main`, el design system, el shell de aplicación, la
 > carga de imágenes, el BFF, el motor de eliminación de fondos con IA, el
-> refinado de alpha/despill y el editor de fondos y composición en canvas están
-> listos. En `/app` la selección, la validación por magic bytes, la orientación
-> EXIF, la preview y el downscale son **reales y locales**; el BFF expone sesión
-> anónima, CSRF, límites y proxy de IA; el servicio de IA ejecuta
-> `rembg`/ONNX Runtime con workers en procesos separados, límites, timeout
-> duro, métricas, errores estables y refinado de bordes con fallback a máscara
-> base; el editor de fondos (color, degradado, biblioteca curada e imagen
-> propia), el encuadre, el histórico undo/redo, la comparación y la experiencia
-> móvil funcionan en canvas de forma local (F10). La UI todavía no consume el
-> endpoint real de recorte y la exportación sigue **simulada** hasta F12.
+> refinado de alpha/despill, el editor de fondos y composición en canvas y los
+> fondos opcionales generados por IA están listos. En `/app` la selección, la
+> validación por magic bytes, la orientación EXIF, la preview y el downscale son
+> **reales y locales**; el BFF expone sesión anónima, CSRF, límites y proxy de
+> IA; el servicio de IA ejecuta `rembg`/ONNX Runtime con workers en procesos
+> separados, límites, timeout duro, métricas, errores estables y refinado de
+> bordes con fallback a máscara base; el editor de fondos (color, degradado,
+> biblioteca curada e imagen propia), el encuadre, el histórico undo/redo, la
+> comparación y la experiencia móvil funcionan en canvas de forma local (F10).
+> Los fondos generados por IA (F11) son opcionales: viven tras el feature flag
+> `FEATURE_AI_BACKGROUNDS` (off por defecto), usan un proveedor local
+> determinista con moderación, presupuesto y divulgación, y caen a un fondo
+> estático si fallan. La UI todavía no consume el endpoint real de recorte y la
+> exportación sigue **simulada** hasta F12.
 
 ## Alcance del producto
 
 - Uso anónimo: sin registro, login, perfiles ni suscripciones.
 - Flujo principal: subir → validar → quitar fondo → editar fondo → exportar.
 - Fondos: color sólido, degradado, biblioteca curada, imagen propia y fondo
-  generado por IA (con feature flag, sujeto a viabilidad).
+  generado por IA opcional (feature flag off por defecto, proveedor local
+  determinista, moderación, consentimiento, tope de costo y divulgación).
 - Editor en canvas local: escala/posición/encuadre, checkerboard visual, zoom,
   comparación antes/después, undo/redo y atajos de teclado.
 - Exportación PNG/JPG (simulada hasta F12).
@@ -146,6 +151,45 @@ solo lectura (`tmpfs` efímero en `/tmp`) y sin capabilities. El job CI
 `ai-image` construye la imagen, la escanea con Trivy (`CRITICAL`, ignorando no
 corregibles) y verifica usuario/modelo.
 
+## Fondos generados por IA (F11, opcional)
+
+- **Feature flag / kill switch:** `FEATURE_AI_BACKGROUNDS=false` por defecto en
+  la web (se evalúa en cada petición, sin deploy). El servicio de IA añade
+  `CUTLY_AI_BACKGROUNDS_ENABLED=true` como segundo kill switch. Con el flag off
+  la pestaña "IA" no aparece y `POST /api/v1/ai-backgrounds` responde
+  `403 FEATURE_DISABLED`. Con el flag on se muestran presets, campo de prompt
+  (3–300 caracteres), estilos (`photo`, `illustration`, `minimal`, `abstract`),
+  relaciones de aspecto (`1:1`, `4:3`, `3:4`, `16:9`, `9:16`, `4:5`) y aviso de
+  privacidad/consentimiento.
+- **Proveedor por defecto:** `local` determinista con PIL + numpy (hash de
+  prompt/estilo/aspecto, costo real 0, sin red ni pesos externos). Queda un
+  adaptador `managed` opcional para evaluación futura, no habilitado hasta
+  revisión legal/DPA en F15.
+- **Contrato:** `POST /api/v1/ai-backgrounds` (JSON con `prompt`, `style`,
+  `aspectRatio`, `consent: true`; cuerpo ≤ 4 KiB) llama internamente a
+  `POST /v1/ai-backgrounds` y devuelve `200 image/png` síncrono con cabeceras
+  `X-Cutly-AI-Disclosure: generated-by-ai`, `X-Cutly-AI-Origin: generated`,
+  `X-Cutly-AI-Provider`, `X-Cutly-AI-Model`, `X-Cutly-AI-Model-Version`,
+  `X-Cutly-AI-Cost-Usd`, `X-Cutly-AI-Moderated: true`,
+  `X-Cutly-AI-Budget-Limit-Usd`, `X-Cutly-AI-Budget-Remaining-Usd` y
+  `X-Cutly-Output-Width/Height`. El prompt y la imagen no se registran ni
+  persisten; el fondo se aplica como object URL local en el navegador.
+- **Moderación y costo:** moderación determinista duplicada (BFF + servicio IA)
+  con categorías `injection`, `privacy`, `safety` y `format`; rechazo
+  `422 PROMPT_REJECTED` sin ecoar el prompt. Presupuesto en memoria con reserva
+  conservadora de 0,005 USD por intento, tope de 0,02 USD por sesión (4
+  intentos) y 0,05 USD por IP (10 intentos) en 24 h; exceso
+  `429 BUDGET_EXCEEDED` con `Retry-After`. Rate limit con buckets propios
+  `ai-session`/`ai-ip`.
+- **Fallback:** ante error del proveedor, timeout, salida inválida, moderación o
+  tope de costo, la UI no aplica nada y ofrece el fondo estático "Papel".
+- **Limitaciones:** el generador local es procedimental (degradados/formas)
+  y no fotorrealista ni semántico; la moderación por patrones puede tener
+  falsos positivos/negativos; los límites en memoria son aproximados entre
+  instancias. Detalle local en `docs/product/AI_BACKGROUND_POLICY.md`,
+  `docs/decisions/ADR-0010-ai-backgrounds-optional.md` y
+  `docs/operations/AI_RUNBOOK.md`.
+
 ## Calidad y CI
 
 - Hooks de Git: Husky ejecuta `lint-staged` antes de commit y `commitlint`
@@ -165,7 +209,11 @@ corregibles) y verifica usuario/modelo.
 - `docs/`: requisitos, arquitectura, ADRs, diseño, operaciones y planificación.
   **Excluido de Git**; se mantiene en local y se respalda aparte. Incluye
   [`docs/design/F10_EDITOR_FONDOS.md`](./docs/design/F10_EDITOR_FONDOS.md) con
-  atajos, biblioteca/licencias y comportamiento móvil del editor.
+  atajos, biblioteca/licencias y comportamiento móvil del editor, y
+  [`docs/product/AI_BACKGROUND_POLICY.md`](./docs/product/AI_BACKGROUND_POLICY.md)
+  con la política de contenido, moderación, costo y límites de los fondos IA
+  (F11), además del ADR local
+  [`docs/decisions/ADR-0010-ai-backgrounds-optional.md`](./docs/decisions/ADR-0010-ai-backgrounds-optional.md).
 - [`openapi/`](./openapi/): contratos públicos e internos versionados.
 
 ## Restricciones clave
@@ -177,20 +225,19 @@ corregibles) y verifica usuario/modelo.
 
 ## Próximo paso
 
-F10 añade el editor de fondos y la composición en canvas en `apps/web`: motor
-puro en `src/lib/composition/` (capas fondo→sujeto, Canvas 2D
-`imageSmoothingQuality: "high"` y límites de transformación), fondos de color
-con hex validado, degradados de 2–3 stops con ángulo, biblioteca curada de 8
-PNG propios con licencia `CC0-1.0` y atribución visible, subida local de imagen
-propia validada y sin envío al servidor, encuadre cover/contain, checkerboard
-solo visual, zoom, comparación antes/después, undo/redo acotado a 20 pasos,
-atajos de teclado y bottom sheet accesible en móvil. El recorte del sujeto
-sigue siendo la máscara elíptica simulada de F06 (etiqueta “Recorte simulado”)
-y la exportación sigue simulada hasta F12. Pruebas: 55 archivos / 371 tests
-unitarios y de componente (cobertura 91.93% statements / 86.1% branches) y 27
-E2E (5 nuevos, incluido axe, móvil y soak de 100 cambios + 30 fondos propios sin
-fugas de object URLs). La siguiente fase es F11 (fondos por IA, opcional) o
-F12 (exportación y descarga).
+F11 añade, de forma opcional y tras feature flag, los fondos generados por IA:
+pestaña "IA" con presets, prompt validado y consentimiento, moderación
+determinista en BFF y servicio IA, presupuesto de costo por sesión/IP, cliente
+IA con timeouts/reintentos y validación de PNG, divulgación mediante badge,
+metadatos y cabeceras `X-Cutly-AI-*`, limpieza de object URLs y fallback al
+fondo estático Papel. El generador por defecto es local y determinista (PIL +
+numpy, costo 0, sin red); el adaptador `managed` queda para evaluación futura
+con revisión legal/DPA en F15. Pruebas: 62 archivos / 445 tests unitarios y de
+componente (cobertura 92.38% statements / 87.23% branches), pruebas Python del
+servicio IA (moderación, proveedores, timeout y kill switch) y 34 E2E (7
+nuevos de IA: flag off/on, axe WCAG A/AA en la pestaña IA, moderación adversaria
+y fallback, errores 502/504/salida inválida con reintento, cancelación y tope de
+costo). La siguiente fase es F12 (exportación y descarga).
 
 Para el detalle operativo (límites, errores, métricas, fallback y rollback) hay
 un runbook local en `docs/operations/AI_RUNBOOK.md` y el contrato interno en

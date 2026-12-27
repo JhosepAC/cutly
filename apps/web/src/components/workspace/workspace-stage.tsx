@@ -35,6 +35,8 @@ export interface WorkspaceStageProps {
   readonly label?: string;
   /** Object URL del fondo propio activo (nunca sale del navegador). */
   readonly uploadBackgroundUrl?: string | null;
+  /** Object URL del PNG generado por IA activo (nunca sale del navegador). */
+  readonly aiBackgroundUrl?: string | null;
 }
 
 export function WorkspaceStage({
@@ -45,6 +47,7 @@ export function WorkspaceStage({
   simulated = false,
   label,
   uploadBackgroundUrl = null,
+  aiBackgroundUrl = null,
 }: WorkspaceStageProps) {
   const [split, setSplit] = useState(50);
   const [zoom, setZoom] = useState(100);
@@ -71,6 +74,8 @@ export function WorkspaceStage({
     backgroundCrossOrigin = true;
   } else if (compositionBackground.kind === "upload") {
     backgroundUrl = uploadBackgroundUrl ?? undefined;
+  } else if (compositionBackground.kind === "ai") {
+    backgroundUrl = aiBackgroundUrl ?? undefined;
   }
   const backgroundImage = useLayerImage(backgroundUrl, { crossOrigin: backgroundCrossOrigin });
   const subjectLayer = useSimulatedSubject(image);
@@ -225,6 +230,11 @@ export function WorkspaceStage({
         {simulated && image && showComposition ? (
           <span className="absolute right-3 bottom-3 rounded-full bg-canvas/90 px-2 py-1 text-[11px] font-semibold text-ink-secondary">
             Recorte simulado
+          </span>
+        ) : null}
+        {background?.kind === "ai" && showComposition ? (
+          <span className="absolute bottom-3 left-3 rounded-full bg-canvas/90 px-2 py-1 text-[11px] font-semibold text-ink-secondary">
+            Generado por IA
           </span>
         ) : null}
       </div>

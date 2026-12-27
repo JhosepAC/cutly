@@ -7,6 +7,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { LiveRegion } from "@/components/ui/live-region";
 import { StatusBar, type StatusTone } from "@/components/ui/status-bar";
 import type {
+  GeneratedBackgroundAsset,
   UploadedBackgroundAsset,
   UploadedBackgroundInput,
 } from "@/components/workspace/background-editor";
@@ -15,7 +16,7 @@ import { WorkspaceStage } from "@/components/workspace/workspace-stage";
 import { useAppConfig } from "@/hooks/use-app-config";
 import { useImagePaste } from "@/hooks/use-image-paste";
 import { analytics } from "@/lib/analytics";
-import { collectUploadIds } from "@/lib/composition/history";
+import { collectAiBackgroundIds, collectUploadIds } from "@/lib/composition/history";
 import { createGeometry, resetTransform } from "@/lib/composition/transform";
 import {
   activeImageAssetCount,
@@ -93,6 +94,10 @@ export function Workspace() {
     Record<string, UploadedBackgroundAsset>
   >({});
   const uploadedRef = useRef<Record<string, UploadedBackgroundAsset>>({});
+  const [generatedBackgrounds, setGeneratedBackgrounds] = useState<
+    Record<string, GeneratedBackgroundAsset>
+  >({});
+  const generatedRef = useRef<Record<string, GeneratedBackgroundAsset>>({});
   const [sheetOpen, setSheetOpen] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
   const sheetRef = useRef<HTMLDivElement>(null);
@@ -101,6 +106,12 @@ export function Workspace() {
   const previousStatus = useRef<WorkspaceState["status"]>(state.status);
 
   const releaseUploadedAsset = useCallback((asset: UploadedBackgroundAsset) => {
+    if (asset.url.startsWith("blob:") && typeof URL.revokeObjectURL === "function") {
+      URL.revokeObjectURL(asset.url);
+    }
+  }, []);
+
+  const releaseGeneratedAsset = useCallback((asset: GeneratedBackgroundAsset) => {
     if (asset.url.startsWith("blob:") && typeof URL.revokeObjectURL === "function") {
       URL.revokeObjectURL(asset.url);
     }
@@ -133,6 +144,12 @@ export function Workspace() {
     },
     [releaseUploadedAsset],
   );
+
+  const handleGeneratedBackground = useCallback((asset: GeneratedBackgroundAsset) => {
+    const next = { ...generatedRef.current, [asset.id]: asset };
+    generatedRef.current = next;
+    setGeneratedBackgrounds(next);
+  }, []);
 
   const dispatch = useCallback((event: WorkspaceEvent) => {
     workspaceStore.dispatch(event);
@@ -252,8 +269,12 @@ export function Workspace() {
         }
       }
       uploadedRef.current = {};
+      for (const asset of Object.values(generatedRef.current)) {
+        releaseGeneratedAsset(asset);
+      }
+      generatedRef.current = {};
     };
-  }, []);
+  }, [releaseGeneratedAsset]);
 
   // Libera fondos propios que ya no referencia ningún punto del historial.
   useEffect(() => {
@@ -275,6 +296,27 @@ export function Workspace() {
     uploadedRef.current = next;
     setUploadedBackgrounds(next);
   }, [state, releaseUploadedAsset]);
+
+  // Libera PNG generados que ya no referencia ningún punto del historial.
+  useEffect(() => {
+    const base = state.status === "offline" || state.status === "unsaved" ? state.returnTo : state;
+    const keep = hasComposition(base) ? collectAiBackgroundIds(base.history) : new Set<string>();
+    const current = generatedRef.current;
+    const stale = Object.keys(current).filter((id) => !keep.has(id));
+    if (stale.length === 0) {
+      return;
+    }
+    const next = { ...current };
+    for (const id of stale) {
+      const asset = next[id];
+      if (asset) {
+        releaseGeneratedAsset(asset);
+      }
+      delete next[id];
+    }
+    generatedRef.current = next;
+    setGeneratedBackgrounds(next);
+  }, [state, releaseGeneratedAsset]);
 
   const compositionActive =
     hasComposition(state) ||
@@ -527,6 +569,10 @@ export function Workspace() {
   const transform = "transform" in base ? base.transform : undefined;
   const uploadBackgroundUrl =
     background?.kind === "upload" ? (uploadedBackgrounds[background.id]?.url ?? null) : null;
+  const aiBackgroundUrl =
+    background?.kind === "ai" && background.id
+      ? (generatedBackgrounds[background.id]?.url ?? null)
+      : null;
 
   function openFondoSheet() {
     const current = workspaceStore.getSnapshot().state;
@@ -621,6 +667,7 @@ export function Workspace() {
             comparing={base.status === "comparing"}
             simulated={base.status !== "ready"}
             uploadBackgroundUrl={uploadBackgroundUrl}
+            aiBackgroundUrl={aiBackgroundUrl}
           />
           {sheetOpen ? (
             <div
@@ -667,7 +714,9 @@ export function Workspace() {
               onFile={handleFile}
               uploadProgress={uploadProgress}
               uploadedBackgrounds={uploadedBackgrounds}
+              generatedBackgrounds={generatedBackgrounds}
               onUploadBackground={handleUploadBackground}
+              onGeneratedBackground={handleGeneratedBackground}
             />
           </div>
         </div>
@@ -681,6 +730,7 @@ export function Workspace() {
           flags={config.features}
           liveAssets={liveAssets}
           uploadedBackgrounds={Object.keys(uploadedBackgrounds).length}
+          generatedBackgrounds={Object.keys(generatedBackgrounds).length}
         />
       </div>
 
@@ -775,6 +825,7 @@ function DemoTools({
   flags,
   liveAssets,
   uploadedBackgrounds,
+  generatedBackgrounds,
 }: {
   readonly state: WorkspaceState;
   readonly dispatch: (event: WorkspaceEvent) => void;
@@ -788,6 +839,7 @@ function DemoTools({
   };
   readonly liveAssets: number;
   readonly uploadedBackgrounds: number;
+  readonly generatedBackgrounds: number;
 }) {
   const canGoOffline = state.status !== "offline" && state.status !== "unsaved";
   const isProcessing = state.status === "processing";
@@ -851,6 +903,9 @@ function DemoTools({
             </li>
             <li>
               Fondos propios vivos: <code>{uploadedBackgrounds}</code>
+            </li>
+            <li>
+              Fondos IA vivos: <code>{generatedBackgrounds}</code>
             </li>
             <li>
               Flags: IA {String(flags.aiBackgrounds)} · fallback {String(flags.managedFallback)} ·

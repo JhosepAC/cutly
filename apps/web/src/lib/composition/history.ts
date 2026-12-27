@@ -74,3 +74,15 @@ export function collectUploadIds(history: HistoryState<CompositionDoc>): Readonl
   }
   return ids;
 }
+
+/** Ids de fondos generados por IA referenciados por cualquier punto del historial. */
+export function collectAiBackgroundIds(history: HistoryState<CompositionDoc>): ReadonlySet<string> {
+  const ids = new Set<string>();
+  const docs = [...history.past, history.present, ...history.future];
+  for (const doc of docs) {
+    if (doc.background.kind === "ai" && doc.background.id) {
+      ids.add(doc.background.id);
+    }
+  }
+  return ids;
+}

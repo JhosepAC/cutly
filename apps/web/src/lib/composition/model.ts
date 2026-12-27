@@ -33,7 +33,23 @@ export type Background =
       readonly name: string;
       readonly fit: BackgroundFit;
     }
-  | { readonly kind: "ai"; readonly prompt: string };
+  | {
+      readonly kind: "ai";
+      readonly prompt: string;
+      /** Id del asset generado en memoria; ausente en fondos IA de ejemplo. */
+      readonly id?: string;
+      readonly fit?: BackgroundFit;
+      readonly style?: string;
+      readonly aspectRatio?: string;
+      readonly origin?: "generated";
+      readonly provider?: string;
+      readonly model?: string;
+      readonly modelVersion?: string;
+      readonly costUsd?: number;
+      readonly width?: number;
+      readonly height?: number;
+      readonly disclosure?: "generated-by-ai";
+    };
 
 export interface Transform {
   /** Multiplicador del encuadre base (fit) del sujeto. */
@@ -99,8 +115,14 @@ export function sameBackground(a: Background, b: Background): boolean {
         a.name === (b as typeof a).name &&
         a.fit === (b as typeof a).fit
       );
-    case "ai":
-      return a.prompt === (b as typeof a).prompt;
+    case "ai": {
+      const other = b as typeof a;
+      return (
+        a.prompt === other.prompt &&
+        a.id === other.id &&
+        (a.fit ?? "cover") === (other.fit ?? "cover")
+      );
+    }
   }
 }
 

@@ -29,6 +29,7 @@ export interface BackgroundPresentation {
 export function backgroundCss(
   background: Background,
   uploadUrl?: string | null,
+  aiUrl?: string | null,
 ): BackgroundPresentation {
   switch (background.kind) {
     case "transparent":
@@ -48,11 +49,13 @@ export function backgroundCss(
         ? { style: { backgroundImage: `url(${uploadUrl})`, backgroundSize: "cover" } }
         : { style: { backgroundColor: "#cfd8d3" } };
     case "ai":
-      return {
-        style: {
-          backgroundImage: "linear-gradient(135deg, #dbe5d0, #a3b18a)",
-        },
-      };
+      return aiUrl
+        ? { style: { backgroundImage: `url(${aiUrl})`, backgroundSize: "cover" } }
+        : {
+            style: {
+              backgroundImage: "linear-gradient(135deg, #dbe5d0, #a3b18a)",
+            },
+          };
   }
 }
 

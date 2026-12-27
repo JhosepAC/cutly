@@ -63,6 +63,10 @@ describe("background presentation", () => {
     expect(backgroundCss({ kind: "ai", prompt: "estudio" }).style.backgroundImage).toContain(
       "linear-gradient",
     );
+    expect(backgroundCss({ kind: "ai", prompt: "estudio" }, null, "blob:ai-1").style).toEqual({
+      backgroundImage: "url(blob:ai-1)",
+      backgroundSize: "cover",
+    });
   });
 
   it("labels every background kind in Spanish", () => {

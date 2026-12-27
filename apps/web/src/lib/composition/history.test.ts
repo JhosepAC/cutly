@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   canRedo,
   canUndo,
+  collectAiBackgroundIds,
   collectUploadIds,
   createHistory,
   MAX_HISTORY_STEPS,
@@ -86,5 +87,23 @@ describe("composition history", () => {
     history = undoHistory(history);
     history = pushHistory(history, doc({ kind: "upload", id: "u3", name: "c.png", fit: "cover" }));
     expect([...collectUploadIds(history)].sort()).toEqual(["u1", "u3"]);
+  });
+
+  it("collects generated AI background ids across the history", () => {
+    const doc = (background: CompositionDoc["background"]): CompositionDoc => ({
+      background,
+      transform: initialComposition().transform,
+    });
+    let history = createHistory(doc({ kind: "ai", id: "ai_1", prompt: "estudio" }));
+    history = pushHistory(history, doc({ kind: "ai", prompt: "ejemplo sin id" }));
+    history = pushHistory(history, doc({ kind: "ai", id: "ai_2", prompt: "oficina" }));
+    history = undoHistory(history);
+    // ai_1 queda en presente y ai_2 en el futuro: ambos siguen referenciados.
+    expect([...collectAiBackgroundIds(history)].sort()).toEqual(["ai_1", "ai_2"]);
+    history = pushHistory(history, doc({ kind: "color", value: "#000000" }));
+    expect([...collectAiBackgroundIds(history)].sort()).toEqual(["ai_1"]);
+
+    const withoutAi = createHistory(doc({ kind: "color", value: "#ffffff" }));
+    expect([...collectAiBackgroundIds(withoutAi)]).toEqual([]);
   });
 });
