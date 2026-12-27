@@ -1,12 +1,14 @@
 # Máquina de estados del workspace — F05/F06
 
 > **Estado:** implementada y finalizada el 2026-12-12 (F05); extendida en F06 el
-> 2026-12-14.
+> 2026-12-14 y en F10–F12 (composición y exportación reales).
 > **Código:** `apps/web/src/lib/state/machine.ts`, `store.ts`.
 > **UI de referencia:** `apps/web/src/components/workspace/`.
-> **Alcance:** en F06 la carga, la validación y la normalización son **reales**;
-> el recorte con IA, la composición y la exportación siguen siendo **simulados**
-> y así se etiquetan. Ver `UPLOAD_VALIDATION.md`.
+> **Alcance:** la carga, la validación y la normalización son **reales** (F06);
+> la composición en canvas es **real y local** (F10); la exportación PNG/JPG/WebP
+> es **real y local** con estados `exporting`/`exported` (F12). El recorte del
+> sujeto sigue siendo una **máscara simulada** y así se etiqueta. Ver
+> `UPLOAD_VALIDATION.md` y `F12_EXPORTACION.md`.
 
 ## 1. Por qué una máquina explícita
 
@@ -36,7 +38,7 @@ verdad para F06–F13.
 | `result`      | `image`, `background`, `dirty`             | Recorte disponible con transparencia.            |
 | `editing`     | `image`, `background`, `dirty`             | Selección de fondo y ajustes.                    |
 | `comparing`   | `image`, `background`, `dirty`             | Antes/después sin alterar la composición.        |
-| `exporting`   | `image`, `background`, `dirty`, `progress` | Exportación simulada con progreso.               |
+| `exporting`   | `image`, `background`, `dirty`, `progress` | Exportación local con progreso real (F12).       |
 | `exported`    | `image`, `background`, `dirty`             | Descarga completada; el editor sigue disponible. |
 | `error`       | `image`, `error { code, requestId }`       | Fallo recuperable; se conserva la imagen.        |
 | `rateLimited` | `image`, `retryAt`                         | Límite temporal con cuenta atrás.                |
@@ -111,19 +113,19 @@ máquina.
 
 ## 6. Carga real de F06
 
-| Paso          | Comportamiento                                                                          |
-| ------------- | --------------------------------------------------------------------------------------- |
-| Entrada       | Selector, arrastre, `Ctrl/Cmd+V` global y archivo guardado por la landing.              |
-| Lectura       | `FileReader` con progreso real; cancelable con `AbortSignal`.                           |
-| Validación    | Magic bytes, animación, MIME declarado, tamaño, píxeles, dimensiones y decodificación.  |
-| Normalización | EXIF 1–8, preview ≤1600 px y copia de inferencia ≤2048 px y ≤4 MiB.                     |
-| Aviso         | La preview es real; proceso, composición y exportación se etiquetan «simulado».         |
-| Limpieza      | Reemplazo, reset y desmontaje abortan y liberan object URLs vía `assets.ts`.            |
-| Diagnóstico   | «Herramientas de demo» conserva forzar error, límite y offline, y muestra assets vivos. |
+| Paso          | Comportamiento                                                                                                    |
+| ------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Entrada       | Selector, arrastre, `Ctrl/Cmd+V` global y archivo guardado por la landing.                                        |
+| Lectura       | `FileReader` con progreso real; cancelable con `AbortSignal`.                                                     |
+| Validación    | Magic bytes, animación, MIME declarado, tamaño, píxeles, dimensiones y decodificación.                            |
+| Normalización | EXIF 1–8, preview ≤1600 px y copia de inferencia ≤2048 px y ≤4 MiB.                                               |
+| Aviso         | La preview es real; el recorte con IA sigue simulado; composición (F10) y exportación (F12) son reales y locales. |
+| Limpieza      | Reemplazo, reset y desmontaje abortan y liberan object URLs vía `assets.ts`.                                      |
+| Diagnóstico   | «Herramientas de demo» conserva forzar error, límite y offline, y muestra assets vivos.                           |
 
-La demo se identifica con la etiqueta **F06** y el pie indica que el recorte sigue
-siendo simulado. Ya no existen botones de imágenes de muestra: toda imagen entra
-por el pipeline real.
+La demo se identifica con las etiquetas **F06/F10/F12** y el pie indica que el
+recorte del sujeto sigue siendo simulado. Ya no existen botones de imágenes de
+muestra: toda imagen entra por el pipeline real.
 
 ## 7. Configuración y flags
 
@@ -147,14 +149,17 @@ validación real de F06. El único flag que cambia la UI es `aiBackgrounds`;
 - `e2e/shell.spec.ts`: smoke del flujo completo y herramientas de demo.
 - `e2e/a11y.spec.ts`: axe WCAG 2.1 A/AA en landing, workspace, privacidad,
   offline y 404.
+- `e2e/export.spec.ts`: exportación PNG/JPG/WebP, cabeceras y píxeles, sin
+  metadatos, error/reintento, límite Safari/iOS simulado, axe, móvil y
+  rendimiento/memoria.
 
-## 9. Fuera de alcance (F07+)
+## 9. Fuera de alcance / pendiente (F07+)
 
-- Subir la imagen al BFF o al servicio de IA.
-- Componer o exportar una imagen real.
+- Consumir el endpoint real de recorte con IA (el sujeto sigue simulado).
+- Fallback de composición en servidor para alta resolución (F14).
 - Persistir el workspace entre recargas.
-- Historial de deshacer/rehacer y tabs completos del editor.
-- Perfilado de heap en dispositivos reales (Safari iOS, Chrome Android).
+- Perfilado de heap en dispositivos reales (Safari iOS, Chrome Android);
+  los límites se simulan en tests hasta F16/CI multi-navegador.
 
 Añadir un estado o evento exige: actualizar este documento, la máquina, sus tests
 y la UI que lo alcanza. Los estados no se añaden solo en el componente.

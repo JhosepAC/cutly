@@ -4,11 +4,12 @@ Aplicación web anónima para eliminar el fondo de imágenes con IA y reemplazar
 por colores, degradados, imágenes de una biblioteca, imágenes propias o fondos
 generados por IA.
 
-> **Estado: F00–F11 finalizadas.** El monorepo, la calidad de código, los tests,
+> **Estado: F00–F12 finalizadas.** El monorepo, la calidad de código, los tests,
 > el CI, la protección de `main`, el design system, el shell de aplicación, la
 > carga de imágenes, el BFF, el motor de eliminación de fondos con IA, el
-> refinado de alpha/despill, el editor de fondos y composición en canvas y los
-> fondos opcionales generados por IA están listos. En `/app` la selección, la
+> refinado de alpha/despill, el editor de fondos y composición en canvas, los
+> fondos opcionales generados por IA y la exportación local PNG/JPG/WebP están
+> listos. En `/app` la selección, la
 > validación por magic bytes, la orientación EXIF, la preview y el downscale son
 > **reales y locales**; el BFF expone sesión anónima, CSRF, límites y proxy de
 > IA; el servicio de IA ejecuta `rembg`/ONNX Runtime con workers en procesos
@@ -19,8 +20,11 @@ generados por IA.
 > Los fondos generados por IA (F11) son opcionales: viven tras el feature flag
 > `FEATURE_AI_BACKGROUNDS` (off por defecto), usan un proveedor local
 > determinista con moderación, presupuesto y divulgación, y caen a un fondo
-> estático si fallan. La UI todavía no consume el endpoint real de recorte y la
-> exportación sigue **simulada** hasta F12.
+> estático si fallan. La exportación (F12) es **real y 100 % local**: PNG con
+> alpha, JPG aplanado sobre fondo o blanco, WebP opcional, tamaños Original /
+> 2048 px / Alta (16 MP), calidad 70–100, nombre seguro, sin EXIF/XMP y
+> reducción automática ante límites de canvas Safari/iOS. La UI todavía no
+> consume el endpoint real de recorte.
 
 ## Alcance del producto
 
@@ -31,7 +35,10 @@ generados por IA.
   determinista, moderación, consentimiento, tope de costo y divulgación).
 - Editor en canvas local: escala/posición/encuadre, checkerboard visual, zoom,
   comparación antes/después, undo/redo y atajos de teclado.
-- Exportación PNG/JPG (simulada hasta F12).
+- Exportación local PNG (alpha), JPG (aplanado sobre fondo o blanco) y WebP
+  opcional; tamaños Original / 2048 px / Alta (16 MP) con límites de 4096 px
+  de lado mayor y 16 MP, calidad 70–100, nombre seguro y sin metadatos
+  EXIF/XMP.
 - Sin base de datos para el flujo principal y sin persistencia de imágenes por
   defecto.
 
@@ -190,6 +197,35 @@ corregibles) y verifica usuario/modelo.
   `docs/decisions/ADR-0010-ai-backgrounds-optional.md` y
   `docs/operations/AI_RUNBOOK.md`.
 
+## Exportación y descarga (F12)
+
+- **100 % local:** la composición 4:5 se redibuja en `OffscreenCanvas` (fallback
+  `<canvas>`) y se descarga con `<a download>`; no hay endpoint de servidor ni
+  se suben imágenes o fondos.
+- **Formatos:** PNG con alpha (sin pérdida), JPG aplanado sobre el fondo
+  elegido o blanco `#ffffff` si es transparente, y WebP opcional con validación
+  de MIME y error accionable si el navegador no lo codifica.
+- **Tamaños y calidad:** `Original`, `2048 px` (1638×2048) y `Alta (16 MP)`
+  (16 MP acotado a 4096 → 3276×4096), con lado mayor ≤4096 px y área ≤16 MP;
+  la UI muestra las dimensiones reales y nunca promete «4096 px». Calidad
+  70–100 (default 90) solo para JPG/WebP.
+- **Nombre y metadatos:** `cutly-YYYYMMDD-HHmmss-<shortid>.<ext>` (UTC, sin el
+  nombre original), sin EXIF/XMP e ICC (sRGB).
+- **Resiliencia:** reintentos automáticos con escalas `[1, 0,75, 0,5, 0,35]`
+  ante límites de canvas Safari/iOS o fallos del codificador; la UI avisa si el
+  archivo se reduce, ofrece «Reintentar»/«Usar 2048 px» y evita descargar
+  archivos corruptos. Cancelación con `AbortSignal`, progreso real y object URLs
+  revocadas tras la descarga.
+- **UI:** diálogo accesible desde panel, barra móvil o `Ctrl/Cmd+E` (formato,
+  tamaño, calidad, resumen de dimensiones/peso/transparencia, aviso de
+  metadatos), estado «Descargado» con nombre/tamaño/formato y acción «Nueva
+  imagen»; axe WCAG 2.1 A/AA sin violaciones y targets ≥44 px en móvil.
+- **Límites:** sin dispositivos Safari/iOS reales en local (límites simulados
+  en tests; matriz real en F16/CI multi-navegador); el fallback de composición
+  en servidor para alta resolución queda para F14.
+- Detalle local en `docs/design/F12_EXPORTACION.md` y
+  `docs/architecture/IMAGE_PROCESSING.md`.
+
 ## Calidad y CI
 
 - Hooks de Git: Husky ejecuta `lint-staged` antes de commit y `commitlint`
@@ -209,7 +245,9 @@ corregibles) y verifica usuario/modelo.
 - `docs/`: requisitos, arquitectura, ADRs, diseño, operaciones y planificación.
   **Excluido de Git**; se mantiene en local y se respalda aparte. Incluye
   [`docs/design/F10_EDITOR_FONDOS.md`](./docs/design/F10_EDITOR_FONDOS.md) con
-  atajos, biblioteca/licencias y comportamiento móvil del editor, y
+  atajos, biblioteca/licencias y comportamiento móvil del editor,
+  [`docs/design/F12_EXPORTACION.md`](./docs/design/F12_EXPORTACION.md) con
+  formatos, tamaños, límites, errores y pruebas de exportación, y
   [`docs/product/AI_BACKGROUND_POLICY.md`](./docs/product/AI_BACKGROUND_POLICY.md)
   con la política de contenido, moderación, costo y límites de los fondos IA
   (F11), además del ADR local
@@ -225,19 +263,18 @@ corregibles) y verifica usuario/modelo.
 
 ## Próximo paso
 
-F11 añade, de forma opcional y tras feature flag, los fondos generados por IA:
-pestaña "IA" con presets, prompt validado y consentimiento, moderación
-determinista en BFF y servicio IA, presupuesto de costo por sesión/IP, cliente
-IA con timeouts/reintentos y validación de PNG, divulgación mediante badge,
-metadatos y cabeceras `X-Cutly-AI-*`, limpieza de object URLs y fallback al
-fondo estático Papel. El generador por defecto es local y determinista (PIL +
-numpy, costo 0, sin red); el adaptador `managed` queda para evaluación futura
-con revisión legal/DPA en F15. Pruebas: 62 archivos / 445 tests unitarios y de
-componente (cobertura 92.38% statements / 87.23% branches), pruebas Python del
-servicio IA (moderación, proveedores, timeout y kill switch) y 34 E2E (7
-nuevos de IA: flag off/on, axe WCAG A/AA en la pestaña IA, moderación adversaria
-y fallback, errores 502/504/salida inválida con reintento, cancelación y tope de
-costo). La siguiente fase es F12 (exportación y descarga).
+F12 completa la exportación y descarga local: diálogo accesible (formato, tamaño,
+calidad, resumen y aviso de metadatos), motor `runCompositionExport` con
+`OffscreenCanvas`/fallback DOM, PNG con alpha, JPG aplanado sobre fondo o
+blanco, WebP opcional, tamaños Original / 2048 px / Alta (16 MP) con límites
+4096 px y 16 MP, nombre seguro, sin EXIF/XMP, reducción automática Safari/iOS,
+descarga con object URL revocada, cancelación/progreso y errores accionables.
+Pruebas: 67 archivos / 522 tests unitarios y de componente (cobertura 92,07 %
+statements / 86,75 % branches / 93,35 % functions / 92,38 % lines), pruebas
+Python del servicio IA (204 passed, 1 skipped) y 42 E2E en Chromium (8 nuevos
+de exportación: PNG/JPG/WebP, cabeceras, píxeles, sin metadatos, error y
+reintento, límite Safari/iOS simulado, axe, móvil y rendimiento/memoria). La
+siguiente fase es F13 (comparación, estados y recuperación de errores).
 
 Para el detalle operativo (límites, errores, métricas, fallback y rollback) hay
 un runbook local en `docs/operations/AI_RUNBOOK.md` y el contrato interno en
