@@ -72,6 +72,9 @@ test("workspace completes the real upload and simulated composition", async ({ p
   await expect(page.getByText(/Fondo aplicado/)).toBeVisible();
 
   await page.getByRole("button", { name: "Descargar PNG" }).click();
+  const exportDialog = page.getByRole("dialog", { name: "Descargar imagen" });
+  await expect(exportDialog).toBeVisible();
+  await exportDialog.getByRole("button", { name: "Descargar" }).click();
   await expect(page.getByRole("heading", { name: "Descargado" })).toBeVisible({ timeout: 10_000 });
 });
 

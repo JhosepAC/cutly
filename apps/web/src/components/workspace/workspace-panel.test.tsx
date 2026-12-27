@@ -6,6 +6,7 @@ import { formatClock } from "@/components/workspace/workspace-panel";
 import { defaultAppConfig, type AppConfig } from "@/lib/config/schema";
 import { createHistory, pushHistory } from "@/lib/composition/history";
 import { initialComposition, type CompositionDoc, type Background } from "@/lib/composition/model";
+import type { ExportResult } from "@/lib/export";
 import type { PendingImage, WorkspaceState } from "@/lib/state/machine";
 import { makeSourceImage, pngBytes, svgBytes } from "@/test-support/images";
 
@@ -569,6 +570,63 @@ describe("WorkspacePanel", () => {
   it("explains the unsaved dialog state", () => {
     renderPanel(states.unsaved as WorkspaceState);
     expect(screen.getByText("¿Salir sin descargar?")).toBeInTheDocument();
+  });
+
+  it("uses the provided export callbacks and shows last export metadata", () => {
+    const dispatch = vi.fn();
+    const onOpenExport = vi.fn();
+    const onCancelExport = vi.fn();
+    const lastExport: ExportResult = {
+      blob: new Blob([new Uint8Array([1, 2, 3])], { type: "image/jpeg" }),
+      filename: "cutly-20261226-150405-abc123.jpg",
+      format: "jpg",
+      mime: "image/jpeg",
+      width: 1536,
+      height: 1920,
+      requestedWidth: 2048,
+      requestedHeight: 2560,
+      reduced: true,
+      quality: 90,
+      bytes: 1234,
+    };
+    const { rerender } = render(
+      <WorkspacePanel
+        state={states.exported as WorkspaceState}
+        config={defaultAppConfig}
+        dispatch={dispatch}
+        notify={vi.fn()}
+        onFile={vi.fn()}
+        onOpenExport={onOpenExport}
+        onCancelExport={onCancelExport}
+        lastExport={lastExport}
+      />,
+    );
+
+    expect(screen.getByText("cutly-20261226-150405-abc123.jpg")).toBeInTheDocument();
+    expect(screen.getByText(/1536 × 1920 px · 1 KB · JPG/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Se redujo el tamaño a 1536 × 1920 px por los límites del navegador\./),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Descargar otra vez" }));
+    expect(onOpenExport).toHaveBeenCalledTimes(1);
+    expect(dispatch).not.toHaveBeenCalledWith({ type: "open_export" });
+
+    rerender(
+      <WorkspacePanel
+        state={states.exporting as WorkspaceState}
+        config={defaultAppConfig}
+        dispatch={dispatch}
+        notify={vi.fn()}
+        onFile={vi.fn()}
+        onOpenExport={onOpenExport}
+        onCancelExport={onCancelExport}
+        lastExport={lastExport}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(onCancelExport).toHaveBeenCalledTimes(1);
+    expect(dispatch).not.toHaveBeenCalledWith({ type: "export_cancelled" });
   });
 });
 
