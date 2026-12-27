@@ -4,10 +4,9 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { backgroundLabel, checkerboardStyle } from "@/components/workspace/background-presentation";
-import { useLayerImage, useSimulatedSubject } from "@/hooks/use-composition-images";
+import { useCompositionLayers, type CompositionLayers } from "@/hooks/use-composition-images";
 import { cn } from "@/lib/cn";
 import { formatDimensions, formatLabels } from "@/lib/image/format";
-import { getLibraryItem } from "@/lib/composition/library";
 import {
   COMPOSITION_HEIGHT,
   COMPOSITION_WIDTH,
@@ -37,18 +36,36 @@ export interface WorkspaceStageProps {
   readonly uploadBackgroundUrl?: string | null;
   /** Object URL del PNG generado por IA activo (nunca sale del navegador). */
   readonly aiBackgroundUrl?: string | null;
+  /** Capas ya resueltas por el workspace; si faltan, el stage las carga. */
+  readonly layers?: CompositionLayers | undefined;
 }
 
-export function WorkspaceStage({
+export function WorkspaceStage(props: WorkspaceStageProps) {
+  if (props.layers) {
+    return <WorkspaceStageView {...props} layers={props.layers} />;
+  }
+  return <WorkspaceStageWithLayers {...props} />;
+}
+
+function WorkspaceStageWithLayers(props: WorkspaceStageProps) {
+  const layers = useCompositionLayers({
+    image: props.image,
+    background: props.background,
+    uploadBackgroundUrl: props.uploadBackgroundUrl,
+    aiBackgroundUrl: props.aiBackgroundUrl,
+  });
+  return <WorkspaceStageView {...props} layers={layers} />;
+}
+
+function WorkspaceStageView({
   image,
   background,
   transform,
   comparing = false,
   simulated = false,
   label,
-  uploadBackgroundUrl = null,
-  aiBackgroundUrl = null,
-}: WorkspaceStageProps) {
+  layers,
+}: WorkspaceStageProps & { readonly layers: CompositionLayers }) {
   const [split, setSplit] = useState(50);
   const [zoom, setZoom] = useState(100);
   const [zoomImageId, setZoomImageId] = useState(image?.id);
@@ -67,18 +84,8 @@ export function WorkspaceStage({
   const compositionTransform = transform ?? DEFAULT_TRANSFORM;
   const showComposition = Boolean(image && (comparing || background !== undefined));
 
-  let backgroundUrl: string | undefined;
-  let backgroundCrossOrigin = false;
-  if (compositionBackground.kind === "library") {
-    backgroundUrl = getLibraryItem(compositionBackground.id)?.src;
-    backgroundCrossOrigin = true;
-  } else if (compositionBackground.kind === "upload") {
-    backgroundUrl = uploadBackgroundUrl ?? undefined;
-  } else if (compositionBackground.kind === "ai") {
-    backgroundUrl = aiBackgroundUrl ?? undefined;
-  }
-  const backgroundImage = useLayerImage(backgroundUrl, { crossOrigin: backgroundCrossOrigin });
-  const subjectLayer = useSimulatedSubject(image);
+  const backgroundImage = layers.backgroundImage;
+  const subjectLayer = layers.subject;
 
   useEffect(() => {
     const canvas = canvasRef.current;

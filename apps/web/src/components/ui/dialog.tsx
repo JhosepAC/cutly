@@ -62,7 +62,7 @@ export function Dialog({ open, title, onClose, children, footer, className }: Di
         aria-labelledby="dialog-title"
         tabIndex={-1}
         className={cn(
-          "relative w-full max-w-md rounded-[var(--radius-lg)] border border-line bg-panel p-6 shadow-[var(--shadow-lg)]",
+          "relative max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto rounded-[var(--radius-lg)] border border-line bg-panel p-6 shadow-[var(--shadow-lg)]",
           className,
         )}
       >

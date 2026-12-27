@@ -11,13 +11,27 @@ import type {
   UploadedBackgroundAsset,
   UploadedBackgroundInput,
 } from "@/components/workspace/background-editor";
+import { ExportDialog } from "@/components/workspace/export-dialog";
 import { WorkspacePanel } from "@/components/workspace/workspace-panel";
 import { WorkspaceStage } from "@/components/workspace/workspace-stage";
+import { useCompositionLayers } from "@/hooks/use-composition-images";
 import { useAppConfig } from "@/hooks/use-app-config";
 import { useImagePaste } from "@/hooks/use-image-paste";
 import { analytics } from "@/lib/analytics";
 import { collectAiBackgroundIds, collectUploadIds } from "@/lib/composition/history";
+import type { LayerImage } from "@/lib/composition/renderer";
 import { createGeometry, resetTransform } from "@/lib/composition/transform";
+import {
+  describeExportError,
+  EXPORT_QUALITY_DEFAULT,
+  isAbortError as isExportAbortError,
+  runCompositionExport,
+  triggerDownload,
+  type ExportErrorCopy,
+  type ExportFormat,
+  type ExportResult,
+  type ExportSize,
+} from "@/lib/export";
 import {
   activeImageAssetCount,
   registerImageAsset,
@@ -35,6 +49,7 @@ import {
   processingStages,
   type Background,
   type SourceImage,
+  type Transform,
   type WorkspaceEvent,
   type WorkspaceState,
 } from "@/lib/state/machine";
@@ -53,8 +68,8 @@ const statusCopy: Record<
   result: { label: "Resultado simulado", tone: "success" },
   editing: { label: "Editando fondo (simulado)", tone: "success" },
   comparing: { label: "Comparando (simulado)", tone: "idle" },
-  exporting: { label: "Exportando (simulado)", tone: "working" },
-  exported: { label: "Descargado (simulado)", tone: "success" },
+  exporting: { label: "Exportando", tone: "working" },
+  exported: { label: "Descargado", tone: "success" },
   error: { label: "Error de procesamiento", tone: "error" },
   rateLimited: { label: "Límite temporal", tone: "warning" },
   offline: { label: "Sin conexión", tone: "offline" },
@@ -70,8 +85,8 @@ const announcements: Record<WorkspaceState["status"], string> = {
   result: "Resultado simulado. Puedes editar el fondo o descargar.",
   editing: "Editando el fondo de la composición simulada.",
   comparing: "Comparando antes y después (simulado).",
-  exporting: "Preparando la descarga simulada.",
-  exported: "Descarga simulada completada.",
+  exporting: "Preparando la descarga. Componiendo la imagen en tu navegador.",
+  exported: "Descarga completada. El archivo está en tu dispositivo.",
   error: "El recorte no terminó. Puedes reintentar.",
   rateLimited: "Límite temporal activo. Espera antes de reintentar.",
   offline: "Sin conexión. Puedes seguir con lo que ya tienes.",
@@ -100,9 +115,29 @@ export function Workspace() {
   const generatedRef = useRef<Record<string, GeneratedBackgroundAsset>>({});
   const [sheetOpen, setSheetOpen] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
+  const [exportFormat, setExportFormat] = useState<ExportFormat>("png");
+  const [exportSize, setExportSize] = useState<ExportSize>("original");
+  const [exportQuality, setExportQuality] = useState(EXPORT_QUALITY_DEFAULT);
+  const [exportError, setExportError] = useState<ExportErrorCopy | null>(null);
+  const [lastExport, setLastExport] = useState<ExportResult | null>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
   const sheetTriggerRef = useRef<HTMLButtonElement>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const exportAbortRef = useRef<AbortController | null>(null);
+  const exportInputRef = useRef<{
+    readonly source: { readonly width: number; readonly height: number };
+    readonly background: Background;
+    readonly transform: Transform;
+    readonly backgroundImage: LayerImage | null;
+    readonly subject: LayerImage | null;
+  } | null>(null);
+  const exportSettingsRef = useRef({
+    format: exportFormat,
+    size: exportSize,
+    quality: exportQuality,
+  });
+  const exportMaxEdgeRef = useRef(config.limits.exportMaxEdge);
   const previousStatus = useRef<WorkspaceState["status"]>(state.status);
 
   const releaseUploadedAsset = useCallback((asset: UploadedBackgroundAsset) => {
@@ -170,6 +205,11 @@ export function Workspace() {
       abortRef.current?.abort();
       const controller = new AbortController();
       abortRef.current = controller;
+      exportAbortRef.current?.abort();
+      exportAbortRef.current = null;
+      setExportOpen(false);
+      setExportError(null);
+      setLastExport(null);
       releaseAllImageAssets();
       setLiveAssets(0);
       setUploadProgress(0);
@@ -236,6 +276,11 @@ export function Workspace() {
     if (state.status === "idle" && previous !== "idle") {
       abortRef.current?.abort();
       abortRef.current = null;
+      exportAbortRef.current?.abort();
+      exportAbortRef.current = null;
+      setExportOpen(false);
+      setExportError(null);
+      setLastExport(null);
       releaseAllImageAssets();
       setLiveAssets(0);
       setUploadProgress(null);
@@ -262,6 +307,8 @@ export function Workspace() {
     return () => {
       abortRef.current?.abort();
       abortRef.current = null;
+      exportAbortRef.current?.abort();
+      exportAbortRef.current = null;
       releaseAllImageAssets();
       for (const asset of Object.values(uploadedRef.current)) {
         if (asset.url.startsWith("blob:") && typeof URL.revokeObjectURL === "function") {
@@ -354,6 +401,49 @@ export function Workspace() {
     setSheetOpen(false);
   }, []);
 
+  const openExportDialog = useCallback(() => {
+    setExportError(null);
+    setExportOpen(true);
+  }, []);
+
+  const cancelExport = useCallback(() => {
+    if (workspaceStore.getSnapshot().state.status === "exporting") {
+      exportAbortRef.current?.abort();
+      exportAbortRef.current = null;
+      workspaceStore.dispatch({ type: "export_cancelled" });
+    }
+    setExportOpen(false);
+    setExportError(null);
+  }, []);
+
+  const closeExportDialog = useCallback(() => {
+    if (workspaceStore.getSnapshot().state.status === "exporting") {
+      cancelExport();
+      return;
+    }
+    setExportOpen(false);
+    setExportError(null);
+  }, [cancelExport]);
+
+  const startExport = useCallback(() => {
+    const current = workspaceStore.getSnapshot().state;
+    if (
+      current.status !== "result" &&
+      current.status !== "editing" &&
+      current.status !== "exported"
+    ) {
+      return;
+    }
+    setExportError(null);
+    setExportOpen(true);
+    workspaceStore.dispatch({ type: "open_export" });
+  }, []);
+
+  const use2048Export = useCallback(() => {
+    setExportSize("2048");
+    startExport();
+  }, [startExport]);
+
   // Foco atrapado y retorno al disparador mientras el bottom sheet está abierto.
   useEffect(() => {
     if (!sheetOpen) {
@@ -414,6 +504,10 @@ export function Workspace() {
   // Atajos de teclado del editor (F10): undo/redo, reset, exportar y cerrar.
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
+      // Con el diálogo de exportación abierto, Escape y el foco son suyos.
+      if (exportOpen) {
+        return;
+      }
       const target = event.target as HTMLElement | null;
       const editable = Boolean(
         target &&
@@ -483,14 +577,14 @@ export function Workspace() {
           current.status === "exported"
         ) {
           event.preventDefault();
-          dispatch({ type: "open_export" });
+          openExportDialog();
         }
       }
     }
 
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [dispatch, sheetOpen, state.status]);
+  }, [dispatch, exportOpen, openExportDialog, sheetOpen, state.status]);
 
   const processingStage = state.status === "processing" ? state.stage : null;
   useEffect(() => {
@@ -526,23 +620,6 @@ export function Workspace() {
     return () => window.clearTimeout(timer);
   }, [processingImageId]);
 
-  const exportProgress = state.status === "exporting" ? state.progress : null;
-  useEffect(() => {
-    if (exportProgress === null) {
-      return;
-    }
-    if (exportProgress >= 100) {
-      const timer = window.setTimeout(() => {
-        workspaceStore.dispatch({ type: "export_succeeded" });
-      }, 250);
-      return () => window.clearTimeout(timer);
-    }
-    const timer = window.setTimeout(() => {
-      workspaceStore.dispatch({ type: "export_progress", progress: exportProgress + 10 });
-    }, 180);
-    return () => window.clearTimeout(timer);
-  }, [exportProgress]);
-
   useEffect(() => {
     if (!toast) {
       return;
@@ -573,6 +650,108 @@ export function Workspace() {
     background?.kind === "ai" && background.id
       ? (generatedBackgrounds[background.id]?.url ?? null)
       : null;
+  const layers = useCompositionLayers({
+    image,
+    background,
+    uploadBackgroundUrl,
+    aiBackgroundUrl,
+  });
+
+  // El efecto de exportación solo depende del estado; las entradas y opciones se
+  // leen de refs para que los cambios de progreso no relancen el trabajo.
+  useEffect(() => {
+    if (image && background && transform) {
+      exportInputRef.current = {
+        source: { width: image.width, height: image.height },
+        background,
+        transform,
+        backgroundImage: layers.backgroundImage,
+        subject: layers.subject,
+      };
+    }
+    exportSettingsRef.current = { format: exportFormat, size: exportSize, quality: exportQuality };
+    exportMaxEdgeRef.current = config.limits.exportMaxEdge;
+  }, [
+    image,
+    background,
+    transform,
+    layers.backgroundImage,
+    layers.subject,
+    exportFormat,
+    exportSize,
+    exportQuality,
+    config.limits.exportMaxEdge,
+  ]);
+
+  useEffect(() => {
+    if (state.status !== "exporting") {
+      return;
+    }
+    const input = exportInputRef.current;
+    const settings = exportSettingsRef.current;
+    const controller = new AbortController();
+    exportAbortRef.current = controller;
+    let active = true;
+
+    if (!input) {
+      workspaceStore.dispatch({ type: "export_cancelled" });
+      exportAbortRef.current = null;
+      return;
+    }
+
+    void (async () => {
+      try {
+        const result = await runCompositionExport({
+          image: input.source,
+          background: input.background,
+          transform: input.transform,
+          backgroundImage: input.backgroundImage,
+          subject: input.subject,
+          format: settings.format,
+          size: settings.size,
+          quality: settings.quality,
+          maxEdge: exportMaxEdgeRef.current,
+          signal: controller.signal,
+          onProgress: (progress) => {
+            if (!controller.signal.aborted) {
+              workspaceStore.dispatch({ type: "export_progress", progress });
+            }
+          },
+        });
+        if (!active || controller.signal.aborted) {
+          return;
+        }
+        triggerDownload(result.blob, result.filename);
+        setLastExport(result);
+        setExportOpen(false);
+        setExportError(null);
+        workspaceStore.dispatch({ type: "export_succeeded" });
+        notify(
+          result.reduced
+            ? `Descargado ${result.filename}. Se redujo el tamaño a ${result.width} × ${result.height} px por los límites del navegador.`
+            : `Descargado ${result.filename}.`,
+        );
+      } catch (error) {
+        if (!active || controller.signal.aborted || isExportAbortError(error)) {
+          return;
+        }
+        // La máquina vuelve a edición conservando la composición; el diálogo
+        // sigue abierto con el error para reintentar o reducir el tamaño.
+        workspaceStore.dispatch({ type: "export_cancelled" });
+        setExportError(describeExportError(error));
+        setExportOpen(true);
+      } finally {
+        if (exportAbortRef.current === controller) {
+          exportAbortRef.current = null;
+        }
+      }
+    })();
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [state.status, notify]);
 
   function openFondoSheet() {
     const current = workspaceStore.getSnapshot().state;
@@ -604,12 +783,14 @@ export function Workspace() {
       <h1 className="sr-only">Editor de Cutly</h1>
       <div className="mx-auto w-full max-w-[var(--container-max)] px-[var(--container-pad)] pt-6">
         <div className="flex flex-wrap items-center gap-2 rounded-[var(--radius-md)] border border-line bg-subtle p-3 text-sm text-ink-secondary">
+          <Badge tone="brand">F12</Badge>
           <Badge tone="brand">F10</Badge>
           <Badge tone="brand">F06</Badge>
           <p className="min-w-0 flex-1">
             Carga, validación, orientación EXIF y preview son reales y locales (F06). El editor de
-            fondos y la composición en canvas funcionan en tiempo real (F10); el recorte del sujeto
-            sigue siendo una máscara simulada.
+            fondos y la composición en canvas funcionan en tiempo real (F10) y la exportación local
+            PNG, JPG o WebP está disponible (F12); el recorte del sujeto sigue siendo una máscara
+            simulada.
           </p>
           <Badge tone={configStatus === "error" ? "warning" : "neutral"}>
             Config {configStatus === "loading" ? "cargando" : config.version}
@@ -636,7 +817,7 @@ export function Workspace() {
             }
             onClick={() => {
               analytics.track({ name: "cta_click", props: { id: "download" } });
-              dispatch({ type: "open_export" });
+              openExportDialog();
             }}
           >
             Descargar
@@ -668,6 +849,7 @@ export function Workspace() {
             simulated={base.status !== "ready"}
             uploadBackgroundUrl={uploadBackgroundUrl}
             aiBackgroundUrl={aiBackgroundUrl}
+            layers={layers}
           />
           {sheetOpen ? (
             <div
@@ -717,6 +899,9 @@ export function Workspace() {
               generatedBackgrounds={generatedBackgrounds}
               onUploadBackground={handleUploadBackground}
               onGeneratedBackground={handleGeneratedBackground}
+              onOpenExport={openExportDialog}
+              onCancelExport={cancelExport}
+              lastExport={lastExport}
             />
           </div>
         </div>
@@ -764,7 +949,7 @@ export function Workspace() {
               <button
                 type="button"
                 disabled={!canDownload}
-                onClick={() => dispatch({ type: "open_export" })}
+                onClick={() => openExportDialog()}
                 className={`${mobileActionClasses} border border-line-strong bg-panel text-ink hover:bg-subtle`}
               >
                 Descargar
@@ -784,6 +969,24 @@ export function Workspace() {
       </nav>
 
       <LiveRegion key={revision} message={announcements[state.status]} />
+      <ExportDialog
+        open={exportOpen}
+        exporting={state.status === "exporting"}
+        progress={state.status === "exporting" ? state.progress : 0}
+        format={exportFormat}
+        size={exportSize}
+        quality={exportQuality}
+        source={image ? { width: image.width, height: image.height } : { width: 800, height: 1000 }}
+        maxEdge={config.limits.exportMaxEdge}
+        error={exportError}
+        onFormatChange={setExportFormat}
+        onSizeChange={setExportSize}
+        onQualityChange={setExportQuality}
+        onClose={closeExportDialog}
+        onConfirm={startExport}
+        onRetry={startExport}
+        onUse2048={use2048Export}
+      />
       <Dialog
         open={state.status === "unsaved"}
         title="¿Salir sin descargar?"
