@@ -2,15 +2,17 @@ export interface LiveRegionProps {
   /** Mensaje corto que se anuncia cuando cambia. */
   readonly message: string;
   readonly politeness?: "polite" | "assertive";
+  /** Identificador estable para auditorías y pruebas de accesibilidad. */
+  readonly id?: string;
 }
 
 /**
- * Región viva silenciosa. El padre la remonta con `key` cuando cambia el estado,
- * de modo que el anuncio se produce sin estado interno ni efectos en cascada.
+ * Región viva silenciosa. El mensaje debe cambiar solo cuando haya algo nuevo
+ * que anunciar; el elemento no se remonta para no repetir anuncios.
  */
-export function LiveRegion({ message, politeness = "polite" }: LiveRegionProps) {
+export function LiveRegion({ message, politeness = "polite", id }: LiveRegionProps) {
   return (
-    <p role="status" aria-live={politeness} aria-atomic="true" className="sr-only">
+    <p id={id} role="status" aria-live={politeness} aria-atomic="true" className="sr-only">
       {message}
     </p>
   );

@@ -52,14 +52,29 @@ export const processingStages: readonly ProcessingStage[] = [
   "done",
 ];
 
+/** Etiquetas visibles y anunciadas de las 5 etapas; nunca porcentajes. */
+export const stageLabels: Record<ProcessingStage, string> = {
+  checking: "Comprobando imagen",
+  uploading: "Subiendo la copia",
+  removing: "Quitando el fondo",
+  refining: "Refinando bordes",
+  done: "Listo",
+};
+
+export function stageIndex(stage: ProcessingStage): number {
+  return processingStages.indexOf(stage);
+}
+
 /** Archivo elegido que todavía no ha pasado la validación. */
 export interface PendingImage {
   readonly name: string;
   readonly bytes: number;
 }
 
+export type ProcessErrorCode = "processing_failed" | "timeout" | "server_error" | "network";
+
 export interface ProcessError {
-  readonly code: "processing_failed" | "network";
+  readonly code: ProcessErrorCode;
   readonly requestId: string;
 }
 
@@ -112,7 +127,11 @@ export type WorkspaceEvent =
   | { readonly type: "processing_slow" }
   | { readonly type: "processing_succeeded" }
   | { readonly type: "processing_cancelled" }
-  | { readonly type: "processing_failed"; readonly requestId: string }
+  | {
+      readonly type: "processing_failed";
+      readonly requestId: string;
+      readonly code?: ProcessErrorCode;
+    }
   | { readonly type: "rate_limited"; readonly retryAt: number }
   | { readonly type: "retry" }
   | { readonly type: "edit" }
@@ -147,6 +166,19 @@ export class InvalidTransitionError extends Error {
 
 export function isOnlineState(state: WorkspaceState): state is OnlineState {
   return state.status !== "offline" && state.status !== "unsaved";
+}
+
+/** Desenvuelve las pausas transversales (`offline`/`unsaved`) para la UI. */
+export function visibleState(state: WorkspaceState): OnlineState {
+  if (state.status === "offline" || state.status === "unsaved") {
+    return state.returnTo;
+  }
+  return state;
+}
+
+/** Hay cambios de composición sin descargar, incluso mientras está offline. */
+export function hasUnsavedChanges(state: WorkspaceState): boolean {
+  return isDirty(visibleState(state));
 }
 
 /** Estados desde los que se puede elegir un archivo nuevo sin perder trabajo. */
@@ -242,11 +274,50 @@ function fieldsFromDoc(
   };
 }
 
+const offlineDelegatedEvents: ReadonlySet<WorkspaceEvent["type"]> = new Set([
+  "validation_ok",
+  "validation_failed",
+  "edit",
+  "compare",
+  "back_to_edit",
+  "set_background",
+  "set_transform",
+  "undo",
+  "redo",
+  "open_export",
+  "export_progress",
+  "export_succeeded",
+  "export_cancelled",
+  "request_new_image",
+]);
+
 /**
  * Aplica un evento. Es total para eventos válidos y explícita para los inválidos:
  * nunca deja el estado en un limbo silencioso.
+ *
+ * Mientras está offline, los eventos locales de edición/exportación se
+ * delegan en `returnTo` y se reenvuelven en `offline`; solo salir a `idle` o
+ * abrir `unsaved` desenvuelve la pausa.
  */
 export function transition(state: WorkspaceState, event: WorkspaceEvent): WorkspaceState {
+  if (state.status === "offline" && offlineDelegatedEvents.has(event.type)) {
+    try {
+      const next = transition(state.returnTo, event);
+      if (next.status === "idle" || next.status === "unsaved") {
+        return next;
+      }
+      if (next.status === "offline") {
+        return next;
+      }
+      return { status: "offline", returnTo: next };
+    } catch (error) {
+      if (error instanceof InvalidTransitionError) {
+        throw new InvalidTransitionError("offline", event.type);
+      }
+      throw error;
+    }
+  }
+
   switch (event.type) {
     case "select_file": {
       if (canSelectFile(state)) {
@@ -322,7 +393,7 @@ export function transition(state: WorkspaceState, event: WorkspaceEvent): Worksp
         return {
           status: "error",
           image: state.image,
-          error: { code: "processing_failed", requestId: event.requestId },
+          error: { code: event.code ?? "processing_failed", requestId: event.requestId },
         };
       }
       break;

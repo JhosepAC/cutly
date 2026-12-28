@@ -119,7 +119,10 @@ Reglas:
 - El panel móvil cerrado lleva `inert`; al abrirse, el foco entra en el sheet y
   queda atrapado.
 - Al cerrar un diálogo o sheet, el foco vuelve al botón que lo abrió.
-- Al mostrar un error de archivo, el foco va al botón «Elegir otro», no al título.
+- Al mostrar un error de archivo, el foco va al botón «Elegir otra», no al título.
+- Al mostrar un error de procesamiento, el foco va a «Reintentar»
+  (`InlineError` con `focusAction`).
+- Al entrar en la comparación, el foco va al tirador (`#compare-range`).
 - Al cambiar de estado mediante el selector del prototipo, el foco va al control
   principal del estado (excepto `invalid` y `privacy`, que gestionan su propio
   foco).
@@ -131,9 +134,10 @@ Reglas:
 | `Tab` / `Shift+Tab`               | Avanzar/retroceder en el orden de foco                |
 | `Enter` / `Espacio`               | Activar botón, enlace, dropzone, tab, radio, checkbox |
 | `Escape`                          | Cerrar diálogo, bottom sheet o comparación            |
-| `←` / `→`                         | Tabs, sliders, tirador de comparación                 |
+| `←` / `→`                         | Tabs, sliders, tirador de comparación (±1)            |
 | `↑` / `↓`                         | Sliders (incremento/decremento)                       |
-| `Inicio` / `Fin`                  | Primer/último tab; extremo del slider                 |
+| `PageUp` / `PageDown`             | Tirador de comparación (±10)                          |
+| `Inicio` / `Fin`                  | Primer/último tab; extremo del slider (0 / 100)       |
 | `Ctrl/Cmd+V`                      | Pegar imagen desde el portapapeles en la landing      |
 | `Ctrl/Cmd+Z`                      | Deshacer cambio de fondo/encuadre                     |
 | `Ctrl/Cmd+Shift+Z` / `Ctrl/Cmd+Y` | Rehacer                                               |
@@ -160,8 +164,15 @@ No hay atajos de una sola tecla que interfieran con tecnologías de asistencia.
 
 ### 5.3 Sliders
 
-- `label` visible + `output` con el valor.
-- `aria-valuetext` en comparación («50 %») y calidad («90 %»).
+- `label` visible + `output` con el valor (`<output htmlFor="compare-range">` en
+  comparación).
+- `aria-valuetext` en comparación («50 %», valor exacto del tirador) y calidad
+  («90 %»); el de comparación se actualiza con cada cambio de valor.
+- El tirador de comparación tiene ayuda asociada con `aria-describedby`
+  («Usa las flechas izquierda y derecha para mover el tirador; Inicio y Fin lo
+  llevan a los extremos.») y recibe foco al entrar en `comparing`.
+- Teclado del tirador: flechas ±1, `PageUp`/`PageDown` ±10, `Inicio` 0, `Fin`
+  100, `Escape` vuelve al editor.
 - No hay gestos obligatorios: flechas y clic en la pista.
 
 ### 5.4 Diálogos y bottom sheet
@@ -175,37 +186,76 @@ No hay atajos de una sola tecla que interfieran con tecnologías de asistencia.
 
 ### 5.5 Comparación
 
-- El overlay está marcado `aria-hidden`; la información accesible vive en el
-  rango, las etiquetas «Antes/Después» y la descripción del stage.
+- El overlay y las leyendas visuales están marcados `aria-hidden`; la
+  información accesible vive en el rango, su etiqueta visible, el `<output>` y
+  la descripción del stage.
 - El rango es la fuente de verdad; el arrastre con puntero es una mejora.
-- La comparación no altera el historial ni la composición.
+- El rango expone `aria-valuetext` exacto («50 %») y `aria-describedby` con la
+  ayuda de teclado; `Escape` sale de la comparación.
+- La comparación no altera el historial ni la composición; el botón «Descargar
+  PNG» sigue disponible.
+
+### 5.6 Transparencia y estados
+
+- **Vista de transparencia:** botón con `aria-pressed` que alterna «Ver
+  transparencia» / «Ver fondo»; cambia la etiqueta y descripción del canvas
+  (`Vista de transparencia de …: recorte sobre fondo transparente…`) sin tocar
+  la composición. Solo aparece con fondo opaco y se reinicia al cambiar de
+  imagen o elegir fondo transparente.
+- **Progreso:** lista de 5 etapas con `aria-current="step"` en la actual; sin
+  `progressbar` ni porcentajes en el procesamiento. El aviso de proceso lento
+  añade texto, no solo color.
+- **Errores:** bloque `role="alert"` con título/cuerpo/acción y foco en
+  «Reintentar»; «Cambiar imagen» como salida; `<details>` «Detalles técnicos»
+  con causa, código y referencia.
+- **Límite temporal:** el botón de reintento está deshabilitado durante la
+  cuenta atrás y muestra el tiempo restante en texto; al terminar se habilita y
+  anuncia «Ya puedes reintentar.».
+- **Sin conexión:** banner con texto «Sigues dentro. Sin conexión.» y botón
+  «Reintentar conexión»; editar/exportar sigue disponible y las etapas de
+  procesamiento no avanzan.
+- **Estados vacíos:** «Aún no hay imagen» y la descripción de cómo empezar; sin
+  alertas ni canvas.
 
 ## 6. Mensajes y regiones vivas
 
-| Situación               | Anuncio                                                                   |
-| ----------------------- | ------------------------------------------------------------------------- |
-| Validando               | «Comprobando la imagen.»                                                  |
-| Lista                   | «Imagen lista. Pulsa Quitar fondo para continuar.»                        |
-| Procesando              | «Quitando el fondo. Etapa 3 de 5.»                                        |
-| Proceso largo           | «El recorte está tardando más de lo habitual. Puedes esperar o cancelar.» |
-| Resultado               | «Listo. El fondo está eliminado.»                                         |
-| Editor                  | «Editor de fondo. Elige un color, un degradado o una imagen.»             |
-| Comparación             | «Comparación antes y después. Usa las flechas para mover el tirador.»     |
-| Exportando              | «Preparando la descarga.»                                                 |
-| Descargado              | «Archivo descargado. El editor sigue disponible.»                         |
-| Error                   | «No se pudo completar el recorte. Puedes reintentar o cambiar de imagen.» |
-| Rate limit              | «Has alcanzado el límite temporal. Espera antes de reintentar.»           |
-| Sin conexión            | «Sin conexión. Puedes seguir editando y exportar el resultado actual.»    |
-| IA aplicada             | «Fondo generado por IA aplicado. Revísalo antes de descargar.»            |
-| Cambio deshecho/rehecho | «Cambio deshecho.» / «Cambio rehecho.»                                    |
+Implementación F13 (`announcementFor(state)` en `src/lib/state/announcements.ts`,
+renderizada en `#live-region`):
+
+| Situación               | Anuncio                                                                                       |
+| ----------------------- | --------------------------------------------------------------------------------------------- |
+| Inicio (`idle`)         | «Listo. Elige, arrastra o pega una imagen para empezar.»                                      |
+| Validando               | «Comprobando la imagen y corrigiendo la orientación.»                                         |
+| Archivo inválido        | «El archivo no es válido. Puedes elegir otro.»                                                |
+| Lista (`ready`)         | «Imagen validada y lista. Preview disponible.»                                                |
+| Procesando              | «Etapa n de 5: <etapa>. Puedes cancelar y conservar la imagen.»                               |
+| Proceso largo           | «Etapa n de 5: <etapa>. Está tardando un poco más de lo habitual; puedes esperar o cancelar.» |
+| Resultado               | «Resultado simulado. Puedes editar el fondo o descargar.»                                     |
+| Editor                  | «Editando el fondo de la composición simulada.»                                               |
+| Comparación             | «Comparando antes y después (simulado).»                                                      |
+| Exportando              | «Preparando la descarga. Componiendo la imagen en tu navegador.»                              |
+| Descargado              | «Descarga completada. El archivo está en tu dispositivo.»                                     |
+| Error                   | «El recorte no terminó. <título> <cuerpo>»                                                    |
+| Rate limit              | «Límite temporal activo. Espera antes de reintentar.»                                         |
+| Sin conexión            | «Sin conexión. Puedes seguir con lo que ya tienes.»                                           |
+| Cambios sin descargar   | «Diálogo de cambios sin descargar.»                                                           |
+| IA aplicada             | «Fondo generado por IA aplicado. Revísalo antes de descargar.»                                |
+| Cambio deshecho/rehecho | «Cambio deshecho.» / «Cambio rehecho.»                                                        |
 
 Reglas:
 
-- `#live-region` es `aria-live="polite"` y `aria-atomic="true"`.
-- Los toasts usan `role="status"` implícito por la región y no roban foco.
-- Los errores usan `role="alert"` en el bloque correspondiente.
-- No se anuncian cambios en cada píxel del slider; solo el valor al soltar o
-  cuando el usuario lo consulta.
+- `#live-region` es un único nodo `role="status"` `aria-live="polite"`
+  `aria-atomic="true"` que no se remonta al cambiar de estado.
+- Los cambios de `export_progress` no generan un anuncio nuevo (solo el cambio
+  de estado visible).
+- Los toasts usan `role="status"` + `aria-live="polite"` y no roban foco;
+  incluyen «Conexión restablecida. El resultado sigue disponible.» y
+  «Exportación cancelada. Tu composición sigue aquí.».
+- Los errores usan `role="alert"` en el bloque correspondiente y el texto visible
+  coincide con el anunciado.
+- No se anuncian cambios en cada píxel del slider; el tirador no forma parte de
+  `#live-region`, su valor se lee por `aria-valuetext`/`<output>`.
+- Los anuncios de procesamiento y la región viva nunca contienen `%`.
 
 ## 7. Movimiento y timing
 

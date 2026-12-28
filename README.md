@@ -4,12 +4,13 @@ Aplicación web anónima para eliminar el fondo de imágenes con IA y reemplazar
 por colores, degradados, imágenes de una biblioteca, imágenes propias o fondos
 generados por IA.
 
-> **Estado: F00–F12 finalizadas.** El monorepo, la calidad de código, los tests,
+> **Estado: F00–F13 finalizadas.** El monorepo, la calidad de código, los tests,
 > el CI, la protección de `main`, el design system, el shell de aplicación, la
 > carga de imágenes, el BFF, el motor de eliminación de fondos con IA, el
 > refinado de alpha/despill, el editor de fondos y composición en canvas, los
-> fondos opcionales generados por IA y la exportación local PNG/JPG/WebP están
-> listos. En `/app` la selección, la
+> fondos opcionales generados por IA, la exportación local PNG/JPG/WebP y la
+> comparación, estados y recuperación de errores están listos. En `/app` la
+> selección, la
 > validación por magic bytes, la orientación EXIF, la preview y el downscale son
 > **reales y locales**; el BFF expone sesión anónima, CSRF, límites y proxy de
 > IA; el servicio de IA ejecuta `rembg`/ONNX Runtime con workers en procesos
@@ -23,8 +24,12 @@ generados por IA.
 > estático si fallan. La exportación (F12) es **real y 100 % local**: PNG con
 > alpha, JPG aplanado sobre fondo o blanco, WebP opcional, tamaños Original /
 > 2048 px / Alta (16 MP), calidad 70–100, nombre seguro, sin EXIF/XMP y
-> reducción automática ante límites de canvas Safari/iOS. La UI todavía no
-> consume el endpoint real de recorte.
+> reducción automática ante límites de canvas Safari/iOS. F13 refuerza la
+> comparación antes/después accesible, la vista de transparencia local, el
+> progreso por etapas sin porcentajes inventados, el mapeo de errores con
+> reintento, el modo sin conexión no bloqueante, la advertencia de cambios sin
+> exportar y los anuncios `aria-live`/toasts. La UI todavía no consume el
+> endpoint real de recorte.
 
 ## Alcance del producto
 
@@ -226,6 +231,48 @@ corregibles) y verifica usuario/modelo.
 - Detalle local en `docs/design/F12_EXPORTACION.md` y
   `docs/architecture/IMAGE_PROCESSING.md`.
 
+## Comparación, estados y recuperación (F13)
+
+- **Comparación accesible:** al entrar el foco va al tirador (`#compare-range`);
+  `aria-valuetext` exacto (`"50 %"`), `<output>` sincronizado, etiqueta visible y
+  ayuda con `aria-describedby`; teclado con flechas (±1), `PageUp`/`PageDown`
+  (±10), `Inicio` 0, `Fin` 100 y `Escape` para volver al editor. La comparación
+  no altera la composición ni el historial.
+- **Vista de transparencia local:** botón «Ver transparencia»/«Ver fondo» con
+  `aria-pressed`, checkerboard y alpha real en el canvas; es solo una vista
+  (exportar usa la composición real) y se reinicia al cambiar de imagen o con
+  fondo transparente.
+- **Progreso por etapas:** 5 etapas (`Comprobando imagen`, `Subiendo la copia`,
+  `Quitando el fondo`, `Refinando bordes`, `Listo`) con `aria-current="step"`,
+  aviso de proceso lento y cancelación que conserva la imagen. Sin porcentajes
+  ni barra de progreso en el procesamiento.
+- **Errores y reintento:** `ProcessErrorCode` (`processing_failed`, `timeout`,
+  `server_error`, `network`) con copy accionable sin culpar al usuario, mapeo
+  desde HTTP (`429`/`408`/`504`/`5xx`) y códigos BFF/IA, alerta con foco en
+  «Reintentar», «Cambiar imagen» y detalles técnicos plegados (causa, código y
+  referencia). El archivo sigue en memoria: reintentar no vuelve a subirlo.
+- **Límite temporal (429):** estado con cuenta atrás real, botón
+  «Reintentar en mm:ss» bloqueado hasta 0, «Ya puedes reintentar.» y
+  «Cambiar imagen».
+- **Sin conexión no bloqueante:** el estado base sigue visible/editable,
+  exportable y con las etapas de procesamiento congeladas; banner «Sigues
+  dentro. Sin conexión.» + «Reintentar conexión» y toast de reconexión.
+- **Cambios sin exportar:** `beforeunload` y el diálogo «¿Salir sin descargar?»
+  («Seguir editando» primaria / «Salir sin descargar») cuando hay cambios,
+  incluso en `offline`; exportar con éxito limpia la advertencia.
+- **Anuncios y toasts:** `#live-region` único (`role="status"`,
+  `aria-live="polite"`, `aria-atomic="true"`) que no se remonta; una frase por
+  estado visible, progreso por etapas sin `%` y sin reanunciar el progreso de
+  exportación. Toasts con `role="status"` que no roban foco.
+- **Estados vacíos y demo:** stage vacío con «Aún no hay imagen»; «Herramientas
+  de demo» añade «Forzar timeout», «Forzar error 5xx», «Forzar fallo de red» y
+  «Forzar límite (20 s)» con el mismo mapeo de fallos.
+- **Límites:** los E2E de 429 cubren la salida «Cambiar imagen» y el bloqueo de
+  la cuenta atrás (el reintento tras 20 s se prueba en unitarios con timers); la
+  regresión visual es determinista y adjunta capturas como artefactos, sin
+  baselines binarios.
+- Detalle local en `docs/design/F13_ESTADOS_RECUPERACION.md`.
+
 ## Calidad y CI
 
 - Hooks de Git: Husky ejecuta `lint-staged` antes de commit y `commitlint`
@@ -247,7 +294,9 @@ corregibles) y verifica usuario/modelo.
   [`docs/design/F10_EDITOR_FONDOS.md`](./docs/design/F10_EDITOR_FONDOS.md) con
   atajos, biblioteca/licencias y comportamiento móvil del editor,
   [`docs/design/F12_EXPORTACION.md`](./docs/design/F12_EXPORTACION.md) con
-  formatos, tamaños, límites, errores y pruebas de exportación, y
+  formatos, tamaños, límites, errores y pruebas de exportación,
+  [`docs/design/F13_ESTADOS_RECUPERACION.md`](./docs/design/F13_ESTADOS_RECUPERACION.md)
+  con comparación, estados, mapa de errores, recuperación y pruebas, y
   [`docs/product/AI_BACKGROUND_POLICY.md`](./docs/product/AI_BACKGROUND_POLICY.md)
   con la política de contenido, moderación, costo y límites de los fondos IA
   (F11), además del ADR local
@@ -263,18 +312,20 @@ corregibles) y verifica usuario/modelo.
 
 ## Próximo paso
 
-F12 completa la exportación y descarga local: diálogo accesible (formato, tamaño,
-calidad, resumen y aviso de metadatos), motor `runCompositionExport` con
-`OffscreenCanvas`/fallback DOM, PNG con alpha, JPG aplanado sobre fondo o
-blanco, WebP opcional, tamaños Original / 2048 px / Alta (16 MP) con límites
-4096 px y 16 MP, nombre seguro, sin EXIF/XMP, reducción automática Safari/iOS,
-descarga con object URL revocada, cancelación/progreso y errores accionables.
-Pruebas: 67 archivos / 522 tests unitarios y de componente (cobertura 92,07 %
-statements / 86,75 % branches / 93,35 % functions / 92,38 % lines), pruebas
-Python del servicio IA (204 passed, 1 skipped) y 42 E2E en Chromium (8 nuevos
-de exportación: PNG/JPG/WebP, cabeceras, píxeles, sin metadatos, error y
-reintento, límite Safari/iOS simulado, axe, móvil y rendimiento/memoria). La
-siguiente fase es F13 (comparación, estados y recuperación de errores).
+F13 completa la comparación y la recuperación de errores: slider antes/después
+accesible (foco, `aria-valuetext`, `<output>`, teclado y `Escape`), vista local
+de transparencia con alpha real, progreso por 5 etapas sin porcentajes
+inventados, `ProcessErrorCode` con copy accionable y mapeo HTTP/códigos BFF,
+límite 429 con cuenta atrás, offline no bloqueante con etapas congeladas y
+edición/exportación, advertencia `beforeunload`/diálogo de cambios sin
+exportar, `#live-region` estable con anuncios por estado, toasts y estados vacío
+y de reintento. Pruebas: 69 archivos / 551 tests unitarios y de componente
+(cobertura 92,18 % statements / 86,9 % branches / 93,65 % functions / 92,49 %
+lines), pruebas Python del servicio IA (204 passed, 1 skipped) y 49 E2E en
+Chromium (7 nuevos de estados/recuperación: errores y reintento, 429/archivo
+inválido, transparencia, auditoría `aria-live`/axe/teclado, `beforeunload`,
+offline y regresión visual determinista). La siguiente fase es F14
+(rendimiento, memoria y alta resolución).
 
 Para el detalle operativo (límites, errores, métricas, fallback y rollback) hay
 un runbook local en `docs/operations/AI_RUNBOOK.md` y el contrato interno en

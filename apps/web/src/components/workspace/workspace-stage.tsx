@@ -73,8 +73,11 @@ function WorkspaceStageView({
     setZoomImageId(image?.id);
     setZoom(100);
   }
+  const [transparentView, setTransparentView] = useState(false);
   const descriptionId = useId();
+  const compareHelpId = useId();
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const compareRef = useRef<HTMLInputElement>(null);
   const rendererRef = useRef<{
     readonly canvas: HTMLCanvasElement;
     readonly renderer: CompositionRenderer;
@@ -83,6 +86,20 @@ function WorkspaceStageView({
   const compositionBackground = background ?? transparentBackground;
   const compositionTransform = transform ?? DEFAULT_TRANSFORM;
   const showComposition = Boolean(image && (comparing || background !== undefined));
+
+  // La vista de transparencia es local: se reinicia al cambiar de imagen o
+  // cuando el fondo real ya es transparente.
+  const transparencyKey = `${image?.id ?? "none"}:${
+    compositionBackground.kind === "transparent" ? "transparent" : "opaque"
+  }`;
+  const [trackedTransparencyKey, setTrackedTransparencyKey] = useState(transparencyKey);
+  if (trackedTransparencyKey !== transparencyKey) {
+    setTrackedTransparencyKey(transparencyKey);
+    setTransparentView(false);
+  }
+  const canPreviewTransparency = showComposition && compositionBackground.kind !== "transparent";
+  const transparencyActive = canPreviewTransparency && transparentView;
+  const renderedBackground = transparencyActive ? transparentBackground : compositionBackground;
 
   const backgroundImage = layers.backgroundImage;
   const subjectLayer = layers.subject;
@@ -101,7 +118,7 @@ function WorkspaceStageView({
     entry.renderer.render({
       width: COMPOSITION_WIDTH,
       height: COMPOSITION_HEIGHT,
-      background: compositionBackground,
+      background: renderedBackground,
       backgroundImage,
       subject: subjectLayer,
       geometry: image ? createGeometry({ width: image.width, height: image.height }) : undefined,
@@ -112,12 +129,18 @@ function WorkspaceStageView({
     // El canvas se remonta al entrar y salir de la comparación: hay que
     // redibujar sobre el nuevo elemento aunque la composición no cambie.
     comparing,
-    compositionBackground,
+    renderedBackground,
     compositionTransform,
     backgroundImage,
     subjectLayer,
     image,
   ]);
+
+  useEffect(() => {
+    if (comparing) {
+      compareRef.current?.focus();
+    }
+  }, [comparing]);
 
   useEffect(() => {
     return () => {
@@ -127,43 +150,69 @@ function WorkspaceStageView({
   }, []);
 
   const canvasLabel = image
-    ? `Composición de ${image.name}: fondo ${backgroundLabel(compositionBackground)}, escala ${Math.round(
-        compositionTransform.scale * 100,
-      )} %, rotación ${Math.round(compositionTransform.rotation)}°${
-        compositionTransform.flipX ? ", volteado horizontalmente" : ""
-      }`
+    ? transparencyActive
+      ? `Vista de transparencia de ${image.name}: recorte sobre fondo transparente, escala ${Math.round(
+          compositionTransform.scale * 100,
+        )} %, rotación ${Math.round(compositionTransform.rotation)}°${
+          compositionTransform.flipX ? ", volteado horizontalmente" : ""
+        }`
+      : `Composición de ${image.name}: fondo ${backgroundLabel(compositionBackground)}, escala ${Math.round(
+          compositionTransform.scale * 100,
+        )} %, rotación ${Math.round(compositionTransform.rotation)}°${
+          compositionTransform.flipX ? ", volteado horizontalmente" : ""
+        }`
     : "Composición vacía";
   const description = image
-    ? `Vista previa de la composición en canvas con la imagen ${image.name} (${formatDimensions(
-        image,
-      )}). Fondo: ${backgroundLabel(compositionBackground)}. Usa los controles de encuadre para ajustar escala, posición, rotación y volteo.`
+    ? transparencyActive
+      ? `Vista de transparencia del recorte de ${image.name} (${formatDimensions(
+          image,
+        )}). El fondo se oculta solo en esta vista; la composición no cambia.`
+      : `Vista previa de la composición en canvas con la imagen ${image.name} (${formatDimensions(
+          image,
+        )}). Fondo: ${backgroundLabel(compositionBackground)}. Usa los controles de encuadre para ajustar escala, posición, rotación y volteo.`
     : "Elige, arrastra o pega una imagen para ver la composición aquí.";
 
   const clampedZoom = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, zoom));
+
+  function updateSplit(value: number): void {
+    setSplit(Math.max(0, Math.min(100, Math.round(value))));
+  }
 
   return (
     <div className="space-y-3">
       {showComposition ? (
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-1">
-            <Button
-              size="icon"
-              variant="secondary"
-              aria-label="Reducir zoom"
-              disabled={clampedZoom <= ZOOM_MIN}
-              onClick={() => setZoom((value) => Math.max(ZOOM_MIN, value - ZOOM_STEP))}
-            >
-              <span aria-hidden="true">−</span>
-            </Button>
-            <Button
-              size="icon"
-              variant="secondary"
-              aria-label="Aumentar zoom"
-              disabled={clampedZoom >= ZOOM_MAX}
-              onClick={() => setZoom((value) => Math.min(ZOOM_MAX, value + ZOOM_STEP))}
-            >
-              <span aria-hidden="true">+</span>
-            </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-1">
+              <Button
+                size="icon"
+                variant="secondary"
+                aria-label="Reducir zoom"
+                disabled={clampedZoom <= ZOOM_MIN}
+                onClick={() => setZoom((value) => Math.max(ZOOM_MIN, value - ZOOM_STEP))}
+              >
+                <span aria-hidden="true">−</span>
+              </Button>
+              <Button
+                size="icon"
+                variant="secondary"
+                aria-label="Aumentar zoom"
+                disabled={clampedZoom >= ZOOM_MAX}
+                onClick={() => setZoom((value) => Math.min(ZOOM_MAX, value + ZOOM_STEP))}
+              >
+                <span aria-hidden="true">+</span>
+              </Button>
+            </div>
+            {canPreviewTransparency ? (
+              <Button
+                size="compact"
+                variant={transparencyActive ? "primary" : "secondary"}
+                aria-pressed={transparencyActive}
+                onClick={() => setTransparentView((value) => !value)}
+              >
+                {transparencyActive ? "Ver fondo" : "Ver transparencia"}
+              </Button>
+            ) : null}
           </div>
           <label className="flex min-h-11 min-w-0 flex-1 items-center gap-2 text-xs font-medium text-ink-secondary sm:max-w-xs">
             <span className="whitespace-nowrap">Zoom</span>
@@ -229,7 +278,12 @@ function WorkspaceStageView({
             )
           ) : (
             <div className="absolute inset-0 flex items-center justify-center p-6 text-center">
-              <p className="max-w-xs text-sm text-ink-secondary">{description}</p>
+              <div className="max-w-xs">
+                <p className="text-xs font-semibold tracking-[0.08em] text-link uppercase">
+                  Aún no hay imagen
+                </p>
+                <p className="mt-1 text-sm text-ink-secondary">{description}</p>
+              </div>
             </div>
           )}
         </div>
@@ -252,10 +306,19 @@ function WorkspaceStageView({
 
       {comparing ? (
         <div>
-          <label htmlFor="compare-range" className="text-sm font-medium text-ink">
-            Posición del tirador
-          </label>
+          <div className="flex items-center justify-between gap-2">
+            <label htmlFor="compare-range" className="text-sm font-medium text-ink">
+              Posición del tirador
+            </label>
+            <output
+              htmlFor="compare-range"
+              className="text-xs font-medium tabular-nums text-ink-secondary"
+            >
+              {split} %
+            </output>
+          </div>
           <input
+            ref={compareRef}
             id="compare-range"
             type="range"
             min={0}
@@ -263,18 +326,45 @@ function WorkspaceStageView({
             step={1}
             value={split}
             aria-valuetext={`${split} %`}
-            onChange={(event) => setSplit(Number(event.target.value))}
+            aria-describedby={compareHelpId}
+            onChange={(event) => updateSplit(Number(event.target.value))}
             onKeyDown={(event) => {
-              if (event.key === "Home") {
+              let next: number | null = null;
+              switch (event.key) {
+                case "ArrowLeft":
+                case "ArrowDown":
+                  next = split - 1;
+                  break;
+                case "ArrowRight":
+                case "ArrowUp":
+                  next = split + 1;
+                  break;
+                case "PageDown":
+                  next = split - 10;
+                  break;
+                case "PageUp":
+                  next = split + 10;
+                  break;
+                case "Home":
+                  next = 0;
+                  break;
+                case "End":
+                  next = 100;
+                  break;
+                default:
+                  break;
+              }
+              if (next !== null) {
                 event.preventDefault();
-                setSplit(0);
-              } else if (event.key === "End") {
-                event.preventDefault();
-                setSplit(100);
+                updateSplit(next);
               }
             }}
             className="mt-2 h-11 w-full cursor-pointer accent-[var(--color-action)]"
           />
+          <p id={compareHelpId} className="mt-1 text-xs text-ink-muted">
+            Usa las flechas izquierda y derecha para mover el tirador; Inicio y Fin lo llevan a los
+            extremos.
+          </p>
         </div>
       ) : null}
 

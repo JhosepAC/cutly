@@ -139,17 +139,22 @@ Regla: el mensaje nunca dice solo «Error». Siempre hay una salida.
 
 ### 5.3 Procesando
 
-| Elemento      | Copy                                                                                       |
-| ------------- | ------------------------------------------------------------------------------------------ |
-| Estado        | Quitando el fondo                                                                          |
-| Eyebrow       | Paso 01 de 02                                                                              |
-| Título        | Quitando el fondo                                                                          |
-| Cuerpo        | Trabajamos sobre una copia normalizada. El original no se modifica.                        |
-| Overlay       | Quitando el fondo — La IA está separando el sujeto. Puedes cancelar y conservar tu imagen. |
-| Etapas        | Comprobando imagen · Subiendo la copia · Quitando el fondo · Refinando bordes · Listo      |
-| Cancelar      | Cancelar y conservar la imagen                                                             |
-| Nota          | Puedes cambiar de pestaña; el estado se mantiene al volver.                                |
-| Proceso largo | Está tardando un poco más de lo habitual. Seguimos trabajando; puedes esperar o cancelar.  |
+| Elemento       | Copy                                                                                                                                              |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Estado         | Quitando el fondo                                                                                                                                 |
+| Eyebrow        | Paso 01 de 02                                                                                                                                     |
+| Título         | Quitando el fondo (simulado)                                                                                                                      |
+| Cuerpo         | Trabajamos sobre la copia normalizada. El recorte del sujeto sigue siendo una máscara simulada; el avance se muestra por etapas, sin porcentajes. |
+| Overlay        | Quitando el fondo — La IA está separando el sujeto. Puedes cancelar y conservar tu imagen.                                                        |
+| Etapas         | Comprobando imagen · Subiendo la copia · Quitando el fondo · Refinando bordes · Listo                                                             |
+| Anuncio        | Etapa n de 5: <etapa>. Puedes cancelar y conservar la imagen.                                                                                     |
+| Cancelar       | Cancelar y conservar la imagen                                                                                                                    |
+| Toast cancelar | Procesamiento cancelado. Tu imagen sigue aquí.                                                                                                    |
+| Nota           | Puedes cambiar de pestaña; el estado se mantiene al volver.                                                                                       |
+| Proceso largo  | Está tardando un poco más de lo habitual. Seguimos trabajando; puedes esperar o cancelar.                                                         |
+
+Sin porcentajes ni barra de progreso en el procesamiento: solo las 5 etapas y su
+etapa actual (`aria-current="step"`).
 
 ### 5.4 Resultado
 
@@ -198,17 +203,20 @@ Regla: el mensaje nunca dice solo «Error». Siempre hay una salida.
 
 ### 5.6 Comparación
 
-| Elemento   | Copy                                                                                        |
-| ---------- | ------------------------------------------------------------------------------------------- |
-| Estado     | Comparando antes / después                                                                  |
-| Eyebrow    | Comparación                                                                                 |
-| Título     | Antes / Después                                                                             |
-| Cuerpo     | Arrastra el tirador o usa las flechas del teclado. La comparación no altera la composición. |
-| Etiqueta   | Posición del tirador                                                                        |
-| Leyenda    | Antes · Después                                                                             |
-| Primaria   | Volver al editor                                                                            |
-| Secundaria | Descargar                                                                                   |
-| Caption    | Ver antes / después                                                                         |
+| Elemento      | Copy                                                                                                                                    |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| Estado        | Comparando antes / después                                                                                                              |
+| Eyebrow       | Comparación                                                                                                                             |
+| Título        | Antes / Después (simulado)                                                                                                              |
+| Cuerpo        | Arrastra el tirador o usa las flechas del teclado. El «después» todavía no es un recorte real; la comparación no altera la composición. |
+| Etiqueta      | Posición del tirador                                                                                                                    |
+| Valor         | 50 % (en `<output>` y `aria-valuetext`; 0 %–100 %)                                                                                      |
+| Ayuda         | Usa las flechas izquierda y derecha para mover el tirador; Inicio y Fin lo llevan a los extremos.                                       |
+| Leyenda       | Antes · Después (simulado)                                                                                                              |
+| Transparencia | Ver transparencia / Ver fondo (vista local, `aria-pressed`; binario)                                                                    |
+| Primaria      | Volver al editor                                                                                                                        |
+| Secundaria    | Descargar PNG                                                                                                                           |
+| Caption       | Ver antes / después                                                                                                                     |
 
 ### 5.7 Exportación
 
@@ -246,37 +254,45 @@ límite técnico.
 
 ### 6.1 Error de procesamiento
 
-| Elemento   | Copy                                                                                                           |
-| ---------- | -------------------------------------------------------------------------------------------------------------- |
-| Estado     | Error de procesamiento                                                                                         |
-| Título     | El recorte no terminó                                                                                          |
-| Cuerpo     | Hubo un problema temporal al procesar la imagen. Tu archivo sigue en memoria y no tienes que volver a subirlo. |
-| Primaria   | Reintentar                                                                                                     |
-| Secundaria | Cambiar imagen                                                                                                 |
-| Detalles   | Detalles técnicos — Error temporal del servicio. Referencia: req_8f2c…                                         |
-| Overlay    | No pudimos completar el recorte — La imagen sigue aquí. Reintenta o cambia de archivo sin volver a empezar.    |
+Cabecera común: Estado **Error de procesamiento**, título **El recorte no
+terminó**, acción primaria **Reintentar** (recibe el foco), secundaria
+**Cambiar imagen** y `<details>` «Detalles técnicos» con causa, `Código:
+<code>` y `Referencia: <requestId>`.
+
+| Código              | Título                          | Cuerpo                                                                                                 | Detalle técnico              |
+| ------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------ | ---------------------------- |
+| `processing_failed` | Hubo un problema temporal.      | Tu archivo sigue en memoria y no tienes que volver a subirlo.                                          | Error temporal del servicio. |
+| `timeout`           | El recorte tardó demasiado.     | Tu archivo sigue en memoria y puedes reintentar sin volver a subirlo.                                  | Tiempo de espera agotado.    |
+| `server_error`      | El servicio no está disponible. | Es un fallo temporal del servicio. Tu archivo sigue en memoria y no tienes que volver a subirlo.       | Error del servidor.          |
+| `network`           | No pudimos conectar.            | Revisa tu conexión e inténtalo de nuevo. Tu archivo sigue en memoria y no tienes que volver a subirlo. | Fallo de red.                |
+
+La copy nunca culpa al usuario ni dice «error tuyo»/«inválido» para fallos del
+servicio; «Tu archivo sigue en memoria…» aparece en los cuatro casos.
 
 ### 6.2 Límite temporal (429)
 
-| Elemento   | Copy                                                                                                                                 |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| Estado     | Límite temporal                                                                                                                      |
-| Título     | Espera un momento                                                                                                                    |
-| Cuerpo     | Has hecho varios recortes seguidos. Para cuidar el servicio, espera antes de reintentar. Puedes seguir editando el resultado actual. |
-| Cuenta     | Podrás reintentar en 01:59                                                                                                           |
-| Primaria   | Reintentar en 01:59 (deshabilitado hasta 0)                                                                                          |
-| Secundaria | Cambiar imagen                                                                                                                       |
-| Terciaria  | Seguir editando                                                                                                                      |
-| Overlay    | Has hecho varios recortes seguidos — Para cuidar el servicio, espera un momento. Tu resultado actual sigue disponible.               |
+| Elemento   | Copy                                                                                            |
+| ---------- | ----------------------------------------------------------------------------------------------- |
+| Estado     | Límite temporal                                                                                 |
+| Título     | Espera un momento                                                                               |
+| Cuerpo     | Se alcanzó el límite temporal de recortes. Para cuidar el servicio, espera antes de reintentar. |
+| Cuenta     | Podrás reintentar en 00:20 (formato `mm:ss`)                                                    |
+| Primaria   | Reintentar en 00:20 (deshabilitado hasta 0; luego «Reintentar»)                                 |
+| Disponible | Ya puedes reintentar.                                                                           |
+| Secundaria | Cambiar imagen                                                                                  |
 
 ### 6.3 Sin conexión
 
-| Elemento | Copy                                                                            |
-| -------- | ------------------------------------------------------------------------------- |
-| Estado   | Sin conexión                                                                    |
-| Banner   | **Sin conexión.** Puedes seguir editando y exportar el resultado que ya tienes. |
-| Acción   | Reintentar                                                                      |
-| Toast    | Conexión restablecida. El resultado sigue disponible.                           |
+| Elemento | Copy                                                                                           |
+| -------- | ---------------------------------------------------------------------------------------------- |
+| Estado   | Sin conexión                                                                                   |
+| Banner   | **Sigues dentro.** Sin conexión. Puedes seguir editando y exportar el resultado que ya tienes. |
+| Acción   | Reintentar conexión                                                                            |
+| Toast    | Conexión restablecida. El resultado sigue disponible.                                          |
+| Anuncio  | Sin conexión. Puedes seguir con lo que ya tienes.                                              |
+
+El estado base sigue visible y editable (no bloqueante): panel, stage y
+exportación permanecen disponibles; las etapas de procesamiento se congelan.
 
 ### 6.4 Cambios sin descargar
 
@@ -287,6 +303,10 @@ límite técnico.
 | Cuerpo     | Has ajustado el fondo o el encuadre. Si sales ahora, perderás esos cambios. Puedes seguir editando o descargar primero. |
 | Primaria   | Seguir editando                                                                                                         |
 | Secundaria | Salir sin descargar                                                                                                     |
+
+También se advierte en `beforeunload` del navegador cuando hay cambios sin
+exportar (incluido mientras se está sin conexión); exportar con éxito limpia la
+advertencia.
 
 La acción segura es la primaria. «Salir sin descargar» no se presenta como
 recomendada.
@@ -304,19 +324,22 @@ recomendada.
 
 ## 7. Toasts
 
-| Momento                | Copy                                                  | Tono    |
-| ---------------------- | ----------------------------------------------------- | ------- |
-| Imagen validada        | Imagen lista. Ya puedes quitar el fondo.              | info    |
-| Recorte terminado      | Listo. Elige un fondo o descarga el PNG.              | success |
-| Proceso cancelado      | Procesamiento cancelado. Tu imagen sigue aquí.        | info    |
-| Rate limit activo      | Espera 01:59 antes de reintentar.                     | info    |
-| Conexión restablecida  | Conexión restablecida. El resultado sigue disponible. | success |
-| Comparar sin resultado | Primero quita el fondo para comparar la imagen.       | info    |
-| Fondo IA aplicado      | Fondo generado por IA. Revísalo antes de descargar.   | success |
-| Descarga completada    | Descargado. ¿Quieres crear otra imagen?               | success |
-| Fondo propio aplicado  | Fondo aplicado. Se queda en tu navegador.             | success |
-| Legal pendiente        | Contenido legal y de licencias pendiente de F15.      | info    |
-| Demo reiniciada        | Demo reiniciada.                                      | info    |
+| Momento                | Copy                                                            | Tono    |
+| ---------------------- | --------------------------------------------------------------- | ------- |
+| Imagen validada        | Imagen lista. Ya puedes quitar el fondo.                        | info    |
+| Recorte terminado      | Listo. Elige un fondo o descarga el PNG.                        | success |
+| Proceso cancelado      | Procesamiento cancelado. Tu imagen sigue aquí.                  | info    |
+| Rate limit activo      | Espera 01:59 antes de reintentar.                               | info    |
+| Conexión restablecida  | Conexión restablecida. El resultado sigue disponible.           | success |
+| Comparar sin resultado | Primero quita el fondo para comparar la imagen.                 | info    |
+| Fondo IA aplicado      | Fondo generado por IA. Revísalo antes de descargar.             | success |
+| Descarga completada    | Descargado <filename>. (con aviso de reducción si aplica)       | success |
+| Exportación cancelada  | Exportación cancelada. Tu composición sigue aquí.               | info    |
+| Fondo propio aplicado  | Fondo aplicado. Se queda en tu navegador.                       | success |
+| Transición bloqueada   | Termina o cancela el proceso actual antes de cambiar de imagen. | info    |
+| Reconexión fallida     | No se pudo reanudar la conexión. Inténtalo de nuevo.            | info    |
+| Legal pendiente        | Contenido legal y de licencias pendiente de F15.                | info    |
+| Demo reiniciada        | Demo reiniciada.                                                | info    |
 
 ## 8. Etiquetas de acciones
 

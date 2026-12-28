@@ -70,6 +70,19 @@ describe("StatusBar and LiveRegion", () => {
     render(<LiveRegion message="El recorte falló" politeness="assertive" />);
     expect(screen.getByRole("status")).toHaveAttribute("aria-live", "assertive");
   });
+
+  it("exposes a stable id and updates its text without remounting", () => {
+    const { rerender } = render(<LiveRegion id="live-region" message="Primero" />);
+    const region = document.getElementById("live-region");
+    expect(region).toHaveAttribute("role", "status");
+    expect(region).toHaveAttribute("aria-live", "polite");
+    expect(region).toHaveAttribute("aria-atomic", "true");
+    expect(region).toHaveTextContent("Primero");
+
+    rerender(<LiveRegion id="live-region" message="Segundo" />);
+    expect(document.getElementById("live-region")).toBe(region);
+    expect(region).toHaveTextContent("Segundo");
+  });
 });
 
 describe("InlineError", () => {

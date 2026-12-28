@@ -1157,8 +1157,8 @@ experimental.
 | **Dependencias** | F10. |
 | **Trazabilidad** | FR-UI, FR-SYS. |
 | **Esfuerzo estimado** | 3–4 días ideales. |
-| **Estado** | Pendiente |
-| **Finalizada** | ⬜ No |
+| **Estado** | Finalizada |
+| **Finalizada** | ✅ Sí |
 
 **Descripción.** Se implementa el slider antes/después, la vista de transparencia,
 el progreso por etapas (validando, subiendo, eliminando fondo, refinando,
@@ -1167,13 +1167,13 @@ estados vacíos y anuncios para lectores de pantalla. No se muestra un porcentaj
 falso: se usan etapas e indicadores indeterminados.
 
 **Actividades**
-- [ ] Implementar comparación antes/después accesible (slider/teclado).
-- [ ] Implementar progreso por etapas y cancelación.
-- [ ] Mapear errores a mensajes accionables y reintento.
-- [ ] Añadir toasts y regiones `aria-live`.
-- [ ] Añadir advertencia de salida con cambios sin exportar.
-- [ ] Implementar estados vacíos y de reintento.
-- [ ] Cubrir la matriz de estados con tests.
+- [x] Implementar comparación antes/después accesible (slider/teclado).
+- [x] Implementar progreso por etapas y cancelación.
+- [x] Mapear errores a mensajes accionables y reintento.
+- [x] Añadir toasts y regiones `aria-live`.
+- [x] Añadir advertencia de salida con cambios sin exportar.
+- [x] Implementar estados vacíos y de reintento.
+- [x] Cubrir la matriz de estados con tests.
 
 **Entregables**
 - Componente de comparación y estados de progreso.
@@ -1181,11 +1181,11 @@ falso: se usan etapas e indicadores indeterminados.
 - Tests de estados, accesibilidad y E2E.
 
 **Criterios de aceptación**
-- [ ] Todos los estados tienen UI, copy y acción de recuperación.
-- [ ] El slider funciona con teclado y lector de pantalla.
-- [ ] Los errores no dejan la app bloqueada.
-- [ ] La advertencia de cambios sin exportar funciona.
-- [ ] No hay porcentajes de progreso inventados.
+- [x] Todos los estados tienen UI, copy y acción de recuperación.
+- [x] El slider funciona con teclado y lector de pantalla.
+- [x] Los errores no dejan la app bloqueada.
+- [x] La advertencia de cambios sin exportar funciona.
+- [x] No hay porcentajes de progreso inventados.
 
 **Pruebas necesarias**
 - Matriz de estados y transiciones.
@@ -1195,6 +1195,61 @@ falso: se usan etapas e indicadores indeterminados.
 
 **Observaciones.** La copia debe ser comprensible para usuarios no técnicos y
 evitar culpar al usuario.
+
+**Resultado de F13 (2026-12-27).** Comparación, estados y recuperación
+implementados en `apps/web` sin cambios en BFF, IA ni OpenAPI. Lógica pura en
+`src/lib/state/`: `machine.ts` añade `ProcessErrorCode` (`processing_failed`,
+`timeout`, `server_error`, `network`), `stageLabels`/`stageIndex`,
+`visibleState` y `hasUnsavedChanges`; en `offline` los eventos locales de
+edición/exportación se delegan en `returnTo` reenvolviéndose en `offline` (solo
+`idle`/`unsaved` desenvuelven la pausa; un evento inválido conserva
+`from: "offline"`). `error-messages.ts` centraliza la copy accionable sin
+culpar al usuario y normaliza fallos desde HTTP (`429`→límite; `408`/`504`→
+timeout; `≥500`→servidor; resto→genérico) y desde códigos BFF/IA
+(`RATE_LIMITED`/`BUDGET_EXCEEDED`→límite; `INFERENCE_TIMEOUT`→timeout;
+`MODEL_UNAVAILABLE`/`RESOURCE_EXHAUSTED`/`INVALID_OUTPUT`/`PROVIDER_ERROR`/
+`INTERNAL_ERROR`→servidor; resto→genérico). `announcements.ts` produce una frase
+por estado visible; `#live-region` es un único nodo `role="status"`
+`aria-live="polite"` `aria-atomic="true"` que no se remonta y no reanuncia el
+progreso de exportación. UI: `WorkspaceStage` enfoca el tirador al comparar,
+expone `aria-valuetext` exacto (`"50 %"`), `<output>` y ayuda con
+`aria-describedby`, admite flechas/PageUp/PageDown/Inicio/Fin/Escape y ofrece
+vista local de transparencia con `aria-pressed` («Ver transparencia»/«Ver
+fondo»), checkerboard y alpha real sin alterar la composición (se reinicia al
+cambiar de imagen o con fondo transparente); `WorkspacePanel` muestra las 5
+etapas (`Comprobando imagen`, `Subiendo la copia`, `Quitando el fondo`,
+`Refinando bordes`, `Listo`) sin porcentajes en el procesamiento, aviso de
+proceso lento y cancelación que conserva la imagen; errores con `role="alert"`,
+foco en «Reintentar», «Cambiar imagen» y `<details>` «Detalles técnicos»
+(corte, causa, código y `Referencia`); 429 con cuenta atrás real, reintento
+habilitado al llegar a 0 y «Cambiar imagen»; estado vacío con «Aún no hay
+imagen»; `Workspace` muestra banner offline no bloqueante («Sigues dentro. Sin
+conexión.») con «Reintentar conexión» y toast de reconexión, congela las etapas
+de procesamiento sin conexión, advierte con `beforeunload` y diálogo «¿Salir sin
+descargar?» cuando `hasUnsavedChanges` (incluido offline), confirma la
+cancelación de exportación con toast y añade en «Herramientas de demo» los
+botones «Forzar timeout», «Forzar error 5xx», «Forzar fallo de red» y «Forzar
+límite (20 s)» usando el mismo mapeo de fallos. Pruebas: **69 archivos / 551
+tests** unitarios y de componente (cobertura **92,18 %** statements, **86,9 %**
+branches, **93,65 %** functions, **92,49 %** lines; nuevos
+`error-messages.test.ts` y `announcements.test.ts`, y ampliación de
+`machine.test.ts`, `workspace.test.tsx`, `workspace-panel.test.tsx` y
+`ui.test.tsx`); E2E **49 passed** en Chromium con **7 nuevos** en
+`e2e/states.spec.ts` (errores timeout/5xx/red/genérico + reintento; archivo
+inválido y 429; transparencia con alpha real y exportación con el fondo real;
+auditoría `aria-live` con `MutationObserver`, teclado del slider, axe WCAG 2.1
+A/AA y Escape; `beforeunload` + diálogo de salida; offline no bloqueante con
+etapas congeladas, edición/exportación y toast; regresión visual determinista
+de estados con capturas adjuntas como artefactos); `shell.spec.ts` actualizado
+con `exact: true` para «Forzar error». Docs locales: nuevo
+`docs/design/F13_ESTADOS_RECUPERACION.md`; `IMAGE_PROCESSING`,
+`TESTING_STRATEGY` e índice actualizados; `design/STATE_MACHINE.md`,
+`MICROCOPY.md` y `ACCESSIBILITY_ANNOTATIONS.md` versionados actualizados.
+Limitaciones: E2E de 429 no espera 20 s reales (el reintento tras la cuenta
+atrás está cubierto en unitarios con timers falsos); los E2E de fallos usan las
+herramientas de demo con el mismo mapeo; sin baselines binarios de imagen (la
+regresión visual es determinista y adjunta capturas); sin dispositivos
+Safari/iOS reales en local; el recorte del sujeto sigue siendo simulado.
 
 ---
 

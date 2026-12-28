@@ -1,17 +1,12 @@
 import { cn } from "@/lib/cn";
-import { processingStages, type ProcessingStage } from "@/lib/state/machine";
+import {
+  processingStages,
+  stageIndex,
+  stageLabels,
+  type ProcessingStage,
+} from "@/lib/state/machine";
 
-export const stageLabels: Record<ProcessingStage, string> = {
-  checking: "Comprobando imagen",
-  uploading: "Subiendo la copia",
-  removing: "Quitando el fondo",
-  refining: "Refinando bordes",
-  done: "Listo",
-};
-
-export function stageIndex(stage: ProcessingStage): number {
-  return processingStages.indexOf(stage);
-}
+export { stageIndex, stageLabels } from "@/lib/state/machine";
 
 export interface StageListProps {
   readonly current: ProcessingStage;
