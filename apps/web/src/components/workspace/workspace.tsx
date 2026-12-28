@@ -21,6 +21,8 @@ import { analytics } from "@/lib/analytics";
 import { collectAiBackgroundIds, collectUploadIds } from "@/lib/composition/history";
 import type { LayerImage } from "@/lib/composition/renderer";
 import { createGeometry, resetTransform } from "@/lib/composition/transform";
+import { announcementFor } from "@/lib/state/announcements";
+import { processFailureFromHttpStatus } from "@/lib/state/error-messages";
 import {
   describeExportError,
   EXPORT_QUALITY_DEFAULT,
@@ -46,7 +48,9 @@ import {
   canSelectFile,
   canUndoHistory,
   hasComposition,
+  hasUnsavedChanges,
   processingStages,
+  visibleState,
   type Background,
   type SourceImage,
   type Transform,
@@ -76,31 +80,9 @@ const statusCopy: Record<
   unsaved: { label: "Cambios sin descargar", tone: "warning" },
 };
 
-const announcements: Record<WorkspaceState["status"], string> = {
-  idle: "Listo. Elige, arrastra o pega una imagen para empezar.",
-  validating: "Comprobando la imagen y corrigiendo la orientación.",
-  invalid: "El archivo no es válido. Puedes elegir otro.",
-  ready: "Imagen validada y lista. Preview disponible.",
-  processing: "Procesamiento simulado en curso. Puedes cancelar y conservar la imagen.",
-  result: "Resultado simulado. Puedes editar el fondo o descargar.",
-  editing: "Editando el fondo de la composición simulada.",
-  comparing: "Comparando antes y después (simulado).",
-  exporting: "Preparando la descarga. Componiendo la imagen en tu navegador.",
-  exported: "Descarga completada. El archivo está en tu dispositivo.",
-  error: "El recorte no terminó. Puedes reintentar.",
-  rateLimited: "Límite temporal activo. Espera antes de reintentar.",
-  offline: "Sin conexión. Puedes seguir con lo que ya tienes.",
-  unsaved: "Diálogo de cambios sin descargar.",
-};
-
-function visibleState(
-  state: WorkspaceState,
-): Exclude<WorkspaceState, { status: "offline" | "unsaved" }> {
-  return state.status === "offline" || state.status === "unsaved" ? state.returnTo : state;
-}
-
 export function Workspace() {
-  const { state, revision, lastRejected } = useWorkspace();
+  const { state, lastRejected } = useWorkspace();
+  const unsavedChanges = hasUnsavedChanges(state);
   const { config, status: configStatus } = useAppConfig();
   const [toast, setToast] = useState<string | null>(null);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
@@ -197,9 +179,15 @@ export function Workspace() {
   const handleFile = useCallback(
     async (file: File) => {
       const current = workspaceStore.getSnapshot().state;
-      if (!canSelectFile(current)) {
+      if (!canSelectFile(visibleState(current))) {
         notify("Termina o cancela el proceso actual antes de cambiar de imagen.");
         return;
+      }
+      if (current.status === "offline") {
+        if (!workspaceStore.dispatch({ type: "go_online" })) {
+          notify("No se pudo reanudar la conexión. Inténtalo de nuevo.");
+          return;
+        }
       }
 
       abortRef.current?.abort();
@@ -267,7 +255,22 @@ export function Workspace() {
     [config.limits, notify],
   );
 
-  useImagePaste(handleFile, canSelectFile(state));
+  const base = visibleState(state);
+  useImagePaste(handleFile, canSelectFile(base));
+
+  useEffect(() => {
+    function onBeforeUnload(event: BeforeUnloadEvent) {
+      if (!unsavedChanges) {
+        return;
+      }
+      event.preventDefault();
+      event.returnValue = "";
+    }
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => {
+      window.removeEventListener("beforeunload", onBeforeUnload);
+    };
+  }, [unsavedChanges]);
 
   // Solo libera al volver a idle desde otro estado, no en el montaje inicial.
   useEffect(() => {
@@ -325,7 +328,6 @@ export function Workspace() {
 
   // Libera fondos propios que ya no referencia ningún punto del historial.
   useEffect(() => {
-    const base = state.status === "offline" || state.status === "unsaved" ? state.returnTo : state;
     const keep = hasComposition(base) ? collectUploadIds(base.history) : new Set<string>();
     const current = uploadedRef.current;
     const stale = Object.keys(current).filter((id) => !keep.has(id));
@@ -342,11 +344,10 @@ export function Workspace() {
     }
     uploadedRef.current = next;
     setUploadedBackgrounds(next);
-  }, [state, releaseUploadedAsset]);
+  }, [base, releaseUploadedAsset]);
 
   // Libera PNG generados que ya no referencia ningún punto del historial.
   useEffect(() => {
-    const base = state.status === "offline" || state.status === "unsaved" ? state.returnTo : state;
     const keep = hasComposition(base) ? collectAiBackgroundIds(base.history) : new Set<string>();
     const current = generatedRef.current;
     const stale = Object.keys(current).filter((id) => !keep.has(id));
@@ -363,11 +364,9 @@ export function Workspace() {
     }
     generatedRef.current = next;
     setGeneratedBackgrounds(next);
-  }, [state, releaseGeneratedAsset]);
+  }, [base, releaseGeneratedAsset]);
 
-  const compositionActive =
-    hasComposition(state) ||
-    ((state.status === "offline" || state.status === "unsaved") && hasComposition(state.returnTo));
+  const compositionActive = hasComposition(base);
 
   // Ajuste de estado durante el render (sin efectos): al salir de la composición
   // se cierra el sheet y al entrar en edición en móvil se abre una sola vez.
@@ -378,10 +377,10 @@ export function Workspace() {
       setSheetOpen(false);
     }
   }
-  const [trackedStatus, setTrackedStatus] = useState(state.status);
-  if (trackedStatus !== state.status) {
-    setTrackedStatus(state.status);
-    if ((state.status === "editing" || state.status === "exporting") && isMobile) {
+  const [trackedStatus, setTrackedStatus] = useState(base.status);
+  if (trackedStatus !== base.status) {
+    setTrackedStatus(base.status);
+    if ((base.status === "editing" || base.status === "exporting") && isMobile) {
       setSheetOpen(true);
     }
   }
@@ -407,17 +406,19 @@ export function Workspace() {
   }, []);
 
   const cancelExport = useCallback(() => {
-    if (workspaceStore.getSnapshot().state.status === "exporting") {
+    if (visibleState(workspaceStore.getSnapshot().state).status === "exporting") {
       exportAbortRef.current?.abort();
       exportAbortRef.current = null;
-      workspaceStore.dispatch({ type: "export_cancelled" });
+      if (workspaceStore.dispatch({ type: "export_cancelled" })) {
+        notify("Exportación cancelada. Tu composición sigue aquí.");
+      }
     }
     setExportOpen(false);
     setExportError(null);
-  }, []);
+  }, [notify]);
 
   const closeExportDialog = useCallback(() => {
-    if (workspaceStore.getSnapshot().state.status === "exporting") {
+    if (visibleState(workspaceStore.getSnapshot().state).status === "exporting") {
       cancelExport();
       return;
     }
@@ -426,7 +427,7 @@ export function Workspace() {
   }, [cancelExport]);
 
   const startExport = useCallback(() => {
-    const current = workspaceStore.getSnapshot().state;
+    const current = visibleState(workspaceStore.getSnapshot().state);
     if (
       current.status !== "result" &&
       current.status !== "editing" &&
@@ -438,6 +439,12 @@ export function Workspace() {
     setExportOpen(true);
     workspaceStore.dispatch({ type: "open_export" });
   }, []);
+
+  const reconnect = useCallback(() => {
+    if (workspaceStore.dispatch({ type: "go_online" })) {
+      notify("Conexión restablecida. El resultado sigue disponible.");
+    }
+  }, [notify]);
 
   const use2048Export = useCallback(() => {
     setExportSize("2048");
@@ -517,13 +524,15 @@ export function Workspace() {
           target.isContentEditable),
       );
 
+      const current = workspaceStore.getSnapshot().state;
+
       if (event.key === "Escape") {
         if (sheetOpen) {
           event.preventDefault();
           setSheetOpen(false);
           return;
         }
-        if (state.status === "comparing") {
+        if (visibleState(current).status === "comparing") {
           event.preventDefault();
           dispatch({ type: "back_to_edit" });
         }
@@ -534,31 +543,31 @@ export function Workspace() {
         return;
       }
 
-      const current = workspaceStore.getSnapshot().state;
+      const visible = visibleState(current);
       const mod = event.metaKey || event.ctrlKey;
       const key = event.key.toLowerCase();
 
       if (mod && key === "z") {
         if (event.shiftKey) {
-          if (canRedoHistory(current)) {
+          if (canRedoHistory(visible)) {
             event.preventDefault();
             dispatch({ type: "redo" });
           }
-        } else if (canUndoHistory(current)) {
+        } else if (canUndoHistory(visible)) {
           event.preventDefault();
           dispatch({ type: "undo" });
         }
         return;
       }
       if (mod && key === "y") {
-        if (canRedoHistory(current)) {
+        if (canRedoHistory(visible)) {
           event.preventDefault();
           dispatch({ type: "redo" });
         }
         return;
       }
       if (event.altKey && key === "r") {
-        const comp = hasComposition(current) ? current : undefined;
+        const comp = hasComposition(visible) ? visible : undefined;
         if (comp && (comp.status === "editing" || comp.status === "result")) {
           event.preventDefault();
           dispatch({
@@ -572,9 +581,9 @@ export function Workspace() {
       }
       if (mod && key === "e") {
         if (
-          current.status === "result" ||
-          current.status === "editing" ||
-          current.status === "exported"
+          visible.status === "result" ||
+          visible.status === "editing" ||
+          visible.status === "exported"
         ) {
           event.preventDefault();
           openExportDialog();
@@ -640,7 +649,6 @@ export function Workspace() {
     }
   }, [state.status]);
 
-  const base = visibleState(state);
   const image = "image" in base ? base.image : undefined;
   const background = "background" in base ? base.background : undefined;
   const transform = "transform" in base ? base.transform : undefined;
@@ -684,7 +692,7 @@ export function Workspace() {
   ]);
 
   useEffect(() => {
-    if (state.status !== "exporting") {
+    if (base.status !== "exporting") {
       return;
     }
     const input = exportInputRef.current;
@@ -751,10 +759,10 @@ export function Workspace() {
       active = false;
       controller.abort();
     };
-  }, [state.status, notify]);
+  }, [base.status, notify]);
 
   function openFondoSheet() {
-    const current = workspaceStore.getSnapshot().state;
+    const current = visibleState(workspaceStore.getSnapshot().state);
     if (hasComposition(current)) {
       if (current.status === "result" || current.status === "exported") {
         dispatch({ type: "edit" });
@@ -783,14 +791,15 @@ export function Workspace() {
       <h1 className="sr-only">Editor de Cutly</h1>
       <div className="mx-auto w-full max-w-[var(--container-max)] px-[var(--container-pad)] pt-6">
         <div className="flex flex-wrap items-center gap-2 rounded-[var(--radius-md)] border border-line bg-subtle p-3 text-sm text-ink-secondary">
+          <Badge tone="brand">F13</Badge>
           <Badge tone="brand">F12</Badge>
           <Badge tone="brand">F10</Badge>
           <Badge tone="brand">F06</Badge>
           <p className="min-w-0 flex-1">
             Carga, validación, orientación EXIF y preview son reales y locales (F06). El editor de
-            fondos y la composición en canvas funcionan en tiempo real (F10) y la exportación local
-            PNG, JPG o WebP está disponible (F12); el recorte del sujeto sigue siendo una máscara
-            simulada.
+            fondos y la composición en canvas funcionan en tiempo real (F10), la exportación local
+            PNG, JPG o WebP está disponible (F12) y la comparación, los estados y la recuperación de
+            errores se refuerzan en F13; el recorte del sujeto sigue siendo una máscara simulada.
           </p>
           <Badge tone={configStatus === "error" ? "warning" : "neutral"}>
             Config {configStatus === "loading" ? "cargando" : config.version}
@@ -812,9 +821,7 @@ export function Workspace() {
           <Button
             size="compact"
             variant="secondary"
-            disabled={
-              state.status !== "result" && state.status !== "editing" && state.status !== "exported"
-            }
+            disabled={!canDownload}
             onClick={() => {
               analytics.track({ name: "cta_click", props: { id: "download" } });
               openExportDialog();
@@ -827,15 +834,11 @@ export function Workspace() {
         {state.status === "offline" ? (
           <div className="mt-4 flex flex-wrap items-center gap-3 rounded-[var(--radius-md)] border border-line bg-warning-bg p-3 text-sm text-warning">
             <p className="min-w-0 flex-1">
-              <strong>Sin conexión.</strong> Puedes seguir editando y exportar el resultado que ya
-              tienes.
+              <strong>Sigues dentro</strong>. Sin conexión. Puedes seguir editando y exportar el
+              resultado que ya tienes.
             </p>
-            <Button
-              size="compact"
-              variant="secondary"
-              onClick={() => dispatch({ type: "go_online" })}
-            >
-              Reintentar
+            <Button size="compact" variant="secondary" onClick={reconnect}>
+              Reintentar conexión
             </Button>
           </div>
         ) : null}
@@ -888,8 +891,8 @@ export function Workspace() {
               </button>
             </div>
             <WorkspacePanel
-              key={state.status}
-              state={state}
+              key={base.status}
+              state={base}
               config={config}
               dispatch={dispatch}
               notify={notify}
@@ -968,11 +971,11 @@ export function Workspace() {
         </div>
       </nav>
 
-      <LiveRegion key={revision} message={announcements[state.status]} />
+      <LiveRegion id="live-region" message={announcementFor(state)} />
       <ExportDialog
         open={exportOpen}
-        exporting={state.status === "exporting"}
-        progress={state.status === "exporting" ? state.progress : 0}
+        exporting={base.status === "exporting"}
+        progress={base.status === "exporting" ? base.progress : 0}
         format={exportFormat}
         size={exportSize}
         quality={exportQuality}
@@ -1047,6 +1050,15 @@ function DemoTools({
   const canGoOffline = state.status !== "offline" && state.status !== "unsaved";
   const isProcessing = state.status === "processing";
 
+  function simulateHttpFailure(status: number, requestId: string) {
+    const failure = processFailureFromHttpStatus(status);
+    if (failure.kind === "rate_limited") {
+      dispatch({ type: "rate_limited", retryAt: Date.now() + 20_000 });
+      return;
+    }
+    dispatch({ type: "processing_failed", code: failure.code, requestId });
+  }
+
   return (
     <details className="mt-8 rounded-[var(--radius-md)] border border-dashed border-line-strong bg-panel p-4 text-sm">
       <summary className="min-h-11 cursor-pointer content-center font-semibold text-ink">
@@ -1086,7 +1098,37 @@ function DemoTools({
               size="compact"
               variant="secondary"
               disabled={!isProcessing}
-              onClick={() => dispatch({ type: "rate_limited", retryAt: Date.now() + 20_000 })}
+              onClick={() => simulateHttpFailure(504, "req_demo_timeout")}
+            >
+              Forzar timeout
+            </Button>
+            <Button
+              size="compact"
+              variant="secondary"
+              disabled={!isProcessing}
+              onClick={() => simulateHttpFailure(503, "req_demo_server")}
+            >
+              Forzar error 5xx
+            </Button>
+            <Button
+              size="compact"
+              variant="secondary"
+              disabled={!isProcessing}
+              onClick={() =>
+                dispatch({
+                  type: "processing_failed",
+                  code: "network",
+                  requestId: "req_demo_network",
+                })
+              }
+            >
+              Forzar fallo de red
+            </Button>
+            <Button
+              size="compact"
+              variant="secondary"
+              disabled={!isProcessing}
+              onClick={() => simulateHttpFailure(429, "req_demo_rate")}
             >
               Forzar límite (20 s)
             </Button>

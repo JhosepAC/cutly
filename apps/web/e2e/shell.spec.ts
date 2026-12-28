@@ -87,7 +87,7 @@ test("workspace error, rate limit and offline are simulated with exits", async (
   await expect(page.getByRole("heading", { name: "Tu imagen está lista" })).toBeVisible();
   await page.getByRole("button", { name: "Quitar fondo" }).click();
 
-  await page.getByRole("button", { name: "Forzar error" }).click();
+  await page.getByRole("button", { name: "Forzar error", exact: true }).click();
   await expect(page.getByRole("heading", { name: "El recorte no terminó" })).toBeVisible();
   await page.getByRole("button", { name: "Reintentar" }).click();
   await expect(page.getByRole("heading", { name: "Quitando el fondo (simulado)" })).toBeVisible();

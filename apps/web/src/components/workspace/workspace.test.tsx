@@ -262,6 +262,26 @@ describe("Workspace", () => {
     expect(activeImageAssetCount()).toBe(0);
   });
 
+  it("re-enables retry after the rate limit countdown and completes", async () => {
+    render(<Workspace />);
+    await pickFile();
+    fireEvent.click(screen.getByRole("button", { name: "Quitar fondo" }));
+    fireEvent.click(screen.getByRole("button", { name: "Forzar límite (20 s)" }));
+
+    const blocked = screen.getByRole("button", { name: /Reintentar en 00:20/ });
+    expect(blocked).toBeDisabled();
+    advance(20_000);
+    expect(screen.getByText("Ya puedes reintentar.")).toBeInTheDocument();
+    const retry = screen.getByRole("button", { name: "Reintentar" });
+    expect(retry).toBeEnabled();
+    fireEvent.click(retry);
+    expect(
+      screen.getByRole("heading", { name: "Quitando el fondo (simulado)" }),
+    ).toBeInTheDocument();
+    finishProcessing();
+    expect(screen.getByRole("heading", { name: "Resultado simulado" })).toBeInTheDocument();
+  });
+
   it("simulates and recovers from an offline state", async () => {
     render(<Workspace />);
     await goToResult();
@@ -574,6 +594,286 @@ describe("Workspace", () => {
     } finally {
       window.matchMedia = originalMatchMedia;
     }
+  });
+
+  it("keeps editing and exporting while offline and confirms reconnection", async () => {
+    render(<Workspace />);
+    await goToResult();
+    fireEvent.click(screen.getByRole("button", { name: "Editar fondo" }));
+    fireEvent.click(screen.getByRole("button", { name: "Lima" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Simular sin conexión" }));
+    expect(workspaceStore.getSnapshot().state).toMatchObject({
+      status: "offline",
+      returnTo: { status: "editing", background: { kind: "color", value: "#c6f24e" } },
+    });
+    expect(screen.getByText("Sigues dentro")).toBeInTheDocument();
+
+    // Editar y exportar sigue disponible sin conexión y conserva la composición.
+    fireEvent.click(screen.getByRole("button", { name: "Tinta" }));
+    expect(workspaceStore.getSnapshot().state).toMatchObject({
+      status: "offline",
+      returnTo: { status: "editing", background: { kind: "color", value: "#141b23" } },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Descargar PNG" }));
+    const dialog = screen.getByRole("dialog", { name: "Descargar imagen" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Descargar" }));
+    await finishExport();
+    expect(workspaceStore.getSnapshot().state).toMatchObject({
+      status: "offline",
+      returnTo: { status: "exported", dirty: false },
+    });
+    expect(triggerDownload).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar conexión" }));
+    expect(workspaceStore.getSnapshot().state.status).toBe("exported");
+    expect(screen.queryByText("Sigues dentro")).not.toBeInTheDocument();
+    expect(
+      screen.getByText("Conexión restablecida. El resultado sigue disponible."),
+    ).toBeInTheDocument();
+  });
+
+  it("freezes processing stages while offline and resumes after reconnecting", async () => {
+    render(<Workspace />);
+    await pickFile();
+    fireEvent.click(screen.getByRole("button", { name: "Quitar fondo" }));
+    expect(workspaceStore.getSnapshot().state).toMatchObject({
+      status: "processing",
+      stage: "checking",
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Simular sin conexión" }));
+    expect(workspaceStore.getSnapshot().state).toMatchObject({
+      status: "offline",
+      returnTo: { status: "processing", stage: "checking" },
+    });
+    expect(
+      screen.getByRole("heading", { name: "Quitando el fondo (simulado)" }),
+    ).toBeInTheDocument();
+    advance(10_000);
+    expect(workspaceStore.getSnapshot().state).toMatchObject({
+      status: "offline",
+      returnTo: { status: "processing", stage: "checking", longRunning: false },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar conexión" }));
+    expect(workspaceStore.getSnapshot().state).toMatchObject({
+      status: "processing",
+      stage: "checking",
+    });
+    finishProcessing();
+    expect(screen.getByRole("heading", { name: "Resultado simulado" })).toBeInTheDocument();
+  });
+
+  it("maps the demo timeout, 5xx and network shortcuts to actionable recovery", async () => {
+    render(<Workspace />);
+    expect(screen.getByRole("button", { name: "Forzar timeout" })).toBeDisabled();
+    const region = document.getElementById("live-region");
+
+    const cases = [
+      {
+        button: "Forzar timeout",
+        code: "timeout",
+        requestId: "req_demo_timeout",
+        title: "El recorte tardó demasiado.",
+      },
+      {
+        button: "Forzar error 5xx",
+        code: "server_error",
+        requestId: "req_demo_server",
+        title: "El servicio no está disponible.",
+      },
+      {
+        button: "Forzar fallo de red",
+        code: "network",
+        requestId: "req_demo_network",
+        title: "No pudimos conectar.",
+      },
+    ] as const;
+
+    for (const entry of cases) {
+      await pickFile();
+      fireEvent.click(screen.getByRole("button", { name: "Quitar fondo" }));
+      fireEvent.click(screen.getByRole("button", { name: entry.button }));
+
+      expect(screen.getByRole("heading", { name: "El recorte no terminó" })).toBeInTheDocument();
+      expect(screen.getByRole("alert")).toHaveTextContent(entry.title);
+      expect(screen.getByText(entry.requestId)).toBeInTheDocument();
+      expect(screen.getByText(entry.code)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Forzar timeout" })).toBeDisabled();
+      expect(document.getElementById("live-region")).toBe(region);
+      expect(region).toHaveTextContent(`El recorte no terminó. ${entry.title}`);
+
+      fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+      expect(
+        screen.getByRole("heading", { name: "Quitando el fondo (simulado)" }),
+      ).toBeInTheDocument();
+      finishProcessing();
+      expect(screen.getByRole("heading", { name: "Resultado simulado" })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Reiniciar demo" }));
+    }
+  });
+
+  it("refreshes the same live region through every stage without percentages", async () => {
+    render(<Workspace />);
+    const region = document.getElementById("live-region");
+    expect(region).not.toBeNull();
+    expect(region).toHaveAttribute("role", "status");
+    expect(region).toHaveAttribute("aria-live", "polite");
+    expect(region).toHaveAttribute("aria-atomic", "true");
+    expect(region).toHaveTextContent("Listo. Elige, arrastra o pega una imagen para empezar.");
+
+    await pickFile();
+    expect(document.getElementById("live-region")).toBe(region);
+    expect(region).toHaveTextContent("Imagen validada y lista. Preview disponible.");
+
+    fireEvent.click(screen.getByRole("button", { name: "Quitar fondo" }));
+    expect(region).toHaveTextContent("Etapa 1 de 5: Comprobando imagen.");
+    const stages = [
+      "Etapa 2 de 5: Subiendo la copia.",
+      "Etapa 3 de 5: Quitando el fondo.",
+      "Etapa 4 de 5: Refinando bordes.",
+      "Etapa 5 de 5: Listo.",
+    ] as const;
+    for (const expected of stages) {
+      advance(650);
+      expect(region).toHaveTextContent(expected);
+      expect(region?.textContent ?? "").not.toContain("%");
+    }
+    advance(550);
+    expect(region).toHaveTextContent("Resultado simulado. Puedes editar el fondo o descargar.");
+    expect(region?.textContent ?? "").not.toContain("%");
+    expect(document.getElementById("live-region")).toBe(region);
+  });
+
+  it("focuses the comparison slider and supports keyboard controls", async () => {
+    render(<Workspace />);
+    await goToResult();
+    fireEvent.click(screen.getByRole("button", { name: "Comparar antes / después" }));
+
+    const slider = screen.getByRole("slider", { name: "Posición del tirador" });
+    expect(slider).toHaveFocus();
+    expect(slider).toHaveAttribute("aria-valuetext", "50 %");
+    const helpId = slider.getAttribute("aria-describedby");
+    expect(helpId).toBeTruthy();
+    expect(document.getElementById(helpId ?? "")).toHaveTextContent(
+      "Usa las flechas izquierda y derecha para mover el tirador; Inicio y Fin lo llevan a los extremos.",
+    );
+    const output = document.querySelector('output[for="compare-range"]');
+    expect(output).toHaveTextContent("50 %");
+    expect(document.getElementById("live-region")).toHaveTextContent(
+      "Comparando antes y después (simulado).",
+    );
+
+    fireEvent.keyDown(slider, { key: "ArrowRight" });
+    expect(slider).toHaveValue("51");
+    expect(slider).toHaveAttribute("aria-valuetext", "51 %");
+    expect(output).toHaveTextContent("51 %");
+    fireEvent.keyDown(slider, { key: "PageUp" });
+    expect(slider).toHaveValue("61");
+    fireEvent.keyDown(slider, { key: "PageDown" });
+    fireEvent.keyDown(slider, { key: "ArrowLeft" });
+    expect(slider).toHaveValue("50");
+    fireEvent.keyDown(slider, { key: "Home" });
+    expect(slider).toHaveAttribute("aria-valuetext", "0 %");
+    fireEvent.keyDown(slider, { key: "End" });
+    expect(slider).toHaveAttribute("aria-valuetext", "100 %");
+
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(
+      screen.getByRole("heading", { name: "Editando el fondo (simulado)" }),
+    ).toBeInTheDocument();
+  });
+
+  it("toggles the local transparency view without changing the composition", async () => {
+    render(<Workspace />);
+    await goToResult();
+    fireEvent.click(screen.getByRole("button", { name: "Editar fondo" }));
+    fireEvent.click(screen.getByRole("button", { name: "Lima" }));
+
+    const toggle = screen.getByRole("button", { name: "Ver transparencia" });
+    expect(toggle).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(toggle);
+    expect(screen.getByRole("button", { name: "Ver fondo" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(
+      screen.getByRole("img", { name: /Vista de transparencia de retrato\.png/ }),
+    ).toBeInTheDocument();
+    expect(workspaceStore.getSnapshot().state).toMatchObject({
+      status: "editing",
+      background: { kind: "color", value: "#c6f24e" },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Ver fondo" }));
+    expect(
+      screen.getByRole("img", { name: /Composición de retrato\.png: fondo Color #C6F24E/ }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Sin fondo" }));
+    expect(screen.queryByRole("button", { name: "Ver transparencia" })).not.toBeInTheDocument();
+  });
+
+  it("warns on unload only when there are unsaved changes, including offline", async () => {
+    render(<Workspace />);
+    const unload = () => {
+      const event = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(unload()).toBe(false);
+
+    await goToResult();
+    expect(unload()).toBe(false);
+
+    fireEvent.click(screen.getByRole("button", { name: "Editar fondo" }));
+    fireEvent.click(screen.getByRole("button", { name: "Lima" }));
+    expect(unload()).toBe(true);
+
+    fireEvent.click(screen.getByRole("button", { name: "Simular sin conexión" }));
+    expect(unload()).toBe(true);
+
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar conexión" }));
+    expect(unload()).toBe(true);
+
+    fireEvent.click(screen.getByRole("button", { name: "Descargar PNG" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog", { name: "Descargar imagen" })).getByRole("button", {
+        name: "Descargar",
+      }),
+    );
+    await finishExport();
+    expect(workspaceStore.getSnapshot().state.status).toBe("exported");
+    expect(unload()).toBe(false);
+  });
+
+  it("confirms export cancellation with a toast and keeps the composition", async () => {
+    runCompositionExport.mockImplementationOnce(() => new Promise<ExportResult>(() => undefined));
+    render(<Workspace />);
+    await goToResult();
+    fireEvent.click(screen.getByRole("button", { name: "Editar fondo" }));
+    fireEvent.click(screen.getByRole("button", { name: "Lima" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Descargar PNG" }));
+    const dialog = screen.getByRole("dialog", { name: "Descargar imagen" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Descargar" }));
+    expect(workspaceStore.getSnapshot().state.status).toBe("exporting");
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancelar" }));
+    expect(workspaceStore.getSnapshot().state).toMatchObject({
+      status: "editing",
+      background: { kind: "color", value: "#c6f24e" },
+    });
+    expect(
+      screen.getByText("Exportación cancelada. Tu composición sigue aquí."),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Descargar imagen" })).not.toBeInTheDocument();
+
+    advance(4_000);
+    expect(
+      screen.queryByText("Exportación cancelada. Tu composición sigue aquí."),
+    ).not.toBeInTheDocument();
   });
 });
 

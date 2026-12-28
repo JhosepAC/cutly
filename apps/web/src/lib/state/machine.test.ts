@@ -3,12 +3,16 @@ import {
   canSelectFile,
   currentImage,
   hasImage,
+  hasUnsavedChanges,
   InvalidTransitionError,
   isDirty,
   isOnlineState,
   makeCompositionFields,
   processingStages,
+  stageIndex,
+  stageLabels,
   transition,
+  visibleState,
   type PendingImage,
   type WorkspaceState,
 } from "@/lib/state/machine";
@@ -128,6 +132,15 @@ describe("transition", () => {
       image,
       error: { code: "processing_failed", requestId: "req_1" },
     });
+    for (const code of ["processing_failed", "timeout", "server_error", "network"] as const) {
+      expect(
+        transition(processing, { type: "processing_failed", code, requestId: `req_${code}` }),
+      ).toEqual({
+        status: "error",
+        image,
+        error: { code, requestId: `req_${code}` },
+      });
+    }
     expect(transition(processing, { type: "rate_limited", retryAt: 1234 })).toEqual({
       status: "rateLimited",
       image,
@@ -317,6 +330,97 @@ describe("transition", () => {
       expect(invalidError.message).toContain("processing");
     }
   });
+
+  describe("offline delegation", () => {
+    it("delegates local editing and export events while keeping the offline pause", () => {
+      expect(transition(offline, { type: "edit" })).toMatchObject({
+        status: "offline",
+        returnTo: { status: "editing", image },
+      });
+      expect(transition(offline, { type: "compare" })).toMatchObject({
+        status: "offline",
+        returnTo: { status: "comparing", image },
+      });
+
+      const background = { kind: "color", value: "#c6f24e" } as const;
+      const edited = transition(offline, { type: "set_background", background });
+      expect(edited).toMatchObject({
+        status: "offline",
+        returnTo: { status: "editing", background, dirty: true },
+      });
+      if (edited.status !== "offline" || edited.returnTo.status !== "editing") {
+        expect.unreachable();
+      }
+      expect(edited.returnTo.history.past).toHaveLength(1);
+
+      const offlineExporting: WorkspaceState = {
+        status: "offline",
+        returnTo: { status: "exporting", ...composition, progress: 0 },
+      };
+      expect(transition(offlineExporting, { type: "export_progress", progress: 55 })).toMatchObject(
+        {
+          status: "offline",
+          returnTo: { status: "exporting", progress: 55 },
+        },
+      );
+      expect(transition(offlineExporting, { type: "export_cancelled" })).toMatchObject({
+        status: "offline",
+        returnTo: { status: "editing" },
+      });
+      expect(transition(offlineExporting, { type: "export_succeeded" })).toMatchObject({
+        status: "offline",
+        returnTo: { status: "exported", dirty: false },
+      });
+    });
+
+    it("delegates validation and leaving a composition", () => {
+      const offlineValidating: WorkspaceState = {
+        status: "offline",
+        returnTo: { status: "validating", file: pending },
+      };
+      expect(transition(offlineValidating, { type: "validation_ok", image })).toEqual({
+        status: "offline",
+        returnTo: { status: "ready", image },
+      });
+      expect(
+        transition(offlineValidating, { type: "validation_failed", reason: "format" }),
+      ).toEqual({
+        status: "offline",
+        returnTo: { status: "invalid", file: pending, reason: "format" },
+      });
+
+      expect(transition(offline, { type: "request_new_image" })).toEqual({ status: "idle" });
+
+      const dirtyOffline: WorkspaceState = {
+        status: "offline",
+        returnTo: { status: "editing", ...composition, dirty: true },
+      };
+      expect(transition(dirtyOffline, { type: "request_new_image" })).toEqual({
+        status: "unsaved",
+        returnTo: dirtyOffline.returnTo,
+      });
+    });
+
+    it("rejects events that must wait for a connection, keeping offline as the origin", () => {
+      for (const event of [
+        { type: "select_file", file: otherPending },
+        { type: "start_processing" },
+        { type: "processing_failed", requestId: "req_1" },
+        { type: "retry" },
+        { type: "confirm_leave" },
+        { type: "go_offline" },
+      ] as const) {
+        try {
+          transition(offline, event);
+          expect.unreachable();
+        } catch (cause) {
+          expect(cause).toBeInstanceOf(InvalidTransitionError);
+          expect((cause as InvalidTransitionError).from).toBe("offline");
+          expect((cause as InvalidTransitionError).event).toBe(event.type);
+        }
+      }
+    });
+  });
 });
 
 describe("state helpers", () => {
@@ -353,5 +457,41 @@ describe("state helpers", () => {
 
   it("keeps the five processing stages in order", () => {
     expect(processingStages).toEqual(["checking", "uploading", "removing", "refining", "done"]);
+    expect(processingStages.map(stageIndex)).toEqual([0, 1, 2, 3, 4]);
+    expect(processingStages.map((stage) => stageLabels[stage])).toEqual([
+      "Comprobando imagen",
+      "Subiendo la copia",
+      "Quitando el fondo",
+      "Refinando bordes",
+      "Listo",
+    ]);
+  });
+
+  it("unwraps visible states and reads unsaved changes through offline and unsaved", () => {
+    expect(visibleState(result)).toBe(result);
+    expect(visibleState(offline)).toBe(result);
+    expect(visibleState(unsaved)).toBe(editing);
+
+    expect(hasUnsavedChanges(result)).toBe(false);
+    expect(hasUnsavedChanges({ status: "editing", ...composition, dirty: true })).toBe(true);
+    expect(
+      hasUnsavedChanges({
+        status: "unsaved",
+        returnTo: { status: "editing", ...composition, dirty: true },
+      }),
+    ).toBe(true);
+    expect(
+      hasUnsavedChanges({
+        status: "offline",
+        returnTo: { status: "exported", ...composition, dirty: true },
+      }),
+    ).toBe(true);
+    expect(
+      hasUnsavedChanges({
+        status: "offline",
+        returnTo: { status: "exported", ...composition, dirty: false },
+      }),
+    ).toBe(false);
+    expect(hasUnsavedChanges(ready)).toBe(false);
   });
 });

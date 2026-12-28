@@ -179,7 +179,7 @@ describe("WorkspacePanel", () => {
     expect(
       screen.getByRole("heading", { name: "Quitando el fondo (simulado)" }),
     ).toBeInTheDocument();
-    expect(screen.getByText(/recorte real con IA llega en F08/)).toBeInTheDocument();
+    expect(screen.getByText(/máscara\s+simulada/)).toBeInTheDocument();
     expect(screen.getByText(/Está tardando un poco más/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Cancelar y conservar la imagen" }));
     expect(dispatch).toHaveBeenCalledWith({ type: "processing_cancelled" });
@@ -539,12 +539,64 @@ describe("WorkspacePanel", () => {
     expect(dispatch).toHaveBeenCalledWith({ type: "reset" });
   });
 
+  it("shows mapped copy and technical details for every processing error code", () => {
+    const cases = [
+      {
+        code: "processing_failed",
+        title: "Hubo un problema temporal.",
+        technical: "Error temporal del servicio.",
+      },
+      {
+        code: "timeout",
+        title: "El recorte tardó demasiado.",
+        technical: "Tiempo de espera agotado.",
+      },
+      {
+        code: "server_error",
+        title: "El servicio no está disponible.",
+        technical: "Error del servidor.",
+      },
+      {
+        code: "network",
+        title: "No pudimos conectar.",
+        technical: "Fallo de red.",
+      },
+    ] as const;
+
+    for (const entry of cases) {
+      const { dispatch, unmount } = renderPanel({
+        status: "error",
+        image,
+        error: { code: entry.code, requestId: `req_${entry.code}` },
+      });
+      expect(screen.getByRole("heading", { name: "El recorte no terminó" })).toBeInTheDocument();
+      expect(screen.getByRole("alert")).toHaveTextContent(entry.title);
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        /Tu archivo sigue en memoria y (no tienes que volver a subirlo|puedes reintentar sin volver a subirlo)/,
+      );
+      expect(
+        screen.getByText(
+          (_, element) =>
+            element?.tagName === "P" &&
+            element.textContent?.includes(entry.technical) === true &&
+            element.textContent.includes(`Código: ${entry.code}.`) &&
+            element.textContent.includes(`Referencia: req_${entry.code}`),
+        ),
+      ).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+      expect(dispatch).toHaveBeenCalledWith({ type: "retry" });
+      unmount();
+    }
+  });
+
   it("disables retry while the rate limit is active", () => {
     renderPanel({
       status: "rateLimited",
       image,
       retryAt: Date.now() + 20_000,
     });
+    expect(screen.getByText(/Se alcanzó el límite temporal de recortes/)).toBeInTheDocument();
+    expect(screen.queryByText(/Has hecho varios recortes/)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Reintentar en 00:(19|20)/ })).toBeDisabled();
   });
 
@@ -646,6 +698,7 @@ function createHistoryFields(background: Background) {
 describe("WorkspaceStage", () => {
   it("prompts for an image when idle", () => {
     render(<WorkspaceStage />);
+    expect(screen.getByText("Aún no hay imagen")).toBeInTheDocument();
     expect(
       screen.getAllByText("Elige, arrastra o pega una imagen para ver la composición aquí.").length,
     ).toBeGreaterThan(0);
@@ -690,15 +743,97 @@ describe("WorkspaceStage", () => {
       />,
     );
     const slider = screen.getByRole("slider", { name: "Posición del tirador" });
+    expect(slider).toHaveFocus();
+    expect(slider).toHaveAttribute("aria-valuetext", "50 %");
+    const helpId = slider.getAttribute("aria-describedby");
+    expect(helpId).toBeTruthy();
+    expect(document.getElementById(helpId ?? "")).toHaveTextContent(
+      "Usa las flechas izquierda y derecha para mover el tirador; Inicio y Fin lo llevan a los extremos.",
+    );
+    const output = document.querySelector('output[for="compare-range"]');
+    expect(output).toHaveTextContent("50 %");
+
+    fireEvent.keyDown(slider, { key: "ArrowRight" });
+    expect(slider).toHaveValue("51");
+    expect(slider).toHaveAttribute("aria-valuetext", "51 %");
+    expect(output).toHaveTextContent("51 %");
+    fireEvent.keyDown(slider, { key: "PageUp" });
+    expect(slider).toHaveValue("61");
+    fireEvent.keyDown(slider, { key: "PageDown" });
+    expect(slider).toHaveValue("51");
+    fireEvent.keyDown(slider, { key: "ArrowLeft" });
+    expect(slider).toHaveValue("50");
+
     fireEvent.change(slider, { target: { value: "80" } });
     expect(slider).toHaveValue("80");
+    expect(slider).toHaveAttribute("aria-valuetext", "80 %");
+    expect(output).toHaveTextContent("80 %");
     fireEvent.keyDown(slider, { key: "Home" });
     expect(slider).toHaveValue("0");
+    expect(slider).toHaveAttribute("aria-valuetext", "0 %");
     fireEvent.keyDown(slider, { key: "End" });
     expect(slider).toHaveValue("100");
+    expect(slider).toHaveAttribute("aria-valuetext", "100 %");
+    expect(output).toHaveTextContent("100 %");
     expect(screen.getByText("Antes")).toBeInTheDocument();
     expect(screen.getByText("Después (simulado)")).toBeInTheDocument();
     expect(screen.getByText("Recorte simulado")).toBeInTheDocument();
+  });
+
+  it("toggles the local transparency view without altering the composition", () => {
+    const { rerender } = render(
+      <WorkspaceStage image={image} background={{ kind: "color", value: "#c6f24e" }} />,
+    );
+    const toggle = screen.getByRole("button", { name: "Ver transparencia" });
+    expect(toggle).toHaveAttribute("aria-pressed", "false");
+
+    fireEvent.click(toggle);
+    expect(screen.getByRole("button", { name: "Ver fondo" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    const canvas = screen.getByRole("img", {
+      name: /Vista de transparencia de retrato-estudio.png/,
+    });
+    expect(canvas).toHaveAccessibleName(
+      /Vista de transparencia de retrato-estudio\.png: recorte sobre fondo transparente/,
+    );
+    expect(canvas).toHaveAccessibleDescription(
+      /Vista de transparencia del recorte de retrato-estudio\.png.*El fondo se oculta solo en esta vista; la composición no cambia\./,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Ver fondo" }));
+    expect(screen.getByRole("button", { name: "Ver transparencia" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    expect(
+      screen.getByRole("img", { name: /Composición de retrato-estudio.png/ }),
+    ).toBeInTheDocument();
+
+    // Cambiar a un fondo transparente o cambiar de imagen reinicia la vista local.
+    fireEvent.click(screen.getByRole("button", { name: "Ver transparencia" }));
+    rerender(<WorkspaceStage image={image} background={{ kind: "transparent" }} />);
+    expect(
+      screen.queryByRole("button", { name: /Ver (transparencia|fondo)/ }),
+    ).not.toBeInTheDocument();
+
+    rerender(<WorkspaceStage image={image} background={{ kind: "color", value: "#141b23" }} />);
+    expect(screen.getByRole("button", { name: "Ver transparencia" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Ver transparencia" }));
+    const otherImage = makeSourceImage({ name: "otra.png", width: 800, height: 600 });
+    rerender(
+      <WorkspaceStage image={otherImage} background={{ kind: "color", value: "#141b23" }} />,
+    );
+    expect(screen.getByRole("button", { name: "Ver transparencia" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    expect(screen.getByRole("img", { name: /Composición de otra.png/ })).toBeInTheDocument();
   });
 
   it("shows dimensions and format in the caption and formats countdowns", () => {

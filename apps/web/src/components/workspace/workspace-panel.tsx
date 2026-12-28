@@ -23,6 +23,7 @@ import {
   formatMegapixels,
 } from "@/lib/image/format";
 import { invalidMessage } from "@/lib/image/messages";
+import { processErrorCopy } from "@/lib/state/error-messages";
 import type { SourceImage, WorkspaceEvent, WorkspaceState } from "@/lib/state/machine";
 
 export interface WorkspacePanelProps {
@@ -97,8 +98,8 @@ export function WorkspacePanel({
         return (
           <PanelBody eyebrow="Paso 01 de 02" title="Empieza con una imagen">
             <p className="text-sm text-ink-secondary">
-              La carga, la validación y la preview ocurren en tu navegador. El recorte con IA llega
-              en la siguiente fase.
+              La carga, la validación y la preview ocurren en tu navegador. La composición y la
+              exportación también son locales; el recorte del sujeto usa una máscara simulada.
             </p>
             <div className="mt-4">
               <Dropzone
@@ -214,8 +215,8 @@ export function WorkspacePanel({
         return (
           <PanelBody eyebrow="Paso 01 de 02" title="Quitando el fondo (simulado)">
             <p className="text-sm text-ink-secondary">
-              Trabajamos sobre la copia normalizada. El recorte real con IA llega en F08; aquí solo
-              se simula el progreso.
+              Trabajamos sobre la copia normalizada. El recorte del sujeto sigue siendo una máscara
+              simulada; el avance se muestra por etapas, sin porcentajes.
             </p>
             <StageList current={state.stage} className="mt-5" />
             {state.longRunning ? (
@@ -411,15 +412,16 @@ export function WorkspacePanel({
           </PanelBody>
         );
 
-      case "error":
+      case "error": {
+        const copy = processErrorCopy(state.error);
         return (
           <PanelBody eyebrow="Error de procesamiento" title="El recorte no terminó">
             <InlineError
-              title="Hubo un problema temporal."
-              actionLabel="Reintentar"
+              title={copy.title}
+              actionLabel={copy.actionLabel}
               onAction={() => dispatch({ type: "retry" })}
             >
-              Tu archivo sigue en memoria y no tienes que volver a subirlo.
+              {copy.body}
             </InlineError>
             <Button
               className="mt-3"
@@ -434,17 +436,19 @@ export function WorkspacePanel({
                 Detalles técnicos
               </summary>
               <p className="mt-1">
-                Error temporal del servicio. Referencia: <code>{state.error.requestId}</code>
+                {copy.technical} Código: <code>{state.error.code}</code>. Referencia:{" "}
+                <code>{state.error.requestId}</code>
               </p>
             </details>
           </PanelBody>
         );
+      }
 
       case "rateLimited":
         return (
           <PanelBody eyebrow="Límite temporal" title="Espera un momento">
             <p className="text-sm text-ink-secondary">
-              Has hecho varios recortes seguidos. Para cuidar el servicio, espera antes de
+              Se alcanzó el límite temporal de recortes. Para cuidar el servicio, espera antes de
               reintentar.
             </p>
             <p className="mt-4 rounded-[var(--radius-md)] bg-warning-bg p-3 text-sm font-medium text-warning">
