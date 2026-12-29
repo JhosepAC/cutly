@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { getLibraryItem } from "@/lib/composition/library";
 import { transparentBackground, type Background } from "@/lib/composition/model";
 import {
+  disposeLayerImage,
   loadLayerImage,
   buildSimulatedCutout,
   type SimulatedSubject,
@@ -18,18 +19,24 @@ export function useLayerImage(
   const [state, setState] = useState<{ readonly key: string; readonly image: LayerImage } | null>(
     null,
   );
+  const currentRef = useRef<LayerImage | null>(null);
   const crossOrigin = options.crossOrigin ?? false;
+  const loadKey = url ? `${crossOrigin ? "cors" : "same"}:${url}` : undefined;
 
   useEffect(() => {
-    if (!url) {
+    if (!url || !loadKey) {
       return;
     }
     let cancelled = false;
     loadLayerImage(url, { crossOrigin }).then(
       (image) => {
-        if (!cancelled) {
-          setState({ key: url, image });
+        if (cancelled) {
+          disposeLayerImage(image);
+          return;
         }
+        disposeLayerImage(currentRef.current);
+        currentRef.current = image;
+        setState({ key: loadKey, image });
       },
       () => {
         if (!cancelled) {
@@ -39,10 +46,12 @@ export function useLayerImage(
     );
     return () => {
       cancelled = true;
+      disposeLayerImage(currentRef.current);
+      currentRef.current = null;
     };
-  }, [url, crossOrigin]);
+  }, [url, loadKey, crossOrigin]);
 
-  return state && state.key === url ? state.image : null;
+  return state && state.key === loadKey ? state.image : null;
 }
 
 /** Genera el recorte simulado con alpha para previsualizar la composición. */
@@ -53,27 +62,38 @@ export function useSimulatedSubject(
     readonly key: string;
     readonly layer: SimulatedSubject;
   } | null>(null);
-  const key = image ? `${image.id}:${image.previewUrl}` : undefined;
+  const currentRef = useRef<LayerImage | null>(null);
+  const previewUrl = image?.previewUrl;
+  const key = image && previewUrl ? `${image.id}:${previewUrl}` : undefined;
 
   useEffect(() => {
-    if (!image || !key) {
+    if (!key || !previewUrl) {
       return;
     }
     let cancelled = false;
-    loadLayerImage(image.previewUrl)
+    loadLayerImage(previewUrl)
       .then((layer) => {
         if (cancelled) {
+          disposeLayerImage(layer);
           return;
         }
         const source = layer.source;
+        let result: SimulatedSubject;
         if (typeof HTMLImageElement !== "undefined" && source instanceof HTMLImageElement) {
           const cutout = buildSimulatedCutout(source, key);
           if (cutout) {
-            setState({ key, layer: cutout });
-            return;
+            // El canvas ya contiene la imagen; liberamos la imagen base.
+            disposeLayerImage(layer);
+            result = cutout;
+          } else {
+            result = { source, width: layer.width, height: layer.height, key };
           }
+        } else {
+          result = { source, width: layer.width, height: layer.height, key };
         }
-        setState({ key, layer: { source, width: layer.width, height: layer.height, key } });
+        disposeLayerImage(currentRef.current);
+        currentRef.current = result;
+        setState({ key, layer: result });
       })
       .catch(() => {
         if (!cancelled) {
@@ -82,8 +102,10 @@ export function useSimulatedSubject(
       });
     return () => {
       cancelled = true;
+      disposeLayerImage(currentRef.current);
+      currentRef.current = null;
     };
-  }, [image, key]);
+  }, [key, previewUrl]);
 
   return state && state.key === key ? state.layer : null;
 }

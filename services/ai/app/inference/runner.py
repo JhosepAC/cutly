@@ -8,6 +8,8 @@ import logging
 import multiprocessing
 import queue
 import secrets
+import time
+from collections import deque
 from collections.abc import Callable
 from typing import Any, Protocol
 
@@ -32,12 +34,90 @@ _EMPTY = object()
 _CLOSED = object()
 
 
+class _AdmissionQueue:
+    """Semáforo con cola FIFO acotada y espera máxima (en el event loop).
+
+    Sin cola (`max_wait_seconds <= 0` o `max_size == 0`) una petición sin slot
+    se rechaza al instante. Con cola, las primeras `max_size` peticiones
+    esperan hasta `max_wait_seconds`; el resto se rechaza sin esperar.
+    """
+
+    def __init__(
+        self,
+        capacity: int,
+        *,
+        max_wait_seconds: float,
+        max_size: int,
+        metrics: Metrics | None = None,
+    ) -> None:
+        self._available = max(1, capacity)
+        self._max_wait_seconds = max(0.0, float(max_wait_seconds))
+        self._max_size = max(0, int(max_size))
+        self._waiters: deque[asyncio.Future[None]] = deque()
+        self._metrics = metrics
+
+    @property
+    def waiting(self) -> int:
+        return len(self._waiters)
+
+    @property
+    def enabled(self) -> bool:
+        return self._max_wait_seconds > 0.0 and self._max_size > 0
+
+    def _reject(self, reason: str) -> ConcurrencyLimitError:
+        if self._metrics:
+            self._metrics.record_queue_rejection(reason)
+        if reason == "timeout":
+            return ConcurrencyLimitError("la cola de inferencia agotó el tiempo máximo")
+        return ConcurrencyLimitError("sin slots de inferencia libres")
+
+    def _drop_waiter(self, waiter: asyncio.Future[None]) -> None:
+        with contextlib.suppress(ValueError):
+            self._waiters.remove(waiter)
+
+    async def acquire(self) -> None:
+        if self._available > 0:
+            self._available -= 1
+            return
+        if not self.enabled or len(self._waiters) >= self._max_size:
+            raise self._reject("full")
+        loop = asyncio.get_running_loop()
+        waiter: asyncio.Future[None] = loop.create_future()
+        self._waiters.append(waiter)
+        started = time.perf_counter()
+        try:
+            await asyncio.wait_for(waiter, timeout=self._max_wait_seconds)
+        except TimeoutError as exc:
+            self._drop_waiter(waiter)
+            if waiter.done() and not waiter.cancelled() and waiter.exception() is None:
+                self.release()
+            raise self._reject("timeout") from exc
+        except asyncio.CancelledError:
+            self._drop_waiter(waiter)
+            if waiter.done() and not waiter.cancelled() and waiter.exception() is None:
+                self.release()
+            raise
+        if self._metrics:
+            self._metrics.record_queue_wait(time.perf_counter() - started)
+
+    def release(self) -> None:
+        while self._waiters:
+            waiter = self._waiters.popleft()
+            if not waiter.done():
+                waiter.set_result(None)
+                return
+        self._available += 1
+
+
 class InferenceRunner(Protocol):
     @property
     def capacity(self) -> int: ...
 
     @property
     def in_flight(self) -> int: ...
+
+    @property
+    def queue_waiting(self) -> int: ...
 
     @property
     def ready(self) -> bool: ...
@@ -76,12 +156,17 @@ class InlineRunner:
         self._provider = provider
         self._timeout = float(settings.inference_timeout_seconds)
         self._capacity = int(settings.concurrency_slots)
-        self._semaphore = asyncio.Semaphore(self._capacity)
+        self._metrics = metrics
+        self._admission = _AdmissionQueue(
+            self._capacity,
+            max_wait_seconds=float(settings.queue_max_wait_seconds),
+            max_size=int(settings.queue_max_size),
+            metrics=metrics,
+        )
         self._in_flight = 0
         self._ready = False
         self._model_version: str | None = None
         self._last_error: str | None = None
-        self._metrics = metrics
         self._model_name = provider.model_name
 
     @property
@@ -91,6 +176,10 @@ class InlineRunner:
     @property
     def in_flight(self) -> int:
         return self._in_flight
+
+    @property
+    def queue_waiting(self) -> int:
+        return self._admission.waiting
 
     @property
     def ready(self) -> bool:
@@ -136,9 +225,7 @@ class InlineRunner:
     async def infer(self, request: InferenceRequest) -> InferenceResult:
         if not self._ready:
             raise ProviderUnavailableError("modelo no disponible")
-        if self._semaphore.locked():
-            raise ConcurrencyLimitError("sin slots de inferencia libres")
-        await self._semaphore.acquire()
+        await self._admission.acquire()
         self._in_flight += 1
         try:
             try:
@@ -166,7 +253,7 @@ class InlineRunner:
             )
         finally:
             self._in_flight -= 1
-            self._semaphore.release()
+            self._admission.release()
 
 
 class _WorkerSlot:
@@ -522,11 +609,13 @@ class ProcessInferenceRunner:
         self._timeout = float(settings.inference_timeout_seconds)
         self._startup_timeout = float(settings.startup_timeout_seconds)
         self._retry = float(settings.worker_retry_seconds)
+        self._queue_max_wait = float(settings.queue_max_wait_seconds)
+        self._queue_max_size = int(settings.queue_max_size)
         self._metrics = metrics or Metrics()
         self._factory_spec = factory_spec
         self._ctx: Any = multiprocessing.get_context(start_method)
         self._slots: list[_WorkerSlot] = []
-        self._semaphore: asyncio.Semaphore | None = None
+        self._admission: _AdmissionQueue | None = None
         self._in_flight = 0
         self._model_name = config.model_name
         self._model_version: str | None = None
@@ -542,6 +631,10 @@ class ProcessInferenceRunner:
     @property
     def in_flight(self) -> int:
         return self._in_flight
+
+    @property
+    def queue_waiting(self) -> int:
+        return self._admission.waiting if self._admission else 0
 
     @property
     def ready(self) -> bool:
@@ -567,7 +660,12 @@ class ProcessInferenceRunner:
         if self._started:
             return
         self._started = True
-        self._semaphore = asyncio.Semaphore(self._slots_count)
+        self._admission = _AdmissionQueue(
+            self._slots_count,
+            max_wait_seconds=self._queue_max_wait,
+            max_size=self._queue_max_size,
+            metrics=self._metrics,
+        )
         self._state_event = asyncio.Event()
         for index in range(self._slots_count):
             slot = _WorkerSlot(
@@ -643,12 +741,10 @@ class ProcessInferenceRunner:
     async def infer(self, request: InferenceRequest) -> InferenceResult:
         if not self.ready:
             raise ProviderUnavailableError("modelo no disponible")
-        semaphore = self._semaphore
-        if semaphore is None:
+        admission = self._admission
+        if admission is None:
             raise ProviderUnavailableError("runner no iniciado")
-        if semaphore.locked():
-            raise ConcurrencyLimitError("sin slots de inferencia libres")
-        await semaphore.acquire()
+        await admission.acquire()
         self._in_flight += 1
         slot: _WorkerSlot | None = None
         try:
@@ -663,7 +759,7 @@ class ProcessInferenceRunner:
             if slot is not None:
                 slot.busy = False
             self._in_flight -= 1
-            semaphore.release()
+            admission.release()
 
 
 def _queue_get(q: Any, timeout: float) -> Any:

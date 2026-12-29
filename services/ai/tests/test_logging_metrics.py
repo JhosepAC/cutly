@@ -96,6 +96,11 @@ def test_metrics_render_counts_histograms_and_restarts() -> None:
     metrics.record_restart("timeout")
     metrics.record_restart("timeout")
     metrics.record_restart("recycle")
+    metrics.record_queue_wait(0.05)
+    metrics.record_queue_wait(1.2)
+    metrics.record_queue_rejection("full")
+    metrics.record_queue_rejection("timeout")
+    metrics.record_queue_rejection("full")
 
     text = metrics.render(runner=None, process_rss_bytes=1234)
 
@@ -107,7 +112,12 @@ def test_metrics_render_counts_histograms_and_restarts() -> None:
     assert "cutly_ai_inference_duration_seconds_count 1" in text
     assert 'cutly_ai_worker_restarts_total{reason="timeout"} 2' in text
     assert 'cutly_ai_worker_restarts_total{reason="recycle"} 1' in text
+    assert "cutly_ai_queue_wait_seconds_count 2" in text
+    assert 'cutly_ai_queue_wait_seconds_bucket{le="0.1"} 1' in text
+    assert 'cutly_ai_queue_rejections_total{reason="full"} 2' in text
+    assert 'cutly_ai_queue_rejections_total{reason="timeout"} 1' in text
     assert "cutly_ai_capacity 0" in text
+    assert "cutly_ai_queue_waiting 0" in text
     assert "cutly_ai_model_ready 0" in text
     assert "cutly_ai_process_rss_bytes 1234" in text
 

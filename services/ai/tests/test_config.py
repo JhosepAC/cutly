@@ -19,6 +19,8 @@ def test_defaults_are_safe() -> None:
     assert settings.min_dimension == 64
     assert settings.max_edge == 2048
     assert settings.concurrency_slots == 1
+    assert settings.queue_max_wait_seconds == 2.0
+    assert settings.queue_max_size == 8
     assert settings.inference_timeout_seconds == 60.0
     assert settings.mask_min_coverage == 0.005
     assert settings.mask_max_coverage == 0.99
@@ -120,6 +122,16 @@ def test_boundary_limits_are_validated() -> None:
         Settings(_env_file=None, concurrency_slots=0)
     with pytest.raises(ValidationError):
         Settings(_env_file=None, concurrency_slots=9)
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, queue_max_wait_seconds=-0.1)
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, queue_max_wait_seconds=30.1)
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, queue_max_size=-1)
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, queue_max_size=129)
+    assert Settings(_env_file=None, queue_max_wait_seconds=0.0).queue_max_wait_seconds == 0.0
+    assert Settings(_env_file=None, queue_max_size=0).queue_max_size == 0
     with pytest.raises(ValidationError):
         Settings(_env_file=None, inference_timeout_seconds=0)
     with pytest.raises(ValidationError):

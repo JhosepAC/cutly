@@ -15,6 +15,7 @@
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
     "test:e2e": "pnpm --filter @cutly/web test:e2e",
+    "perf:bundle": "node scripts/analyze-bundles.mjs",
     "design:check:tokens": "node scripts/check-design-tokens.mjs",
     "design:check:prototype": "node scripts/check-prototype.mjs",
     "design:check": "pnpm design:check:tokens && pnpm design:check:prototype",
@@ -31,6 +32,7 @@
     "ai:format": "uv run --directory services/ai ruff format .",
     "ai:typecheck": "uv run --directory services/ai mypy app tests",
     "ai:test": "uv run --directory services/ai pytest",
+    "ai:load": "uv run --directory services/ai python ../../scripts/load_test_ai.py",
     "ai:run": "uv run --directory services/ai uvicorn app.main:app --reload --port 8000",
     "prepare": "husky"
   },

@@ -32,6 +32,7 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
+      - run: pnpm perf:bundle
 
   e2e:
     name: e2e (Playwright)
@@ -71,6 +72,8 @@ jobs:
       - run: uv run --directory services/ai --frozen ruff format --check .
       - run: uv run --directory services/ai --frozen mypy app tests
       - run: uv run --directory services/ai --frozen pytest
+      - name: AI load and soak (50 concurrent, 100 cycles)
+        run: uv run --directory services/ai --frozen python ../../scripts/load_test_ai.py
 
   ai-image:
     name: ai image (build, trivy)

@@ -1,6 +1,8 @@
 import type { Background, Transform } from "@/lib/composition/model";
 import type { LayerImage } from "@/lib/composition/renderer";
 import { renderComposition } from "@/lib/composition/renderer";
+import { disposeLayerImage } from "@/lib/composition/subject";
+import { refineSubjectForExport, shouldRefineHighResolution } from "@/lib/export/high-resolution";
 import {
   createAbortError,
   ExportError,
@@ -52,6 +54,8 @@ export interface CompositionExportRequest {
   readonly onProgress?: ((progress: number) => void) | undefined;
   readonly now?: Date | undefined;
   readonly random?: (() => number) | undefined;
+  /** Libera la superficie del canvas al terminar cada intento (uso en app). */
+  readonly releaseSurface?: boolean | undefined;
 }
 
 const AUTO_REDUCE_SCALES = [1, 0.75, 0.5, 0.35] as const;
@@ -127,6 +131,17 @@ function classifyEncodeError(error: unknown): ExportError {
     return new ExportError("canvas_limit", "El navegador no pudo codificar este tamaño.", error);
   }
   return new ExportError("encode_failed", "El navegador no pudo codificar la imagen.", error);
+}
+
+function releaseCanvasSurface(surface: CanvasSurface): void {
+  try {
+    const canvas = surface.canvas as { width: number; height: number };
+    canvas.width = 0;
+    canvas.height = 0;
+  } catch {
+    // Algunos mocks o navegadores antiguos no permiten redimensionar; el GC
+    // liberará la superficie igualmente.
+  }
 }
 
 function createCanvasSurface(width: number, height: number): CanvasSurface {
@@ -372,9 +387,33 @@ export async function runCompositionExport(
     const width = Math.max(1, Math.floor(requested.width * scale));
     const height = Math.max(1, Math.floor(requested.height * scale));
 
+    let surface: CanvasSurface | null = null;
+    let refinedSubject: LayerImage | null = null;
     try {
-      const surface = createCanvasSurface(width, height);
+      surface = createCanvasSurface(width, height);
       ensureNotAborted(signal);
+
+      let subject = request.subject ?? null;
+      if (shouldRefineHighResolution(width, height, subject)) {
+        refinedSubject = await refineSubjectForExport(
+          subject,
+          {
+            width,
+            height,
+            geometry: {
+              canvas: { width, height },
+              subject: subjectGeometry,
+            },
+            transform: request.transform,
+          },
+          signal,
+        );
+        if (refinedSubject) {
+          subject = refinedSubject;
+          report(35);
+        }
+        ensureNotAborted(signal);
+      }
 
       try {
         renderComposition(surface.ctx as unknown as CanvasRenderingContext2D, {
@@ -382,7 +421,7 @@ export async function runCompositionExport(
           height,
           background: request.background,
           backgroundImage: request.backgroundImage,
-          subject: request.subject,
+          subject,
           geometry: {
             canvas: { width, height },
             subject: subjectGeometry,
@@ -393,6 +432,10 @@ export async function runCompositionExport(
         });
       } catch (error) {
         throw classifyRenderError(error);
+      } finally {
+        // La capa refinada ya está dibujada: liberar su canvas antes de codificar.
+        disposeLayerImage(refinedSubject);
+        refinedSubject = null;
       }
       ensureNotAborted(signal);
       report(55);
@@ -429,6 +472,11 @@ export async function runCompositionExport(
         throw classified;
       }
       lastError = classified;
+    } finally {
+      disposeLayerImage(refinedSubject);
+      if (surface && request.releaseSurface) {
+        releaseCanvasSurface(surface);
+      }
     }
   }
 

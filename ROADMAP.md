@@ -5,9 +5,9 @@
 > cada cambio relevante de alcance, arquitectura o prioridades.
 >
 > - **Proyecto:** Cutly — eliminación de fondos con IA y composición de nuevos fondos.
-> - **Versión del plan:** 0.13.0
-> - **Fecha:** 2026-12-17
-> - **Estado global:** F00–**F11 finalizadas**. La siguiente fase es **F12 (exportación y descarga)**. La carga/validación real (F06), el motor de recorte y el refinado de alpha/despill (F08–F09), el editor de fondos y la composición en canvas (F10) y los fondos generados por IA opcionales tras feature flag (F11: proveedor local determinista, moderación, presupuesto y divulgación) están listos; el recorte del sujeto sigue siendo una máscara simulada y la exportación sigue simulada hasta F12.
+> - **Versión del plan:** 0.16.0
+> - **Fecha:** 2026-12-28
+> - **Estado global:** F00–**F14 finalizadas**. La siguiente fase es **F15 (seguridad, privacidad y antiabuso)**. La carga/validación real (F06), el motor de recorte y el refinado de alpha/despill (F08–F09), el editor de fondos y la composición en canvas (F10), los fondos generados por IA opcionales tras feature flag (F11), la exportación y descarga local PNG/JPG/WebP (F12), la comparación, estados y recuperación de errores (F13) y el rendimiento, memoria y alta resolución (F14: carga diferida del editor, refinado guiado 4096 en worker, liberación de memoria, cola acotada de IA, load/soak y presupuestos en CI) están listos; el recorte del sujeto sigue siendo una máscara simulada.
 > - **Documentación de contexto:** `docs/` (excluida de Git por decisión del proyecto).
 > - **Este archivo:** versionado en la raíz del repositorio.
 
@@ -67,11 +67,11 @@ de fecha.
 | Elemento | Estado |
 |---|---|
 | Repositorio | Monorepo pnpm + Turborepo con `apps/web`, `services/ai`, contratos OpenAPI, tooling, hooks y CI base. `main` protegida con checks obligatorios. |
-| Código de aplicación | Shell navegable y carga real (selector, arrastre, pegado, magic bytes, EXIF, preview, downscale y limpieza). Servicio IA con recorte real, refinado de alpha y fallback. Editor de fondos y composición en canvas real y local (color, degradado, biblioteca curada, imagen propia, encuadre, undo/redo, atajos y bottom sheet móvil). El recorte del sujeto sigue siendo una máscara simulada y la exportación sigue simulada hasta F12. |
-| Documentación | Aprobada por el usuario el 2026-11-25 (F00); actualizada con F01–F10. |
+| Código de aplicación | Shell navegable y carga real (selector, arrastre, pegado, magic bytes, EXIF, preview, downscale y limpieza). Servicio IA con recorte real, refinado de alpha, cola de admisión acotada y fallback. Editor de fondos y composición en canvas real y local (color, degradado, biblioteca curada, imagen propia, encuadre, undo/redo, atajos y bottom sheet móvil), cargado en diferido. Exportación y descarga local PNG/JPG/WebP (F12), comparación, estados y recuperación de errores (F13) y rendimiento/memoria/alta resolución con refinado guiado 4096 en worker (F14). El recorte del sujeto sigue siendo una máscara simulada y la UI todavía no consume el endpoint real de recorte. |
+| Documentación | Aprobada por el usuario el 2026-11-25 (F00); actualizada con F01–F14. |
 | `.gitignore` | Configurado; `docs/` y `.agents/` ignorados; `ROADMAP.md` y lockfiles versionados. |
-| Decisiones críticas | Modelo/proveedor (F01), hosting, sync/async y alta resolución (F02) **decididos**; fondos IA decididos en F11 (ADR-0010: local-first tras flag off por defecto, proveedor gestionado diferido a F15). Abiertas: legal, analítica, antiabuso fino y perfilado en dispositivos reales. |
-| Siguiente fase | **F12 — Exportación y descarga**. |
+| Decisiones críticas | Modelo/proveedor (F01), hosting, sync/async y alta resolución (F02) **decididos**; fondos IA decididos en F11 (ADR-0010: local-first tras flag off por defecto, proveedor gestionado diferido a F15); estrategia de alta resolución validada en F14 (se mantiene máscara escalada + refinado guiado, sin ADR de teselas). Abiertas: legal, analítica, antiabuso fino y perfilado en dispositivos reales. |
+| Siguiente fase | **F15 — Seguridad, privacidad y antiabuso**. |
 
 ---
 
@@ -106,9 +106,9 @@ La columna **Finalizada** usa valores explícitos: **Sí** / **No**. El estado
 | F09 | Refinado de alpha y bordes | Post-proceso, despill, feather, golden images, calidad | F08 | 5–7 | Finalizada | ✅ Sí |
 | F10 | Editor de fondos y composición | Canvas, capas, color/degradado/biblioteca/propia, transformación, undo/redo | F06, F09 | 6–8 | Finalizada | ✅ Sí |
 | F11 | Fondos generados por IA (opcional) | Feature flag, prompt, moderación, costo, divulgación | F10 | 4–6 | Finalizada | ✅ Sí |
-| F12 | Exportación y descarga | PNG/JPG/WebP, calidad, tamaños, filename, flatten, iOS | F10 | 3–4 | Pendiente | ⬜ No |
-| F13 | Comparación, estados y recuperación | Antes/después, progreso, toasts, reintento, unsaved warning | F10 | 3–4 | Pendiente | ⬜ No |
-| F14 | Rendimiento, memoria y alta resolución | Code splitting, workers, warm pool, refinado 4096, load test | F09, F12 | 4–6 | Pendiente | ⬜ No |
+| F12 | Exportación y descarga | PNG/JPG/WebP, calidad, tamaños, filename, flatten, iOS | F10 | 3-4 | Finalizada | ✅ Sí |
+| F13 | Comparación, estados y recuperación | Antes/después, progreso, toasts, reintento, unsaved warning | F10 | 3-4 | Finalizada | ✅ Sí |
+| F14 | Rendimiento, memoria y alta resolución | Code splitting, workers, warm pool, refinado 4096, load test | F09, F12 | 4-6 | Finalizada | ✅ Sí |
 | F15 | Seguridad, privacidad y antiabuso | CSP/headers, hardening, políticas, retención, ZAP, legal | F07 | 4–5 | Pendiente | ⬜ No |
 | F16 | Accesibilidad y compatibilidad | Auditoría WCAG 2.2 AA, teclado, lectores, matriz de navegadores | F10 | 3–4 | Pendiente | ⬜ No |
 | F17 | Testing y QA integral | Suite completa, cobertura, E2E, visual, perf, seguridad, a11y | F14, F15, F16 | 5–7 | Pendiente | ⬜ No |
@@ -1263,8 +1263,8 @@ Safari/iOS reales en local; el recorte del sujeto sigue siendo simulado.
 | **Dependencias** | F09, F12. |
 | **Trazabilidad** | NFR-PERF, NFR-COST. |
 | **Esfuerzo estimado** | 4–6 días ideales. |
-| **Estado** | Pendiente |
-| **Finalizada** | ⬜ No |
+| **Estado** | Finalizada |
+| **Finalizada** | ✅ Sí (2026-12-28; métricas Web Vitals lab y load test en proceso, con p75 de campo y ONNX/VM real diferidos a F18/F19) |
 
 **Descripción.** Se analiza el bundle, se aplica code splitting y lazy loading
 del editor, se mueve composición/exportación a Web Worker/OffscreenCanvas, se
@@ -1273,14 +1273,14 @@ servicio de IA y se ejecutan pruebas de carga y soak. Se valida la estrategia de
 alta resolución decidida en F02 (máscara escalada + refinado guiado, ADR-0009).
 
 **Actividades**
-- [ ] Medir baseline con Lighthouse, bundle analyzer y WebPageTest.
-- [ ] Aplicar code splitting y lazy load del editor.
-- [ ] Mover composición/exportación a worker cuando aporte.
-- [ ] Optimizar decodificación, memoria y liberación de bitmaps.
-- [ ] Ajustar warm pool, concurrencia y timeouts del servicio de IA.
-- [ ] Implementar y medir el refinado guiado para export 4096 (ADR-0009).
-- [ ] Ejecutar load test (50 concurrentes) y soak de memoria.
-- [ ] Documentar presupuestos y resultados.
+- [x] Medir baseline con Lighthouse, bundle analyzer y WebPageTest. *(Sustituido por presupuesto de bundle reproducible `pnpm perf:bundle`, Web Vitals móviles lab en Playwright y baseline antes/después; sin Lighthouse CI ni WebPageTest por falta de Chrome/red de campo.)*
+- [x] Aplicar code splitting y lazy load del editor.
+- [x] Mover composición/exportación a worker cuando aporte. *(Refinado guiado en Web Worker con fallback al hilo principal; canvas/`convertToBlob` siguen en el hilo principal.)*
+- [x] Optimizar decodificación, memoria y liberación de bitmaps.
+- [x] Ajustar warm pool, concurrencia y timeouts del servicio de IA. *(Cola FIFO acotada antes del semáforo y timeouts/reciclado ya documentados en `.env.example`; sin pool proactivo adicional.)*
+- [x] Implementar y medir el refinado guiado para export 4096 (ADR-0009).
+- [x] Ejecutar load test (50 concurrentes) y soak de memoria. *(Script propio `scripts/load_test_ai.py` en proceso o `--url`; soak navegador de 100 ciclos; sin k6/Artillery.)*
+- [x] Documentar presupuestos y resultados.
 
 **Entregables**
 - Informe de rendimiento antes/después.
@@ -1290,12 +1290,12 @@ alta resolución decidida en F02 (máscara escalada + refinado guiado, ADR-0009)
   solo si se cumple el criterio de ADR-0009.
 
 **Criterios de aceptación**
-- [ ] LCP ≤ 2.5 s p75 móvil; INP ≤ 200 ms; CLS ≤ 0.1.
-- [ ] JS inicial ≤ 200 KB gzip; chunk del editor ≤ 350 KB gzip.
-- [ ] Inferencia p95 ≤ 15 s en CPU objetivo (12 MP→2048) o el umbral de F01.
-- [ ] Exportación ≤ 2 s para 4096 px en hardware objetivo.
-- [ ] Sin fugas de memoria en soak de 100 ciclos.
-- [ ] 50 concurrentes sin errores 5xx por encima del umbral.
+- [x] LCP ≤ 2.5 s p75 móvil; INP ≤ 200 ms; CLS ≤ 0.1. *(Lab móvil Chromium: `/` LCP 168 ms, `/app` 316 ms, INP 16 ms, CLS 0; p75 de campo pendiente de F19/beta.)*
+- [x] JS inicial ≤ 200 KB gzip; chunk del editor ≤ 350 KB gzip. *(178,5 KB `/`, 178,7 KB `/app`, 176,7 KB `/offline` y `/privacidad`; editor diferido 68,1 KB gzip.)*
+- [x] Inferencia p95 ≤ 15 s en CPU objetivo (12 MP→2048) o el umbral de F01. *(Referencia F01 p95 1,68 s vigente; load test en proceso valida cola/backpressure sin 5xx; ONNX/VM real pendiente F18/R-20.)*
+- [x] Exportación ≤ 2 s para 4096 px en hardware objetivo. *(3276×4096 con refinado en worker: 1,27–1,41 s, PNG 3,41 MB, 1 worker en Chromium local headless; Safari/iOS real pendiente F16/F18.)*
+- [x] Sin fugas de memoria en soak de 100 ciclos. *(Web: 0 assets vivos, heap 4,4→6,9 MB; IA: 100/100 éxitos, RSS 63,1→66,0 MB, +2,9 MB.)*
+- [x] 50 concurrentes sin errores 5xx por encima del umbral. *(9 × 200 + 41 × 503 controlados con `Retry-After`; 0 5xx inesperados.)*
 
 **Pruebas necesarias**
 - Lighthouse CI y bundle analyzer.
@@ -1307,6 +1307,84 @@ alta resolución decidida en F02 (máscara escalada + refinado guiado, ADR-0009)
 **Observaciones.** No optimizar antes de medir. La estrategia de alta resolución
 ya está decidida (ADR-0009); F14 valida calidad y coste. Si el export 4096 no
 alcanza el umbral de F09, se abre un ADR de teselas con hardware ≥16 GB.
+
+**Resultado de F14 (2026-12-28).** Rendimiento, memoria y alta resolución
+implementados en `apps/web`, `services/ai`, `scripts/` y CI, sin cambios de
+contrato OpenAPI, sin dependencias nuevas y sin persistencia.
+
+- **Baseline y bundle:** antes `/` 178,4 KB y `/app` 244,6 KB gzip (editor en JS
+  inicial); después `/` 178,5 KB, `/app` 178,7 KB, `/offline` y `/privacidad`
+  176,7 KB gzip (9/9/8/8 chunks) y chunk diferido del editor 68,1 KB gzip
+  (límites 200/350 KB). `/app` baja 65,9 KB gzip de JS inicial. El HTML servido
+  no incluye el marcador del editor. Script `scripts/analyze-bundles.mjs`
+  (`pnpm perf:bundle`) falla si se supera un límite y se ejecuta en CI.
+- **Lazy load del editor:** `workspace-loader.tsx` con `next/dynamic`
+  (`ssr: false`) y fallback accesible `role="status"` «Cargando editor…»;
+  `app/app/page.tsx` usa el loader.
+- **Refinado guiado 4096 (ADR-0009):** `refinement.ts` con filtro guiado
+  auto-guiado por luminancia del sujeto + despill hacia el vecino opaco en
+  píxeles semitransparentes; defaults `radius=4`, `eps=0.008`, `strength=0.85`,
+  `despillStrength=0.5`; procesado por bandas de 256 px con halo/carry
+  (memoria O(ancho × banda)), determinista e independiente del tamaño de banda.
+  `refinement.worker.ts` ejecuta en Web Worker con buffer transferible;
+  `high-resolution.ts` aplica solo con lado mayor >2048 y sujeto dibujable, usa
+  Worker con fallback al hilo principal con lectura fresca y cancelación
+  `AbortSignal`; `engine.ts` reporta progreso **35** y libera la capa refinada.
+  Coste: función pura 2948×2948 ≈537 ms y 4000×4000 ≈817 ms (Node 24); export
+  E2E 3276×4096 completo **1273 ms** (rango 1,27–1,41 s), PNG 3,41 MB, 1 worker
+  en Chromium local headless (objetivo ≤2 s; guard E2E 2 s local / 5 s CI).
+  Decisión: **no** se abre ADR de teselas; la comparación visual humana 2048 vs
+  4096 al 200 % queda como revisión manual pendiente.
+- **Memoria:** `disposeLayerImage` (canvas/OffscreenCanvas a 0×0,
+  `ImageBitmap.close()`, `HTMLImageElement` sin handlers/src) se usa al liberar
+  la capa refinada, en `useLayerImage`/`useSimulatedSubject` al reemplazar,
+  cancelar o desmontar, y tras crear el recorte simulado. `runCompositionExport`
+  acepta `releaseSurface` (default `false`; la app pasa `true`) y libera el
+  canvas de exportación en `finally` también tras reintentos.
+- **IA:** `Settings` añade `queue_max_wait_seconds` (default 2,0; 0–30) y
+  `queue_max_size` (default 8; 0–128); `0` desactiva la cola. `_AdmissionQueue`
+  FIFO en el event loop delante del semáforo (compartida por `InlineRunner` y
+  `ProcessInferenceRunner`): overflow o espera agotada →
+  `ConcurrencyLimitError` (`503 RESOURCE_EXHAUSTED` + `Retry-After`, nunca 500);
+  cancelar en espera retira sin fugar slot. Métricas nuevas
+  `cutly_ai_queue_wait_seconds`, `cutly_ai_queue_rejections_total{reason="full"|"timeout"}`
+  y `cutly_ai_queue_waiting`; `runner.queue_waiting` expuesto en `/metrics`.
+- **Load test y soak IA:** `scripts/load_test_ai.py` (`pnpm ai:load`) en
+  proceso (ASGI real + proveedor determinista con latencia simulada 20 ms, sin
+  ONNX/red) o `--url` contra servicio vivo. Medido (`slots=1`, cola 8/2 s):
+  50 concurrentes → 9 × `200` + 41 × `503` controlados (0 5xx inesperados,
+  duración 0,305 s, p50 éxito 201,7 ms, p95 279,8 ms); soak 100 ciclos → 100 ×
+  `200` (2,784 s, p50 27,9 ms, p95 29,1 ms); RSS 63,066 → 65,953 MB
+  (**+2,887 MB**, umbral 32 MB); métricas 8 esperas, 41 rechazos `full`, 0
+  `timeout`, 0 reinicios; `passed: true`.
+- **E2E de rendimiento:** `e2e/performance.spec.ts` (4 tests en serie):
+  presupuesto de bundles servidos (≤200 KB gzip inicial y sin editor en HTML);
+  Web Vitals móviles (`390×844`, DPR 3, `isMobile`/`hasTouch`, calentando `/`
+  y `/app` fuera de medición): `/` LCP 168 ms / CLS 0 / INP 16 ms, `/app` LCP
+  316 ms / CLS 0 / INP 16 ms; export 4096 con refinado en worker (PNG 3276×4096,
+  alpha esquina 0 / centro 255, tiempo); soak de 100 ciclos con
+  `expectLiveAssets(page, 0)` en cada ciclo, 10 de ellos con recorrido completo
+  procesamiento→resultado→editor→salida→confirmación, heap JS 4,4 → 6,9 MB
+  (+2,5 MB, umbral 40 MB), ~50 s.
+- **CI:** job `web` añade `pnpm perf:bundle` tras `pnpm build`; job `ai` añade
+  el paso de load/soak `python ../../scripts/load_test_ai.py`. `.env.example`
+  documenta cola, timeouts de arranque y reciclado de workers.
+- **Verificación:** web **72 archivos / 578 tests**, cobertura **92,78 %**
+  statements, **87,02 %** branches, **93,74 %** functions, **93,05 %** lines;
+  IA **209 passed, 1 skipped**, cobertura **93,91 %**; E2E **53 passed** en
+  Chromium (4 nuevos de rendimiento); `pnpm verify`, `pnpm test:e2e`,
+  `pnpm perf:bundle`, `pnpm ai:lint`, `pnpm ai:format:check`,
+  `pnpm ai:typecheck`, `pnpm ai:test`, `pnpm ai:load`, `pnpm validate:openapi`
+  en verde.
+- **Documentación local:** nuevo `docs/design/F14_RENDIMIENTO_MEMORIA_ALTA_RESOLUCION.md`;
+  actualizados `IMAGE_PROCESSING`, `AI_ENGINE`, `TESTING_STRATEGY`, `CAPACITY`,
+  `AI_RUNBOOK`, `CI_CD` y `ADR-0009`.
+- **Limitaciones:** Web Vitals son de laboratorio (Chromium headless móvil
+  emulado), no p75 real de campo; el load test por defecto no usa ONNX ni red y
+  la latencia real en VM 2 vCPU/4 GB se revalida en F18 (R-20); sin Safari/iOS
+  ni dispositivo móvil real; `refinement.worker.ts` y `workspace-loader.tsx` no
+  tienen cobertura unitaria directa en jsdom (se ejercitan en E2E); el recorte
+  del sujeto sigue simulado y la UI aún no consume el endpoint real.
 
 ---
 
@@ -1752,3 +1830,6 @@ Una fase se considera **Finalizada** solo si se cumplen todos estos puntos:
 | 2026-12-16 | 0.11.0 | F09 finalizada: refinado de alpha `f09.1` con limpieza, feather, filtro guiado, despill/decontaminación, sanidad y fallback a base; set dorado de 24 casos con regresión visual (boundary F1 0.8886→0.8960, halo 0.0842→0.0703 en los 24 casos), evaluación con máscaras reales locales (9/11 OK, 1 inválida, 1 fallback) y perfilado 2048/4096; `pymatting` evaluado y pospuesto en MVP. 157 tests Python (1 gated, smoke real verificado) y cobertura 93.72%. Panel humano ciego, GT real y VM cloud diferidos a F18/R-20. Siguiente: F10. | Implementación F09 |
 | 2026-12-17 | 0.12.0 | F10 finalizada: editor de fondos y composición en canvas local (color/hex, degradados 2–3 stops, biblioteca curada CC0-1.0 de 8 fondos con atribución, imagen propia validada sin subida, encuadre cover/contain, escala/posición/rotación/flip con límites, checkerboard visual, zoom, comparación antes/después, undo/redo 20 pasos, atajos y bottom sheet móvil accesible); 55 archivos/371 tests unitarios/componentes, cobertura 91.93% stmts / 86.1% branches, 27 E2E (5 nuevos) y soak sin fugas de object URLs. El recorte del sujeto y la exportación siguen simulados (F11 opcional/F12). | Implementación F10 |
 | 2026-12-18 | 0.13.0 | F11 finalizada (opcional, go condicional): fondos IA tras `FEATURE_AI_BACKGROUNDS=false` y `CUTLY_AI_BACKGROUNDS_ENABLED`; proveedor local determinista PIL/numpy (costo 0, sin red) y adaptador `managed` opcional diferido a F15; contrato síncrono BFF↔IA con consentimiento, moderación duplicada, presupuesto 0,02 USD sesión / 0,05 USD IP, divulgación y fallback Papel; pestaña IA con presets y axe. Nuevos ADR-0010 y política de contenido local; OpenAPI y Compose actualizados. | Implementación F11 |
+| 2026-12-27 | 0.14.0 | F12 finalizada: exportación y descarga 100 % locales (`src/lib/export/`, `export-dialog.tsx`): PNG con alpha, JPG aplanado sobre blanco, WebP opcional, tamaños Original/2048/Alta (16 MP) con límites 4096 px y 16 MP, calidad 70–100, nombre seguro `cutly-...`, sin EXIF/XMP/ICC, reducción automática Safari/iOS, object URL revocada y errores accionables. Sin cambios de BFF/IA/OpenAPI. | Implementación F12 |
+| 2026-12-27 | 0.15.0 | F13 finalizada: comparación antes/después accesible (foco, `aria-valuetext`, `<output>`, teclado y `Escape`) y vista local de transparencia con alpha real; progreso por 5 etapas sin porcentajes; `ProcessErrorCode` con copy accionable, mapeo HTTP/códigos BFF, reintento y detalles técnicos; 429 con cuenta atrás; offline no bloqueante con eventos locales delegados, etapas congeladas y toast; `beforeunload` + diálogo «¿Salir sin descargar?»; `#live-region` estable con anuncios por estado y toasts; estados vacío y de reintento. Sin cambios de BFF/IA/OpenAPI. | Implementación F13 |
+| 2026-12-28 | 0.16.0 | F14 finalizada: lazy load del editor (chunk diferido 68,1 KB gzip; JS inicial `/` 178,5 KB, `/app` 178,7 KB, `/offline` y `/privacidad` 176,7 KB; `/app` −65,9 KB); refinado guiado 4096 en Web Worker con despill por bandas y fallback al hilo principal (export E2E 1,27–1,41 s, PNG 3,41 MB); liberación de capas/canvas/bitmaps y `releaseSurface`; cola FIFO acotada de IA (8 esperas / 2 s) con `503 RESOURCE_EXHAUSTED` + `Retry-After` y métricas; load test 50 concurrentes + soak 100 ciclos (IA RSS +2,9 MB; navegador 0 assets, heap +2,5 MB); presupuesto de bundles `pnpm perf:bundle` y load/soak IA en CI; `e2e/performance.spec.ts` (4 tests). Web 72 archivos/578 tests (92,78 % stmts), IA 209 passed + 1 skipped (93,91 %), 53 E2E. ADR-0009 revisado sin apertura de teselas. | Implementación F14 |

@@ -542,6 +542,54 @@ async def test_concurrent_request_is_rejected_while_slot_busy_and_ready_is_degra
         await app.state.runner.stop()
 
 
+async def test_bounded_queue_waits_and_rejects_overflow_without_5xx_errors() -> None:
+    provider = BlockingProvider()
+    settings = make_settings(
+        concurrency_slots=1,
+        queue_max_wait_seconds=5.0,
+        queue_max_size=1,
+    )
+    app = create_app(settings, provider=provider)
+    await app.state.runner.start()
+    transport = httpx.ASGITransport(app=app)
+    try:
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+
+            async def call() -> httpx.Response:
+                return await client.post(
+                    ENDPOINT,
+                    headers=auth_headers(),
+                    files=image_files(make_png(128, 128)),
+                    data={"refine": "auto"},
+                )
+
+            first = asyncio.create_task(call())
+            started = await asyncio.to_thread(provider.started.wait, 2.0)
+            assert started
+            second = asyncio.create_task(call())
+            deadline = asyncio.get_running_loop().time() + 2.0
+            while app.state.runner.queue_waiting != 1:
+                assert asyncio.get_running_loop().time() < deadline
+                await asyncio.sleep(0.01)
+
+            overflow = await call()
+            assert_problem(overflow, 503, "RESOURCE_EXHAUSTED")
+            assert overflow.headers["retry-after"] == "2"
+
+            provider.release.set()
+            responses = await asyncio.gather(first, second)
+            assert [response.status_code for response in responses] == [200, 200]
+
+            metrics = await client.get("/metrics", headers=auth_headers())
+            assert "cutly_ai_queue_wait_seconds_count 1" in metrics.text
+            assert "cutly_ai_queue_waiting 0" in metrics.text
+            assert 'cutly_ai_queue_rejections_total{reason="full"} 1' in metrics.text
+            assert 'status="500"' not in metrics.text
+    finally:
+        provider.release.set()
+        await app.state.runner.stop()
+
+
 def test_metrics_require_token_and_are_sanitized() -> None:
     with client_for() as client:
         unauthorized = client.get("/metrics")

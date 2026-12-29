@@ -720,6 +720,7 @@ export function Workspace() {
           quality: settings.quality,
           maxEdge: exportMaxEdgeRef.current,
           signal: controller.signal,
+          releaseSurface: true,
           onProgress: (progress) => {
             if (!controller.signal.aborted) {
               workspaceStore.dispatch({ type: "export_progress", progress });
@@ -791,6 +792,7 @@ export function Workspace() {
       <h1 className="sr-only">Editor de Cutly</h1>
       <div className="mx-auto w-full max-w-[var(--container-max)] px-[var(--container-pad)] pt-6">
         <div className="flex flex-wrap items-center gap-2 rounded-[var(--radius-md)] border border-line bg-subtle p-3 text-sm text-ink-secondary">
+          <Badge tone="brand">F14</Badge>
           <Badge tone="brand">F13</Badge>
           <Badge tone="brand">F12</Badge>
           <Badge tone="brand">F10</Badge>
@@ -799,7 +801,9 @@ export function Workspace() {
             Carga, validación, orientación EXIF y preview son reales y locales (F06). El editor de
             fondos y la composición en canvas funcionan en tiempo real (F10), la exportación local
             PNG, JPG o WebP está disponible (F12) y la comparación, los estados y la recuperación de
-            errores se refuerzan en F13; el recorte del sujeto sigue siendo una máscara simulada.
+            errores se refuerzan en F13. En F14 el editor se carga en diferido, la exportación 4096
+            añade refinado guiado en worker y la memoria se libera tras cada exportación; el recorte
+            del sujeto sigue siendo una máscara simulada.
           </p>
           <Badge tone={configStatus === "error" ? "warning" : "neutral"}>
             Config {configStatus === "loading" ? "cargando" : config.version}
