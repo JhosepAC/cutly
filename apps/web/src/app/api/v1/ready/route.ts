@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { checkAiService } from "@/lib/ai-health";
+import { securityHeaders } from "@/lib/bff/security-headers";
 
 export const dynamic = "force-dynamic";
 
@@ -16,7 +17,7 @@ export async function GET(): Promise<NextResponse> {
     },
     {
       status: ready ? 200 : 503,
-      headers: { "Cache-Control": "no-store" },
+      headers: { "Cache-Control": "no-store", ...securityHeaders() },
     },
   );
 }

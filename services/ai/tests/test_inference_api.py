@@ -137,6 +137,11 @@ def test_success_returns_rgba_png_and_metadata() -> None:
     assert response.headers["x-request-id"] == "req_test_12345"
     assert response.headers["x-content-type-options"] == "nosniff"
     assert response.headers["cache-control"] == "no-store"
+    assert response.headers["x-frame-options"] == "DENY"
+    assert response.headers["referrer-policy"] == "no-referrer"
+    assert "camera=()" in response.headers["permissions-policy"]
+    assert response.headers["content-security-policy"].startswith("default-src 'none'")
+    assert response.headers["cross-origin-resource-policy"] == "same-origin"
     assert response.headers["x-cutly-model"] == "isnet-general-use"
     assert re.fullmatch(r"[a-f0-9]{8,64}", response.headers["x-cutly-model-version"])
     assert re.fullmatch(r"\d+", response.headers["x-cutly-inference-ms"])
@@ -306,6 +311,54 @@ def test_rejects_invalid_multipart_and_fields() -> None:
             content=b"--xyz\r\nbroken",
         )
         assert_problem(malformed, 400, "INVALID_REQUEST")
+
+        missing_boundary = client.post(
+            ENDPOINT,
+            headers={**auth_headers(), "Content-Type": "multipart/form-data"},
+            content=b"--xyz\r\nbroken",
+        )
+        assert_problem(missing_boundary, 400, "INVALID_REQUEST")
+
+        invalid_boundary = client.post(
+            ENDPOINT,
+            headers={
+                **auth_headers(),
+                "Content-Type": "multipart/form-data; boundary=bad boundary!",
+            },
+            content=b"--bad boundary!\r\n",
+        )
+        assert_problem(invalid_boundary, 400, "INVALID_REQUEST")
+
+
+def test_rejects_multipart_with_excessive_parts() -> None:
+    boundary = "cutlyboundary"
+    parts = [
+        f'--{boundary}\r\nContent-Disposition: form-data; name="f{index}"\r\n\r\nv{index}\r\n'
+        for index in range(20)
+    ]
+    body = ("".join(parts) + f"--{boundary}--\r\n").encode("ascii")
+    with client_for() as client:
+        response = client.post(
+            ENDPOINT,
+            headers={
+                **auth_headers(),
+                "Content-Type": f"multipart/form-data; boundary={boundary}",
+            },
+            content=body,
+        )
+    assert_problem(response, 400, "INVALID_REQUEST")
+
+
+def test_multipart_uploads_stay_in_memory() -> None:
+    from starlette.formparsers import MultiPartParser
+
+    settings = make_settings(max_upload_bytes=2 * 1024 * 1024)
+    assert settings.max_body_bytes > 1_048_576
+    app = create_app(settings, provider=OkProvider())
+    try:
+        assert MultiPartParser.spool_max_size >= settings.max_body_bytes
+    finally:
+        assert app is not None
 
 
 @pytest.mark.parametrize(

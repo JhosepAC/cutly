@@ -126,7 +126,11 @@ export function isAnimated(bytes: Uint8Array, format: "png" | "webp"): boolean {
       if (type === "IEND") {
         return false;
       }
-      offset += 12 + length;
+      const next = offset + 12 + length;
+      if (next <= offset || next > bytes.length) {
+        return false;
+      }
+      offset = next;
     }
     return false;
   }
@@ -147,8 +151,190 @@ export function isAnimated(bytes: Uint8Array, format: "png" | "webp"): boolean {
       }
     }
 
-    offset += 8 + length + (length % 2);
+    const next = offset + 8 + length + (length % 2);
+    if (next <= offset) {
+      return false;
+    }
+    offset = next;
   }
 
   return false;
+}
+
+function isAsciiChunkType(bytes: Uint8Array, offset: number): boolean {
+  for (let index = 0; index < 4; index += 1) {
+    const value = at(bytes, offset + index);
+    const isLetter = (value >= 0x41 && value <= 0x5a) || (value >= 0x61 && value <= 0x7a);
+    if (!isLetter) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function hasCompletePng(bytes: Uint8Array): boolean {
+  if (!startsWith(bytes, PNG_SIGNATURE)) {
+    return false;
+  }
+
+  let offset = 8;
+  let seenIhdr = false;
+  while (offset + 12 <= bytes.length) {
+    const length = readUint32BE(bytes, offset);
+    if (!isAsciiChunkType(bytes, offset + 4)) {
+      return false;
+    }
+    const type = readAscii(bytes, offset + 4, 4);
+    const end = offset + 12 + length;
+    if (!Number.isSafeInteger(end) || end > bytes.length) {
+      return false;
+    }
+    if (!seenIhdr) {
+      if (type !== "IHDR" || length !== 13) {
+        return false;
+      }
+      seenIhdr = true;
+    }
+    if (type === "IEND") {
+      return length === 0 && end === bytes.length;
+    }
+    offset = end;
+  }
+  return false;
+}
+
+function isWebpChunkType(bytes: Uint8Array, offset: number): boolean {
+  for (let index = 0; index < 4; index += 1) {
+    const value = at(bytes, offset + index);
+    const isAllowed =
+      (value >= 0x41 && value <= 0x5a) ||
+      (value >= 0x61 && value <= 0x7a) ||
+      (value >= 0x30 && value <= 0x39) ||
+      value === 0x20;
+    if (!isAllowed) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function hasCompleteWebp(bytes: Uint8Array): boolean {
+  if (bytes.length < 12 || !asciiAt(bytes, 0, "RIFF") || !asciiAt(bytes, 8, "WEBP")) {
+    return false;
+  }
+  const riffSize = readUint32LE(bytes, 4);
+  if (riffSize < 4 || 8 + riffSize !== bytes.length) {
+    return false;
+  }
+
+  let offset = 12;
+  let seenImageChunk = false;
+  while (offset < bytes.length) {
+    if (offset + 8 > bytes.length || !isWebpChunkType(bytes, offset)) {
+      return false;
+    }
+    const type = readAscii(bytes, offset, 4);
+    const length = readUint32LE(bytes, offset + 4);
+    const padded = length + (length % 2);
+    const end = offset + 8 + padded;
+    if (!Number.isSafeInteger(end) || end > bytes.length) {
+      return false;
+    }
+    if (type === "VP8 " || type === "VP8L" || type === "VP8X") {
+      seenImageChunk = true;
+    }
+    offset = end;
+  }
+  return seenImageChunk && offset === bytes.length;
+}
+
+function hasCompleteJpeg(bytes: Uint8Array): boolean {
+  if (!startsWith(bytes, [0xff, 0xd8, 0xff])) {
+    return false;
+  }
+
+  let offset = 2;
+  while (offset < bytes.length) {
+    if (at(bytes, offset) !== 0xff) {
+      return false;
+    }
+    let markerOffset = offset + 1;
+    while (markerOffset < bytes.length && at(bytes, markerOffset) === 0xff) {
+      markerOffset += 1;
+    }
+    if (markerOffset >= bytes.length) {
+      return false;
+    }
+    const marker = at(bytes, markerOffset);
+    if (marker === 0xd9) {
+      return markerOffset + 1 === bytes.length;
+    }
+    if (marker === 0x00 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) {
+      offset = markerOffset + 1;
+      continue;
+    }
+    if (markerOffset + 2 >= bytes.length) {
+      return false;
+    }
+    const length = (at(bytes, markerOffset + 1) << 8) | at(bytes, markerOffset + 2);
+    if (length < 2) {
+      return false;
+    }
+
+    if (marker === 0xda) {
+      let position = markerOffset + 1 + length;
+      if (position > bytes.length) {
+        return false;
+      }
+      let nextSegment = false;
+      while (position + 1 < bytes.length) {
+        if (at(bytes, position) !== 0xff) {
+          position += 1;
+          continue;
+        }
+        const next = at(bytes, position + 1);
+        if (next === 0xd9) {
+          return position + 2 === bytes.length;
+        }
+        if (next === 0x00 || next === 0xff) {
+          position += next === 0xff ? 1 : 2;
+          continue;
+        }
+        if (next >= 0xd0 && next <= 0xd7) {
+          position += 2;
+          continue;
+        }
+        offset = position;
+        nextSegment = true;
+        break;
+      }
+      if (nextSegment) {
+        continue;
+      }
+      return false;
+    }
+
+    const end = markerOffset + 1 + length;
+    if (end > bytes.length) {
+      return false;
+    }
+    offset = end;
+  }
+  return false;
+}
+
+/**
+ * Comprueba que el contenedor esté completo y termine exactamente al final del
+ * archivo. Un polyglot (imagen válida + HTML/ZIP/otro documento pegado) o un
+ * contenedor truncado se rechaza antes de decodificar.
+ */
+export function hasValidContainer(bytes: Uint8Array, format: "jpeg" | "png" | "webp"): boolean {
+  switch (format) {
+    case "png":
+      return hasCompletePng(bytes);
+    case "jpeg":
+      return hasCompleteJpeg(bytes);
+    case "webp":
+      return hasCompleteWebp(bytes);
+  }
 }

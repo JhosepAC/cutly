@@ -41,6 +41,52 @@ def test_json_formatter_sanitizes_sensitive_fields() -> None:
         assert forbidden not in payload
     assert "secret-token" not in json.dumps(payload)
     assert "203.0.113.5" not in json.dumps(payload)
+    assert payload["extra"] == {"nested": 1}
+
+
+def test_sanitizer_drops_nested_sensitive_keys_and_scrubs_pii() -> None:
+    record = logging.LogRecord(
+        name="cutly_ai.test",
+        level=logging.INFO,
+        pathname=__file__,
+        lineno=1,
+        msg="abuse",
+        args=(),
+        exc_info=None,
+    )
+    record.fields = {
+        "request_id": "req_abc",
+        "inputWidth": 120,
+        "nested": {
+            "serviceToken": "secret-token",
+            "remote_ip": "203.0.113.6",
+            "safe": "ok",
+        },
+        "listSafe": [{"cookie": "sid=1"}, {"keep": 2}],
+        "contactText": "contacto persona@example.com",
+        "address": "desde 198.51.100.7",
+        "auth": "Bearer abc.def.ghi",
+        "inline": "data:image/png;base64,AAAA",
+        "binary": b"raw-image-bytes",
+        "huge": "x" * 500,
+    }
+    payload = json.loads(JsonFormatter().format(record))
+
+    assert payload["request_id"] == "req_abc"
+    assert payload["inputWidth"] == 120
+    assert payload["nested"] == {"safe": "ok"}
+    assert payload["listSafe"] == [{}, {"keep": 2}]
+    assert payload["contactText"] == "contacto [redacted-email]"
+    assert payload["address"] == "desde [redacted-ip]"
+    assert payload["auth"] == "Bearer [redacted]"
+    assert payload["inline"] == "[redacted-image]"
+    assert payload["binary"] == "[binary]"
+    assert len(payload["huge"]) == 200
+    serialized = json.dumps(payload)
+    assert "secret-token" not in serialized
+    assert "persona@example.com" not in serialized
+    assert "198.51.100.7" not in serialized
+    assert "raw-image-bytes" not in serialized
 
 
 def test_log_event_sanitizes_and_serializes() -> None:

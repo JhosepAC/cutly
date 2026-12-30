@@ -8,7 +8,7 @@
 
 import { readImageSize } from "@/lib/image/dimensions";
 import { readExifOrientation } from "@/lib/image/exif";
-import { isAnimated, sniffFormat, type SniffedFormat } from "@/lib/image/magic";
+import { hasValidContainer, isAnimated, sniffFormat, type SniffedFormat } from "@/lib/image/magic";
 import type { FileFacts, ImageLimits, InputFormat, InvalidReason } from "@/lib/image/types";
 
 const MIME_BY_SNIFF: Partial<Record<SniffedFormat, InputFormat>> = {
@@ -42,11 +42,17 @@ function declaredFormat(type: string): InputFormat | null | undefined {
 }
 
 export function validateImageFile(facts: FileFacts, limits: ImageLimits): ValidationResult {
-  if (facts.size <= 0) {
+  const actualBytes = facts.bytes.byteLength;
+  if (facts.size > limits.maxSourceBytes || actualBytes > limits.maxSourceBytes) {
+    return { ok: false, reason: "size" };
+  }
+  if (facts.size <= 0 || actualBytes <= 0) {
     return { ok: false, reason: "damaged" };
   }
-  if (facts.size > limits.maxSourceBytes) {
-    return { ok: false, reason: "size" };
+  // El tamaño declarado debe coincidir con los bytes reales; si no, el archivo
+  // está manipulado o se leyó de forma inconsistente.
+  if (facts.size !== actualBytes) {
+    return { ok: false, reason: "damaged" };
   }
 
   const sniffed = sniffFormat(facts.bytes);
@@ -60,12 +66,21 @@ export function validateImageFile(facts: FileFacts, limits: ImageLimits): Valida
     return { ok: false, reason: "animated" };
   }
 
-  const format = MIME_BY_SNIFF[sniffed];
-  if (!format) {
+  const containerFormat =
+    sniffed === "png" || sniffed === "webp" || sniffed === "jpeg" ? sniffed : null;
+  const format = containerFormat ? MIME_BY_SNIFF[containerFormat] : undefined;
+  if (!containerFormat || !format) {
     return { ok: false, reason: "format" };
   }
 
-  if ((sniffed === "png" || sniffed === "webp") && isAnimated(facts.bytes, sniffed)) {
+  if (!hasValidContainer(facts.bytes, containerFormat)) {
+    return { ok: false, reason: "damaged" };
+  }
+
+  if (
+    (containerFormat === "png" || containerFormat === "webp") &&
+    isAnimated(facts.bytes, containerFormat)
+  ) {
     return { ok: false, reason: "animated" };
   }
 
@@ -78,10 +93,19 @@ export function validateImageFile(facts: FileFacts, limits: ImageLimits): Valida
   if (!size) {
     return { ok: false, reason: "damaged" };
   }
+  if (
+    !Number.isSafeInteger(size.width) ||
+    !Number.isSafeInteger(size.height) ||
+    size.width <= 0 ||
+    size.height <= 0
+  ) {
+    return { ok: false, reason: "damaged" };
+  }
   if (size.width < limits.minWidth || size.height < limits.minHeight) {
     return { ok: false, reason: "dimensions" };
   }
-  if (size.width * size.height > limits.maxInputPixels) {
+  const pixels = size.width * size.height;
+  if (!Number.isSafeInteger(pixels) || pixels > limits.maxInputPixels) {
     return { ok: false, reason: "pixels" };
   }
 

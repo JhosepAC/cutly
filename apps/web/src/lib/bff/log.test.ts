@@ -39,6 +39,41 @@ describe("log redaction", () => {
     expect(safe.deep).toBeTruthy();
   });
 
+  it("drops nested sensitive keys and scrubs PII embedded in values", () => {
+    const safe = sanitizeLogFields({
+      requestId: "req_01JQ8Z3K4M5N6P7Q8R9S0T1V2W",
+      rateLimitRemaining: 7,
+      inputWidth: 120,
+      outputWidth: 80,
+      nested: {
+        serviceToken: "secret-token",
+        remote_ip: "203.0.113.50",
+        userAgent: "Mozilla/5.0",
+        safe: "ok",
+      },
+      contact: "escribe a persona@example.com",
+      address: "visto desde 198.51.100.23",
+      auth: "Bearer abc.def.ghi",
+      inline: "data:image/png;base64,AAAA",
+      binary: new Uint8Array([1, 2, 3]),
+      deep: { list: [{ cookie: "sid=1", keep: 2 }] },
+    });
+
+    expect(safe).toEqual({
+      requestId: "req_01JQ8Z3K4M5N6P7Q8R9S0T1V2W",
+      rateLimitRemaining: 7,
+      inputWidth: 120,
+      outputWidth: 80,
+      nested: { safe: "ok" },
+      contact: "escribe a [redacted-email]",
+      address: "visto desde [redacted-ip]",
+      auth: "Bearer [redacted]",
+      inline: "[redacted-image]",
+      binary: "[binary]",
+      deep: { list: [{ keep: 2 }] },
+    });
+  });
+
   it("writes one JSON line without forbidden values", () => {
     const sink = vi.fn();
     logApiEvent(

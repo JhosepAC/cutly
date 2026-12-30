@@ -37,10 +37,43 @@ REFINE_VALUES = frozenset({"auto", "on", "off"})
 APPROVED_MODELS = frozenset({"isnet-general-use", "u2net"})
 MAX_EDGE_LIMIT = 2048
 MIN_EDGE = 512
+MAX_MULTIPART_PARTS = 12
 
 _MODEL_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 _VERSION_RE = re.compile(r"^[a-f0-9]{8,64}$")
 _INTEGER_RE = re.compile(r"^\d{1,4}$")
+_BOUNDARY_RE = re.compile(
+    r'^multipart/form-data\s*;\s*boundary=(?:"([^"]+)"|([^;\s]+))',
+    re.IGNORECASE,
+)
+_BOUNDARY_TOKEN_RE = re.compile(r"^[0-9A-Za-z'()+_,\-./:=? ]{1,70}$")
+
+
+def _extract_boundary(content_type: str) -> str | None:
+    match = _BOUNDARY_RE.match(content_type)
+    if match is None:
+        return None
+    boundary = match.group(1) or match.group(2) or ""
+    if not boundary or _BOUNDARY_TOKEN_RE.fullmatch(boundary) is None or boundary.endswith(" "):
+        return None
+    return boundary
+
+
+def _count_multipart_delimiters(body: bytes, boundary: str) -> int:
+    delimiter = b"--" + boundary.encode("latin-1")
+    count = 0
+    start = 0
+    while True:
+        found = body.find(delimiter, start)
+        if found == -1:
+            break
+        at_line_start = found == 0 or (found >= 2 and body[found - 2 : found] == b"\r\n")
+        if at_line_start:
+            count += 1
+            if count > MAX_MULTIPART_PARTS:
+                return count
+        start = found + len(delimiter)
+    return count
 
 
 async def _read_bounded_body(request: Request, limit: int, max_bytes: int) -> bytes:
@@ -179,6 +212,9 @@ async def remove_background(request: Request) -> Response:
     content_type = request.headers.get("content-type", "")
     if not content_type.lower().startswith("multipart/form-data"):
         raise ApiError(400, "INVALID_REQUEST", "El cuerpo debe ser multipart/form-data.")
+    boundary = _extract_boundary(content_type)
+    if boundary is None:
+        raise ApiError(400, "INVALID_REQUEST", "El cuerpo debe ser multipart/form-data.")
 
     body = await _read_bounded_body(
         request,
@@ -187,6 +223,8 @@ async def remove_background(request: Request) -> Response:
     )
     if not body:
         raise ApiError(400, "INVALID_REQUEST", "El cuerpo de la petición está vacío.")
+    if _count_multipart_delimiters(body, boundary) > MAX_MULTIPART_PARTS:
+        raise ApiError(400, "INVALID_REQUEST", "El multipart contiene demasiadas partes.")
     # Reinyectamos el cuerpo ya acotado para que Starlette lo parsee como form.
     request._body = body
 

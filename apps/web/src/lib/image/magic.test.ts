@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { isAnimated, sniffFormat } from "@/lib/image/magic";
+import { hasValidContainer, isAnimated, sniffFormat } from "@/lib/image/magic";
 import {
   ascii,
+  concat,
   gifBytes,
   heicBytes,
   jpegBytes,
@@ -51,5 +52,48 @@ describe("isAnimated", () => {
   it("detects animated WebP with VP8X flag or ANIM chunk", () => {
     expect(isAnimated(webpBytes(120, 80, { animated: true }), "webp")).toBe(true);
     expect(isAnimated(webpBytes(120, 80), "webp")).toBe(false);
+  });
+
+  it("handles malformed chunk lengths without looping", () => {
+    const malformedPng = concat(
+      [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a],
+      ascii("\u0000\u0000\u0000\u0000IHDR"),
+    );
+    expect(isAnimated(malformedPng, "png")).toBe(false);
+    expect(
+      isAnimated(new Uint8Array([...ascii("RIFF"), 0, 0, 0, 0, ...ascii("WEBP")]), "webp"),
+    ).toBe(false);
+  });
+});
+
+describe("hasValidContainer", () => {
+  it("accepts complete JPEG, PNG and WebP fixtures", () => {
+    expect(hasValidContainer(pngBytes(120, 80), "png")).toBe(true);
+    expect(hasValidContainer(jpegBytes(120, 80), "jpeg")).toBe(true);
+    expect(hasValidContainer(webpBytes(120, 80), "webp")).toBe(true);
+  });
+
+  it("rejects trailing polyglot data", () => {
+    const suffix = Uint8Array.from(ascii("<html>polyglot</html>"));
+    expect(hasValidContainer(concat(pngBytes(), suffix), "png")).toBe(false);
+    expect(hasValidContainer(concat(jpegBytes(), suffix), "jpeg")).toBe(false);
+    expect(hasValidContainer(concat(webpBytes(), suffix), "webp")).toBe(false);
+  });
+
+  it("rejects truncated containers", () => {
+    expect(hasValidContainer(pngBytes().subarray(0, 30), "png")).toBe(false);
+    expect(hasValidContainer(jpegBytes().subarray(0, 10), "jpeg")).toBe(false);
+    expect(hasValidContainer(webpBytes().subarray(0, 20), "webp")).toBe(false);
+  });
+
+  it("rejects PNG without IHDR or with an inconsistent IEND", () => {
+    const missingIhdr = concat(
+      [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a],
+      ascii("\u0000\u0000\u0000\u0000IEND"),
+      [0, 0, 0, 0],
+    );
+    expect(hasValidContainer(missingIhdr, "png")).toBe(false);
+    const png = pngBytes();
+    expect(hasValidContainer(concat(png, new Uint8Array([0])), "png")).toBe(false);
   });
 });

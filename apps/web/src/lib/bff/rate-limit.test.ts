@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   RATE_LIMIT_POLICY,
+  RATE_LIMIT_PROGRESSION,
   consumeRateLimit,
   hashRateLimitKey,
   rateLimitHeaders,
@@ -105,6 +106,65 @@ describe("rate limiting", () => {
     expect(sessionKey).toMatch(/^session_[A-Za-z0-9_-]{43}$/);
     expect(sessionKey).not.toContain("raw-session");
     expect(hashRateLimitKey("session", "raw-session", secret)).toBe(sessionKey);
+  });
+
+  it("applies progressive penalties to repeated abuse attempts", () => {
+    for (let index = 0; index < 10; index += 1) {
+      const allowed = consumeRateLimit(keys("session-abuse", "ip-abuse"), now + index);
+      expect(allowed.scope).toBe("none");
+      expect(allowed.violations).toBe(0);
+      expect(allowed.penaltySeconds).toBe(0);
+    }
+
+    const first = consumeRateLimit(keys("session-abuse", "ip-abuse"), now + 20);
+    expect(first.allowed).toBe(false);
+    expect(first.scope).toBe("session");
+    expect(first.violations).toBe(1);
+    expect(first.penaltySeconds).toBeGreaterThan(0);
+
+    const second = consumeRateLimit(keys("session-abuse", "ip-abuse"), now + 21);
+    expect(second.allowed).toBe(false);
+    expect(second.scope).toBe("session");
+    expect(second.violations).toBe(2);
+    expect(second.penaltySeconds).toBeGreaterThan(first.penaltySeconds);
+    expect(second.retryAfter).toBeGreaterThan(first.retryAfter ?? 0);
+
+    const capped = consumeRateLimit(keys("session-abuse", "ip-abuse"), now + 22);
+    expect(capped.allowed).toBe(false);
+    expect(capped.violations).toBe(3);
+    expect(capped.retryAfter).toBeLessThanOrEqual(90_000);
+  });
+
+  it("reports both scopes when session and IP quotas are exhausted", () => {
+    for (let index = 0; index < 10; index += 1) {
+      consumeRateLimit(keys("session-scope", "ip-scope"), now + index);
+    }
+    for (let index = 0; index < 20; index += 1) {
+      consumeRateLimit(keys(`session-scope-other-${index}`, "ip-scope"), now + 100 + index);
+    }
+
+    const blocked = consumeRateLimit(keys("session-scope", "ip-scope"), now + 200);
+    expect(blocked.allowed).toBe(false);
+    expect(blocked.scope).toBe("both");
+    expect(blocked.violations).toBe(1);
+    expect(blocked.penaltySeconds).toBeGreaterThan(0);
+  });
+
+  it("decays violation strikes after the progression window", () => {
+    for (let index = 0; index < 10; index += 1) {
+      consumeRateLimit(keys("session-decay", "ip-decay"), now + index);
+    }
+    const first = consumeRateLimit(keys("session-decay", "ip-decay"), now + 20);
+    expect(first.violations).toBe(1);
+
+    const later = now + 20 + RATE_LIMIT_PROGRESSION.decayMs + 10_000;
+    for (let index = 0; index < 10; index += 1) {
+      const allowed = consumeRateLimit(keys("session-decay", "ip-decay"), later + index);
+      expect(allowed.allowed).toBe(true);
+    }
+    const blockedAgain = consumeRateLimit(keys("session-decay", "ip-decay"), later + 20);
+    expect(blockedAgain.allowed).toBe(false);
+    expect(blockedAgain.violations).toBe(1);
   });
 
   it("resets the in-memory store", () => {

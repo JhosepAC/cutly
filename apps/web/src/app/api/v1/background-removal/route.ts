@@ -33,6 +33,8 @@ export const runtime = "nodejs";
 
 const MAX_MULTIPART_OVERHEAD = 64 * 1024;
 const MULTIPART_BODY_LIMIT = defaultAppConfig.limits.maxUploadBytes + MAX_MULTIPART_OVERHEAD;
+const MAX_MULTIPART_PARTS = 12;
+const MAX_MULTIPART_BOUNDARY_LENGTH = 70;
 const ALLOWED_FIELDS = new Set(["image", "refine", "maxEdge"]);
 const REFINE_VALUES = new Set(["auto", "on", "off"]);
 
@@ -63,8 +65,58 @@ function appendCookies(response: Response, cookies: readonly string[]): void {
 
 function multipartBoundary(contentType: string): string | null {
   const match = /^multipart\/form-data\s*;\s*boundary=(?:"([^"]+)"|([^;]+))/i.exec(contentType);
+  const boundary = match?.[1] ?? match?.[2]?.trim() ?? null;
+  if (
+    boundary === null ||
+    boundary.length === 0 ||
+    boundary.length > MAX_MULTIPART_BOUNDARY_LENGTH ||
+    boundary.endsWith(" ") ||
+    !/^[0-9A-Za-z'()+_,\-./:=? ]+$/.test(boundary)
+  ) {
+    return null;
+  }
+  return boundary;
+}
 
-  return match?.[1] ?? match?.[2]?.trim() ?? null;
+function indexOfBytes(haystack: Uint8Array, needle: Uint8Array, from: number): number {
+  if (needle.length === 0 || haystack.length < needle.length) {
+    return -1;
+  }
+  const lastStart = haystack.length - needle.length;
+  outer: for (let start = from; start <= lastStart; start += 1) {
+    if (haystack[start] !== needle[0]) {
+      continue;
+    }
+    for (let offset = 1; offset < needle.length; offset += 1) {
+      if (haystack[start + offset] !== needle[offset]) {
+        continue outer;
+      }
+    }
+    return start;
+  }
+  return -1;
+}
+
+function countMultipartDelimiters(bytes: Uint8Array, boundary: string): number {
+  const delimiter = new TextEncoder().encode(`--${boundary}`);
+  let count = 0;
+  let from = 0;
+  while (from < bytes.length) {
+    const found = indexOfBytes(bytes, delimiter, from);
+    if (found === -1) {
+      break;
+    }
+    const atLineStart =
+      found === 0 || (found >= 2 && bytes[found - 2] === 0x0d && bytes[found - 1] === 0x0a);
+    if (atLineStart) {
+      count += 1;
+      if (count > MAX_MULTIPART_PARTS) {
+        return count;
+      }
+    }
+    from = found + delimiter.length;
+  }
+  return count;
 }
 
 function rejectionFor(reason: InvalidReason): UploadRejection {
@@ -266,12 +318,19 @@ export async function POST(request: Request): Promise<Response> {
           retryAfter,
           headers: rateHeaders,
         }),
-        { rateLimited: true },
+        {
+          rateLimited: true,
+          rateLimitScope: rate.scope,
+          rateLimitViolations: rate.violations,
+          rateLimitPenaltySeconds: rate.penaltySeconds,
+          retryAfter,
+        },
       );
     }
 
     const contentType = request.headers.get("content-type") ?? "";
-    if (!multipartBoundary(contentType)) {
+    const boundary = multipartBoundary(contentType);
+    if (!boundary) {
       return finish(
         problemResponse("INVALID_REQUEST", {
           requestId,
@@ -279,6 +338,7 @@ export async function POST(request: Request): Promise<Response> {
           detail: "El cuerpo debe ser multipart/form-data.",
           headers: rateHeaders,
         }),
+        { rejectionCode: "INVALID_REQUEST" },
       );
     }
 
@@ -298,6 +358,19 @@ export async function POST(request: Request): Promise<Response> {
               detail: "No pudimos leer el cuerpo de la petición.",
               headers: rateHeaders,
             }),
+        { rejectionCode: body.reason === "too-large" ? "FILE_TOO_LARGE" : "INVALID_REQUEST" },
+      );
+    }
+
+    if (countMultipartDelimiters(body.bytes, boundary) > MAX_MULTIPART_PARTS) {
+      return finish(
+        problemResponse("INVALID_REQUEST", {
+          requestId,
+          instance,
+          detail: "El multipart contiene demasiadas partes.",
+          headers: rateHeaders,
+        }),
+        { rejectionCode: "INVALID_REQUEST" },
       );
     }
 
@@ -314,6 +387,7 @@ export async function POST(request: Request): Promise<Response> {
           detail: "El multipart está mal formado.",
           headers: rateHeaders,
         }),
+        { rejectionCode: "INVALID_REQUEST" },
       );
     }
 
@@ -327,6 +401,7 @@ export async function POST(request: Request): Promise<Response> {
           headers: rateHeaders,
           ...(upload.extra === undefined ? {} : { extra: upload.extra }),
         }),
+        { rejectionCode: upload.code },
       );
     }
 
@@ -373,6 +448,8 @@ export async function POST(request: Request): Promise<Response> {
       inputHeight: upload.height,
       outputWidth: ai.outputWidth,
       outputHeight: ai.outputHeight,
+      rateLimitRemaining: rate.remaining,
+      rateLimitReset: rate.reset,
     });
   } catch (cause) {
     return finish(problemResponse("INTERNAL_ERROR", { requestId, instance }), {
