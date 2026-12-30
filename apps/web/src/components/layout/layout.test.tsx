@@ -30,6 +30,10 @@ describe("layout primitives", () => {
     render(<SiteFooter />);
     expect(screen.getByRole("link", { name: "Privacidad" })).toHaveAttribute("href", "/privacidad");
     expect(screen.getByRole("link", { name: "Términos" })).toHaveAttribute("href", "/terminos");
+    expect(screen.getByRole("link", { name: "Accesibilidad" })).toHaveAttribute(
+      "href",
+      "/accesibilidad",
+    );
     expect(screen.getByRole("link", { name: "Estado del servicio" })).toHaveAttribute(
       "href",
       "/api/v1/health",

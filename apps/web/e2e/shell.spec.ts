@@ -7,6 +7,7 @@ test("landing exposes the shell, navigation and theme control", async ({ page })
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Quita el fondo");
   await expect(page.getByRole("link", { name: "Cómo funciona" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Privacidad" }).first()).toBeVisible();
+  await expect(page.getByRole("link", { name: "Accesibilidad" })).toBeVisible();
   await expect(page.getByText("F06 · carga y validación reales")).toBeVisible();
 
   await page.keyboard.press("Tab");
@@ -19,12 +20,15 @@ test("landing exposes the shell, navigation and theme control", async ({ page })
   await expect(theme).not.toHaveAttribute("aria-label", before ?? "");
 });
 
-test("privacy, terms, offline and 404 pages are reachable", async ({ page }) => {
+test("privacy, terms, accessibility, offline and 404 pages are reachable", async ({ page }) => {
   await page.goto("/privacidad");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Qué pasa con tu imagen");
 
   await page.goto("/terminos");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Condiciones para usar Cutly");
+
+  await page.goto("/accesibilidad");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Accesibilidad de Cutly");
 
   await page.goto("/offline");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sigues dentro");

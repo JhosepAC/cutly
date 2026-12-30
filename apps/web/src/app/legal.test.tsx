@@ -1,5 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import AccessibilityPage from "@/app/accesibilidad/page";
 import PrivacyPage from "@/app/privacidad/page";
 import TermsPage from "@/app/terminos/page";
 
@@ -37,6 +38,24 @@ describe("páginas legales F15", () => {
     expect(screen.getByText(/10 peticiones por hora/)).toBeInTheDocument();
     expect(screen.getByText(/no las usamos para entrenar modelos/i)).toBeInTheDocument();
     expect(screen.getByText(/consentimiento explícito/).parentElement?.textContent).toBeTruthy();
+    const privacyLinks = screen.getAllByRole("link", { name: "Política de privacidad" });
+    expect(privacyLinks.length).toBeGreaterThan(0);
+    for (const link of privacyLinks) {
+      expect(link).toHaveAttribute("href", "/privacidad");
+    }
+  });
+
+  it("la declaración de accesibilidad documenta compromiso, compatibilidad y limitaciones", () => {
+    render(<AccessibilityPage />);
+
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Accesibilidad de Cutly");
+    expect(screen.getByText(/Última actualización: 29 de diciembre de 2026/)).toBeInTheDocument();
+    expect(screen.getByText(/WCAG\) 2\.2/)).toBeInTheDocument();
+    expect(screen.getByText(/parcialmente conforme/)).toBeInTheDocument();
+    expect(screen.getByText(/Safari 16\.4/)).toBeInTheDocument();
+    expect(screen.getByText(/Pruebas manuales pendientes:/)).toBeInTheDocument();
+    const contact = screen.getByRole("link", { name: "privacidad@cutly.app" });
+    expect(contact).toHaveAttribute("href", "mailto:privacidad@cutly.app?subject=Accesibilidad");
     const privacyLinks = screen.getAllByRole("link", { name: "Política de privacidad" });
     expect(privacyLinks.length).toBeGreaterThan(0);
     for (const link of privacyLinks) {

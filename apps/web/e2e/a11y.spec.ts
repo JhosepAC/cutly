@@ -6,6 +6,7 @@ const pages = [
   { path: "/app", name: "workspace" },
   { path: "/privacidad", name: "privacidad" },
   { path: "/terminos", name: "terminos" },
+  { path: "/accesibilidad", name: "accesibilidad" },
   { path: "/offline", name: "offline" },
   { path: "/esta-ruta-no-existe", name: "404" },
 ] as const;

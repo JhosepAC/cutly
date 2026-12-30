@@ -33,7 +33,15 @@ test.describe("F16 · axe WCAG 2.2 AA en estados clave", () => {
   test("estructura semántica, ids únicos y enlace de salto en todas las páginas", async ({
     page,
   }) => {
-    const paths = ["/", "/app", "/privacidad", "/terminos", "/offline", "/esta-ruta-no-existe"];
+    const paths = [
+      "/",
+      "/app",
+      "/privacidad",
+      "/terminos",
+      "/accesibilidad",
+      "/offline",
+      "/esta-ruta-no-existe",
+    ];
     for (const path of paths) {
       await page.goto(path);
       if (path === "/app") {
@@ -281,7 +289,15 @@ test.describe("F16 · teclado, foco y alternativa textual del canvas", () => {
 });
 
 test.describe("F16 · reflow, zoom y tamaño de texto", () => {
-  const pages = ["/", "/app", "/privacidad", "/terminos", "/offline", "/esta-ruta-no-existe"];
+  const pages = [
+    "/",
+    "/app",
+    "/privacidad",
+    "/terminos",
+    "/accesibilidad",
+    "/offline",
+    "/esta-ruta-no-existe",
+  ];
 
   for (const path of pages) {
     test(`sin desbordamiento horizontal de 320 a 2560 px en ${path}`, async ({ page }) => {
@@ -304,7 +320,7 @@ test.describe("F16 · reflow, zoom y tamaño de texto", () => {
 
   test("texto al 200 % sin pérdida ni desbordamiento horizontal", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 720 });
-    for (const path of ["/", "/privacidad", "/terminos", "/app"]) {
+    for (const path of ["/", "/privacidad", "/terminos", "/accesibilidad", "/app"]) {
       await page.goto(path);
       if (path === "/app") {
         await expect(page.getByText("Lista para cargar")).toBeVisible();
@@ -365,6 +381,9 @@ test.describe("F16 · móvil a 320 px y objetivos táctiles", () => {
 
     await page.goto("/privacidad");
     expect(await findSmallTargets(page), "objetivos pequeños en privacidad").toEqual([]);
+
+    await page.goto("/accesibilidad");
+    expect(await findSmallTargets(page), "objetivos pequeños en accesibilidad").toEqual([]);
 
     await page.goto("/app");
     await expect(page.getByText("Lista para cargar")).toBeVisible();
@@ -452,7 +471,7 @@ test.describe("F16 · preferencias del usuario y modo sin JavaScript", () => {
     test.use({ javaScriptEnabled: false });
 
     test("muestra un aviso claro y el contenido informativo sigue disponible", async ({ page }) => {
-      for (const path of ["/", "/app", "/privacidad"]) {
+      for (const path of ["/", "/app", "/privacidad", "/accesibilidad"]) {
         await page.goto(path);
         const alert = page.getByRole("alert").filter({ hasText: "Cutly necesita JavaScript" });
         await expect(alert, `aviso sin JavaScript en ${path}`).toBeVisible();
@@ -462,6 +481,8 @@ test.describe("F16 · preferencias del usuario y modo sin JavaScript", () => {
       await expect(page.getByRole("heading", { level: 1 })).toContainText("Quita el fondo");
       await page.goto("/privacidad");
       await expect(page.getByRole("heading", { level: 1 })).toHaveText("Qué pasa con tu imagen");
+      await page.goto("/accesibilidad");
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText("Accesibilidad de Cutly");
     });
   });
 });

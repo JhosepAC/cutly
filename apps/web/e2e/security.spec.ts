@@ -46,7 +46,7 @@ test.describe("F15 · cabeceras y CSP", () => {
   test("las páginas públicas envían cabeceras de seguridad y CSP con nonce único", async ({
     request,
   }) => {
-    for (const route of ["/", "/privacidad", "/terminos"]) {
+    for (const route of ["/", "/privacidad", "/terminos", "/accesibilidad"]) {
       const first = await request.get(route);
       expect(first.status()).toBe(200);
       const headers = first.headers();

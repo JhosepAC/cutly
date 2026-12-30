@@ -27,6 +27,12 @@ export function SiteFooter() {
           </Link>
           <Link
             className="inline-flex min-h-11 min-w-11 items-center underline underline-offset-4"
+            href="/accesibilidad"
+          >
+            Accesibilidad
+          </Link>
+          <Link
+            className="inline-flex min-h-11 min-w-11 items-center underline underline-offset-4"
             href="/offline"
           >
             Modo sin conexión

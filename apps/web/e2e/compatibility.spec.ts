@@ -9,16 +9,20 @@ import {
 } from "./support/accessibility";
 import { canvasImage, pickFile } from "./support/upload";
 
-test("compat: portada, workspace y privacidad sin violaciones axe WCAG 2.2 AA @compat", async ({
+test("compat: portada, workspace, privacidad y accesibilidad sin violaciones axe WCAG 2.2 AA @compat", async ({
   page,
 }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(120_000);
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Quita el fondo");
   await expectNoAxeViolations(page);
 
   await page.goto("/privacidad");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Qué pasa con tu imagen");
+  await expectNoAxeViolations(page);
+
+  await page.goto("/accesibilidad");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Accesibilidad de Cutly");
   await expectNoAxeViolations(page);
 
   await page.goto("/app");
@@ -116,6 +120,10 @@ test("compat: reflujo sin desbordamiento horizontal entre 320 y 2560 px @compat"
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Quita el fondo");
     await expectNoHorizontalOverflow(page);
 
+    await page.goto("/accesibilidad");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Accesibilidad de Cutly");
+    await expectNoHorizontalOverflow(page);
+
     await page.goto("/app");
     await expect(page.locator("#live-region")).toHaveCount(1);
     await expectNoHorizontalOverflow(page);
@@ -183,6 +191,9 @@ test.describe("compat: preferencias y modo sin JavaScript", () => {
 
     await page.goto("/");
     expect(await findSmallTargets(page), "objetivos pequeños en portada").toEqual([]);
+
+    await page.goto("/accesibilidad");
+    expect(await findSmallTargets(page), "objetivos pequeños en accesibilidad").toEqual([]);
 
     await page.goto("/app");
     await expect(page.locator("#live-region")).toHaveCount(1);
