@@ -13,7 +13,7 @@
  * informes HTML/JSON/Markdown quedan en `--report-dir` y el proceso falla si
  * ZAP detecta un FAIL o si el informe contiene alertas de riesgo alto/crítico.
  *
- * Limitación local: requiere Docker operativo (imagen `ghcr.io/zaproxy/zap-stable`)
+ * Limitación local: requiere Docker operativo (imagen `zaproxy/zap-stable`)
  * y, en Windows/macOS, Docker Desktop con integración de puertos. En este
  * entorno de desarrollo sin daemon de Docker la ejecución real se delega al job
  * `zap-baseline` de CI y sus artefactos.
@@ -27,7 +27,7 @@ import process from "node:process";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const APPS_WEB = path.join(ROOT, "apps", "web");
-const ZAP_IMAGE = process.env.ZAP_IMAGE ?? "ghcr.io/zaproxy/zap-stable:2.16.1";
+const ZAP_IMAGE = process.env.ZAP_IMAGE ?? "zaproxy/zap-stable:2.16.1";
 const LOCAL_HOSTS = new Set(["127.0.0.1", "localhost", "host.docker.internal", "::1"]);
 
 function parseArgs(argv) {
