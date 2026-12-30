@@ -20,14 +20,14 @@
  */
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdir, readFile } from "node:fs/promises";
+import { chmod, mkdir, readFile } from "node:fs/promises";
 import net from "node:net";
 import path from "node:path";
 import process from "node:process";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const APPS_WEB = path.join(ROOT, "apps", "web");
-const ZAP_IMAGE = process.env.ZAP_IMAGE ?? "zaproxy/zap-stable:2.16.1";
+const ZAP_IMAGE = process.env.ZAP_IMAGE ?? "zaproxy/zap-stable:2.17.1";
 const LOCAL_HOSTS = new Set(["127.0.0.1", "localhost", "host.docker.internal", "::1"]);
 
 function parseArgs(argv) {
@@ -236,6 +236,13 @@ async function main() {
 
   const reportDir = path.resolve(options.reportDir);
   await mkdir(reportDir, { recursive: true });
+  try {
+    // El contenedor ZAP corre con otro UID y escribe informes y `zap.yaml` en
+    // `/zap/wrk`; el directorio debe ser escribible por ese usuario.
+    await chmod(reportDir, 0o777);
+  } catch {
+    // En Windows/macOS con Docker Desktop el volumen comparte el usuario del host.
+  }
 
   let child = null;
   let target = options.target;

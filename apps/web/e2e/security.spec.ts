@@ -75,11 +75,13 @@ test.describe("F15 · cabeceras y CSP", () => {
   });
 
   test("los errores 404 también reciben CSP con nonce", async ({ request }) => {
-    const response = await request.get("/ruta-inexistente-f15");
-    expect(response.status()).toBe(404);
-    const headers = response.headers();
-    expectCommonHeaders(headers);
-    expect(headers["content-security-policy"]).toContain("script-src 'self' 'nonce-");
+    for (const route of ["/ruta-inexistente-f15", "/robots.txt", "/sitemap.xml"]) {
+      const response = await request.get(route);
+      expect(response.status()).toBe(404);
+      const headers = response.headers();
+      expectCommonHeaders(headers);
+      expect(headers["content-security-policy"]).toContain("script-src 'self' 'nonce-");
+    }
   });
 
   test("la API usa CSP de denegación por defecto y no-store donde corresponde", async ({
