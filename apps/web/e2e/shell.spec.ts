@@ -19,9 +19,12 @@ test("landing exposes the shell, navigation and theme control", async ({ page })
   await expect(theme).not.toHaveAttribute("aria-label", before ?? "");
 });
 
-test("privacy, offline and 404 pages are reachable", async ({ page }) => {
+test("privacy, terms, offline and 404 pages are reachable", async ({ page }) => {
   await page.goto("/privacidad");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Qué pasa con tu imagen");
+
+  await page.goto("/terminos");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Condiciones para usar Cutly");
 
   await page.goto("/offline");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sigues dentro");

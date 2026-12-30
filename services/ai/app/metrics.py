@@ -41,8 +41,10 @@ class Metrics:
         self._lock = threading.Lock()
         self._requests: dict[tuple[str, str, str], int] = defaultdict(int)
         self._restarts: dict[str, int] = defaultdict(int)
+        self._queue_rejections: dict[str, int] = defaultdict(int)
         self._request_durations = _Histogram()
         self._inference_durations = _Histogram()
+        self._queue_wait_durations = _Histogram()
 
     def record_request(self, status: int, code: str, duration_seconds: float) -> None:
         outcome = "success" if 200 <= status < 300 else "error"
@@ -57,6 +59,14 @@ class Metrics:
     def record_restart(self, reason: str) -> None:
         with self._lock:
             self._restarts[reason] += 1
+
+    def record_queue_wait(self, duration_seconds: float) -> None:
+        with self._lock:
+            self._queue_wait_durations.observe(duration_seconds)
+
+    def record_queue_rejection(self, reason: str) -> None:
+        with self._lock:
+            self._queue_rejections[reason] += 1
 
     def render(
         self,
@@ -76,14 +86,23 @@ class Metrics:
 
             lines.extend(self._request_durations.render("cutly_ai_request_duration_seconds"))
             lines.extend(self._inference_durations.render("cutly_ai_inference_duration_seconds"))
+            lines.extend(self._queue_wait_durations.render("cutly_ai_queue_wait_seconds"))
 
             lines.append("# HELP cutly_ai_worker_restarts_total Reinicios de workers.")
             lines.append("# TYPE cutly_ai_worker_restarts_total counter")
             for reason, count in sorted(self._restarts.items()):
                 lines.append(f'cutly_ai_worker_restarts_total{{reason="{reason}"}} {count}')
 
+            lines.append(
+                "# HELP cutly_ai_queue_rejections_total Peticiones rechazadas por saturación."
+            )
+            lines.append("# TYPE cutly_ai_queue_rejections_total counter")
+            for reason, count in sorted(self._queue_rejections.items()):
+                lines.append(f'cutly_ai_queue_rejections_total{{reason="{reason}"}} {count}')
+
         capacity = runner.capacity if runner else 0
         in_flight = runner.in_flight if runner else 0
+        queue_waiting = runner.queue_waiting if runner else 0
         ready = 1 if runner and runner.ready else 0
         worker_rss = runner.worker_rss_bytes if runner else 0
 
@@ -93,6 +112,9 @@ class Metrics:
         lines.append("# HELP cutly_ai_in_flight Inferencias en curso.")
         lines.append("# TYPE cutly_ai_in_flight gauge")
         lines.append(f"cutly_ai_in_flight {in_flight}")
+        lines.append("# HELP cutly_ai_queue_waiting Peticiones esperando un slot libre.")
+        lines.append("# TYPE cutly_ai_queue_waiting gauge")
+        lines.append(f"cutly_ai_queue_waiting {queue_waiting}")
         lines.append("# HELP cutly_ai_model_ready Modelo cargado y listo (1) o no (0).")
         lines.append("# TYPE cutly_ai_model_ready gauge")
         lines.append(f"cutly_ai_model_ready {ready}")

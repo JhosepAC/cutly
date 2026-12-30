@@ -5,9 +5,12 @@
       "web (lint, types, unit, build)",
       "e2e (Playwright)",
       "ai (ruff, mypy, pytest)",
-      "ai image (build, trivy)",
+      "ai image (build, trivy, sbom)",
+      "web image (build, trivy, sbom)",
+      "zap baseline (DAST)",
       "contracts (OpenAPI)",
-      "secrets (gitleaks)"
+      "secrets (gitleaks)",
+      "dependencies (audit)"
     ]
   },
   "enforce_admins": true,

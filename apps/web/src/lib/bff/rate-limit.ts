@@ -17,13 +17,28 @@ export const RATE_LIMIT_POLICY = {
 const HOUR_MS = 3_600_000;
 const DAY_MS = 86_400_000;
 const MAX_KEYS = 20_000;
+export const RATE_LIMIT_PROGRESSION = {
+  basePenaltySeconds: 60,
+  maxPenaltySeconds: 3_600,
+  decayMs: HOUR_MS,
+  maxTotalRetrySeconds: 90_000,
+} as const;
 
 const buckets = new Map<string, number[]>();
+
+interface ViolationRecord {
+  count: number;
+  lastAt: number;
+}
+
+const violations = new Map<string, ViolationRecord>();
 
 export interface RateLimitKeys {
   readonly session: string;
   readonly ip: string;
 }
+
+export type RateLimitScope = "none" | "session" | "ip" | "both";
 
 export interface RateLimitResult {
   readonly allowed: boolean;
@@ -31,6 +46,9 @@ export interface RateLimitResult {
   readonly remaining: number;
   readonly reset: number;
   readonly retryAfter?: number;
+  readonly scope: RateLimitScope;
+  readonly violations: number;
+  readonly penaltySeconds: number;
 }
 
 export function hashRateLimitKey(scope: string, value: string, secret: string): string {
@@ -86,6 +104,63 @@ function bucket(key: string, now: number): number[] {
   const created: number[] = [];
   buckets.set(key, created);
   return created;
+}
+
+function evictViolationsIfNeeded(now: number): void {
+  if (violations.size < MAX_KEYS) {
+    return;
+  }
+  for (const [key, record] of violations) {
+    if (now - record.lastAt > RATE_LIMIT_PROGRESSION.decayMs) {
+      violations.delete(key);
+    }
+  }
+  while (violations.size >= MAX_KEYS) {
+    const oldest = violations.keys().next().value;
+    if (oldest === undefined) {
+      break;
+    }
+    violations.delete(oldest);
+  }
+}
+
+function recordViolation(key: string, now: number): { count: number; penaltySeconds: number } {
+  const existing = violations.get(key);
+  const fresh =
+    existing && now - existing.lastAt <= RATE_LIMIT_PROGRESSION.decayMs ? existing.count + 1 : 1;
+  evictViolationsIfNeeded(now);
+  violations.set(key, { count: fresh, lastAt: now });
+  return {
+    count: fresh,
+    penaltySeconds: Math.min(
+      fresh * RATE_LIMIT_PROGRESSION.basePenaltySeconds,
+      RATE_LIMIT_PROGRESSION.maxPenaltySeconds,
+    ),
+  };
+}
+
+function withScope(
+  result: RateLimitResult,
+  scope: RateLimitScope,
+  violationsCount: number,
+  penaltySeconds: number,
+): RateLimitResult {
+  if (!result.allowed) {
+    const baseRetry = result.retryAfter ?? 0;
+    const retryAfter = Math.min(
+      baseRetry + penaltySeconds,
+      RATE_LIMIT_PROGRESSION.maxTotalRetrySeconds,
+    );
+    return {
+      ...result,
+      reset: retryAfter,
+      retryAfter,
+      scope,
+      violations: violationsCount,
+      penaltySeconds,
+    };
+  }
+  return { ...result, scope, violations: violationsCount, penaltySeconds };
 }
 
 interface WindowCounts {
@@ -145,12 +220,17 @@ interface Candidate {
   readonly reset: number;
 }
 
+type BlockResult = Pick<
+  RateLimitResult,
+  "allowed" | "limit" | "remaining" | "reset" | "retryAfter"
+>;
+
 function blockFor(
   timestamps: number[],
   now: number,
   hourlyLimit: number,
   dailyLimit: number,
-): RateLimitResult | null {
+): BlockResult | null {
   const counts = countWindow(timestamps, now);
   const hourlyBlocked = counts.hourly >= hourlyLimit;
   const dailyBlocked = counts.daily >= dailyLimit;
@@ -227,52 +307,81 @@ export function consumeRateLimit(keys: RateLimitKeys, now: number = Date.now()):
   const ipBlock = blockFor(ipBucket, now, RATE_LIMIT_POLICY.ip.hourly, RATE_LIMIT_POLICY.ip.daily);
 
   if (sessionBlock || ipBlock) {
-    if (sessionBlock && ipBlock) {
-      return (sessionBlock.retryAfter ?? 0) >= (ipBlock.retryAfter ?? 0) ? sessionBlock : ipBlock;
-    }
-    if (sessionBlock) {
-      return sessionBlock;
-    }
-    if (ipBlock) {
-      return ipBlock;
-    }
+    const sessionViolation = sessionBlock ? recordViolation(keys.session, now) : null;
+    const ipViolation = ipBlock ? recordViolation(keys.ip, now) : null;
+    const violationsCount = Math.max(sessionViolation?.count ?? 0, ipViolation?.count ?? 0);
+    const penaltySeconds = Math.max(
+      sessionViolation?.penaltySeconds ?? 0,
+      ipViolation?.penaltySeconds ?? 0,
+    );
+    const scope: RateLimitScope =
+      sessionBlock && ipBlock ? "both" : sessionBlock ? "session" : "ip";
+    const chosen: BlockResult =
+      sessionBlock && ipBlock
+        ? (sessionBlock.retryAfter ?? 0) >= (ipBlock.retryAfter ?? 0)
+          ? sessionBlock
+          : ipBlock
+        : sessionBlock
+          ? sessionBlock
+          : (ipBlock as BlockResult);
+    return withScope(
+      {
+        ...chosen,
+        allowed: false,
+        remaining: 0,
+        scope: "none",
+        violations: violationsCount,
+        penaltySeconds,
+      },
+      scope,
+      violationsCount,
+      penaltySeconds,
+    );
   }
 
   sessionBucket.push(now);
   ipBucket.push(now);
 
-  return {
-    allowed: true,
-    ...bestCandidate(
-      [
-        {
-          timestamps: sessionBucket,
-          limit: RATE_LIMIT_POLICY.session.hourly,
-          windowMs: HOUR_MS,
-          daily: false,
-        },
-        {
-          timestamps: sessionBucket,
-          limit: RATE_LIMIT_POLICY.session.daily,
-          windowMs: DAY_MS,
-          daily: true,
-        },
-        {
-          timestamps: ipBucket,
-          limit: RATE_LIMIT_POLICY.ip.hourly,
-          windowMs: HOUR_MS,
-          daily: false,
-        },
-        {
-          timestamps: ipBucket,
-          limit: RATE_LIMIT_POLICY.ip.daily,
-          windowMs: DAY_MS,
-          daily: true,
-        },
-      ],
-      now,
-    ),
-  };
+  return withScope(
+    {
+      allowed: true,
+      ...bestCandidate(
+        [
+          {
+            timestamps: sessionBucket,
+            limit: RATE_LIMIT_POLICY.session.hourly,
+            windowMs: HOUR_MS,
+            daily: false,
+          },
+          {
+            timestamps: sessionBucket,
+            limit: RATE_LIMIT_POLICY.session.daily,
+            windowMs: DAY_MS,
+            daily: true,
+          },
+          {
+            timestamps: ipBucket,
+            limit: RATE_LIMIT_POLICY.ip.hourly,
+            windowMs: HOUR_MS,
+            daily: false,
+          },
+          {
+            timestamps: ipBucket,
+            limit: RATE_LIMIT_POLICY.ip.daily,
+            windowMs: DAY_MS,
+            daily: true,
+          },
+        ],
+        now,
+      ),
+      scope: "none",
+      violations: 0,
+      penaltySeconds: 0,
+    },
+    "none",
+    0,
+    0,
+  );
 }
 
 export function rateLimitHeaders(result: RateLimitResult): Record<string, string> {
@@ -286,4 +395,5 @@ export function rateLimitHeaders(result: RateLimitResult): Record<string, string
 /** Solo para tests: vacía los contadores en memoria. */
 export function resetRateLimiter(): void {
   buckets.clear();
+  violations.clear();
 }

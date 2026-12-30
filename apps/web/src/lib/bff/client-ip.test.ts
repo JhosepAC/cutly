@@ -29,4 +29,22 @@ describe("clientIp", () => {
     expect(clientIp(headers)).toBe("203.0.113.40");
     expect(clientIp(new Headers())).toBe("unknown");
   });
+
+  it("ignores malformed and spoofed values instead of hashing garbage", () => {
+    const headers = new Headers({
+      "cf-connecting-ip": "not-an-ip",
+      "x-real-ip": "203.0.113.99; DROP TABLE",
+      "x-forwarded-for": "evil.example, 2001:DB8::1",
+    });
+
+    expect(clientIp(headers)).toBe("2001:db8::1");
+    expect(clientIp(new Headers({ "x-real-ip": "999.1.1.1" }))).toBe("unknown");
+    expect(clientIp(new Headers({ "x-real-ip": "1".repeat(80) }))).toBe("unknown");
+  });
+
+  it("normalizes IPv4 ports and bracketed IPv6 addresses", () => {
+    expect(clientIp(new Headers({ "x-real-ip": "203.0.113.10:443" }))).toBe("203.0.113.10");
+    expect(clientIp(new Headers({ "x-real-ip": "[2001:db8::2]:8443" }))).toBe("2001:db8::2");
+    expect(clientIp(new Headers({ "x-real-ip": "2001:db8::3" }))).toBe("2001:db8::3");
+  });
 });

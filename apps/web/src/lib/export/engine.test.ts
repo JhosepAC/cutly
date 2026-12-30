@@ -577,6 +577,154 @@ describe("runCompositionExport", () => {
     expect(result.width).toBe(expected.width);
   });
 
+  it("refina el sujeto en export >2048, reporta progreso 35 y libera la capa refinada", async () => {
+    vi.stubGlobal("Worker", undefined);
+    vi.stubGlobal(
+      "ImageData",
+      class {
+        constructor(
+          readonly data: Uint8ClampedArray,
+          readonly width: number,
+          readonly height: number,
+        ) {}
+      },
+    );
+    const { records } = installOffscreen();
+    const progress: number[] = [];
+    const refinedCanvases: HTMLCanvasElement[] = [];
+    const originalCreateElement = document.createElement.bind(document);
+    vi.spyOn(document, "createElement").mockImplementation(((tagName: string) => {
+      const element = originalCreateElement(tagName) as HTMLElement;
+      if (tagName === "canvas") {
+        refinedCanvases.push(element as HTMLCanvasElement);
+      }
+      return element;
+    }) as typeof document.createElement);
+
+    const subjectCanvas = document.createElement("canvas");
+    subjectCanvas.width = 64;
+    subjectCanvas.height = 64;
+    refinedCanvases.length = 0;
+
+    let width = 0;
+    let height = 0;
+    type RefineContext = ReturnType<typeof fakeContext> & {
+      getImageData: ReturnType<typeof vi.fn>;
+      putImageData: ReturnType<typeof vi.fn>;
+    };
+    const refineRef: { ctx: RefineContext | null } = { ctx: null };
+    domGetContext.mockImplementation(function (this: HTMLCanvasElement) {
+      if (this === subjectCanvas) {
+        return fakeContext() as unknown as CanvasRenderingContext2D;
+      }
+      width = this.width;
+      height = this.height;
+      const ctx: RefineContext = {
+        ...fakeContext(),
+        getImageData: vi.fn((_x: number, _y: number, w: number, h: number) => {
+          const data = new Uint8ClampedArray(w * h * 4);
+          for (let index = 0; index < w * h; index += 1) {
+            const offset = index * 4;
+            const luminance = index % w < w / 2 ? 220 : 40;
+            data[offset] = luminance;
+            data[offset + 1] = luminance;
+            data[offset + 2] = luminance;
+            data[offset + 3] = index % w < w / 2 ? 255 : 0;
+          }
+          return { data, width: w, height: h };
+        }),
+        putImageData: vi.fn(),
+      };
+      refineRef.ctx = ctx;
+      return ctx as unknown as CanvasRenderingContext2D;
+    } as unknown as typeof HTMLCanvasElement.prototype.getContext);
+
+    const subject: LayerImage = {
+      source: subjectCanvas,
+      width: 64,
+      height: 64,
+    };
+    const result = await runCompositionExport(
+      request({
+        image: { width: 2048, height: 2560 },
+        subject,
+        transform: { ...defaultTransform(), scale: 0.25 },
+        releaseSurface: true,
+        onProgress: (value) => progress.push(value),
+      }),
+    );
+
+    expect(result).toMatchObject({ width: 2048, height: 2560 });
+    expect(progress).toEqual([10, 35, 55, 90, 100]);
+    expect(domGetContext).toHaveBeenCalled();
+    expect(width).toBe(461);
+    expect(height).toBe(576);
+    const refineCtx = refineRef.ctx as RefineContext | null;
+    expect(refineCtx?.getImageData).toHaveBeenCalledWith(0, 0, 461, 576);
+    expect(refineCtx?.putImageData).toHaveBeenCalledTimes(1);
+    const refinedCanvas = refinedCanvases[0];
+    expect(refinedCanvas).toBeDefined();
+    expect(refinedCanvas?.width).toBe(0);
+    expect(refinedCanvas?.height).toBe(0);
+    expect(subjectCanvas.width).toBe(64);
+    expect(subjectCanvas.height).toBe(64);
+    expect(records[0]?.ctx.drawImage).toHaveBeenCalledWith(
+      refinedCanvas,
+      expect.any(Number),
+      expect.any(Number),
+      expect.any(Number),
+      expect.any(Number),
+    );
+  });
+
+  it("libera la superficie DOM tras exportar y también tras reintentos", async () => {
+    vi.stubGlobal("OffscreenCanvas", undefined);
+    const created: HTMLCanvasElement[] = [];
+    const originalCreateElement = document.createElement.bind(document);
+    vi.spyOn(document, "createElement").mockImplementation(((tagName: string) => {
+      const element = originalCreateElement(tagName) as HTMLElement;
+      if (tagName === "canvas") {
+        created.push(element as HTMLCanvasElement);
+      }
+      return element;
+    }) as typeof document.createElement);
+    let call = 0;
+    domToBlob.mockImplementation(function (callback: BlobCallback, type?: string) {
+      call += 1;
+      if (call === 1) {
+        callback(null);
+        return;
+      }
+      callback(blobWith(defaultMime(type)));
+    });
+
+    const result = await runCompositionExport(
+      request({ image: { width: 400, height: 500 }, releaseSurface: true }),
+    );
+    expect(result).toMatchObject({ width: 300, height: 375, reduced: true });
+    expect(created).toHaveLength(2);
+    for (const canvas of created) {
+      expect(canvas.width).toBe(0);
+      expect(canvas.height).toBe(0);
+    }
+  });
+
+  it("mantiene la superficie DOM accesible cuando releaseSurface no está activo", async () => {
+    vi.stubGlobal("OffscreenCanvas", undefined);
+    const created: HTMLCanvasElement[] = [];
+    const originalCreateElement = document.createElement.bind(document);
+    vi.spyOn(document, "createElement").mockImplementation(((tagName: string) => {
+      const element = originalCreateElement(tagName) as HTMLElement;
+      if (tagName === "canvas") {
+        created.push(element as HTMLCanvasElement);
+      }
+      return element;
+    }) as typeof document.createElement);
+    await runCompositionExport(request({ image: { width: 400, height: 500 } }));
+    expect(created[0]?.width).toBe(400);
+    expect(created[0]?.height).toBe(500);
+  });
+
   it("supports abort errors created without DOMException", async () => {
     vi.stubGlobal("OffscreenCanvas", undefined);
     vi.stubGlobal("document", undefined);

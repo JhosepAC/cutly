@@ -6,6 +6,40 @@ export interface SimulatedSubject extends LayerImage {
 
 const MAX_SUBJECT_EDGE = 1024;
 
+/**
+ * Libera la superficie subyacente de una capa (canvas/bitmap) cuando ya no se
+ * usa. Es idempotente y segura con fuentes simuladas en tests.
+ */
+export function disposeLayerImage(image: LayerImage | null | undefined): void {
+  if (!image) {
+    return;
+  }
+  const source = image.source as unknown;
+  try {
+    if (typeof HTMLCanvasElement !== "undefined" && source instanceof HTMLCanvasElement) {
+      source.width = 0;
+      source.height = 0;
+      return;
+    }
+    if (typeof OffscreenCanvas !== "undefined" && source instanceof OffscreenCanvas) {
+      source.width = 0;
+      source.height = 0;
+      return;
+    }
+    if (typeof ImageBitmap !== "undefined" && source instanceof ImageBitmap) {
+      source.close();
+      return;
+    }
+    if (typeof HTMLImageElement !== "undefined" && source instanceof HTMLImageElement) {
+      source.onload = null;
+      source.onerror = null;
+      source.removeAttribute("src");
+    }
+  } catch {
+    // La liberación es best-effort; nunca debe romper la UI ni la exportación.
+  }
+}
+
 export function loadLayerImage(
   url: string,
   options: { readonly crossOrigin?: boolean } = {},

@@ -10,7 +10,7 @@ export function ascii(text: string): number[] {
   return Array.from(text, (character) => character.charCodeAt(0));
 }
 
-export function concat(...parts: readonly (readonly number[])[]): Uint8Array {
+export function concat(...parts: readonly ArrayLike<number>[]): Uint8Array {
   const total = parts.reduce((sum, part) => sum + part.length, 0);
   const bytes = new Uint8Array(total);
   let offset = 0;

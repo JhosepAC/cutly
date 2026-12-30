@@ -7,6 +7,13 @@ services:
       dockerfile: apps/web/Dockerfile
     ports:
       - "3000:3000"
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     environment:
       AI_SERVICE_URL: http://ai:8000
       AI_SERVICE_TOKEN: ${CUTLY_AI_SERVICE_TOKEN:-dev-token-change-me-1234}
@@ -18,6 +25,9 @@ services:
     depends_on:
       ai:
         condition: service_healthy
+    networks:
+      - edge
+      - backend
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/v1/health"]
       interval: 15s
@@ -31,8 +41,10 @@ services:
       args:
         MODEL_NAME: ${CUTLY_AI_MODEL_NAME:-isnet-general-use}
         MODEL_SHA256: ${CUTLY_AI_MODEL_SHA256:-60920e99c45464f2ba57bee2ad08c919a52bbf852739e96947fbb4358c0d964a}
+    # Solo accesible para depuración local desde loopback; en producción no se
+    # publica y solo vive en la red interna sin salida a Internet.
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     read_only: true
     tmpfs:
       - /tmp:size=128m,mode=1777
@@ -40,6 +52,8 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
+    networks:
+      - backend
     environment:
       CUTLY_AI_ENVIRONMENT: development
       CUTLY_AI_SERVICE_TOKEN: ${CUTLY_AI_SERVICE_TOKEN:-dev-token-change-me-1234}
@@ -73,5 +87,20 @@ services:
   redis:
     image: redis:7-alpine
     profiles: ["redis"]
+    user: "999:999"
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
+    read_only: true
+    tmpfs:
+      - /data:size=32m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - backend
+
+networks:
+  edge: {}
+  backend:
+    internal: true

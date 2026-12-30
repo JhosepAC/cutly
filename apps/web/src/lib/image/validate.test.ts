@@ -3,6 +3,8 @@ import { defaultAppConfig } from "@/lib/config/schema";
 import { validateImageFile } from "@/lib/image/validate";
 import type { FileFacts } from "@/lib/image/types";
 import {
+  ascii,
+  concat,
   gifBytes,
   heicBytes,
   jpegBytes,
@@ -136,6 +138,53 @@ describe("validateImageFile", () => {
       ok: false,
       reason: "damaged",
     });
+  });
+
+  it("rejects a declared size that does not match the real bytes", () => {
+    const png = pngBytes(120, 80);
+    expect(validateImageFile(facts(png, { size: png.byteLength + 10 }), limits)).toEqual({
+      ok: false,
+      reason: "damaged",
+    });
+    expect(validateImageFile(facts(png, { size: png.byteLength - 10 }), limits)).toEqual({
+      ok: false,
+      reason: "damaged",
+    });
+  });
+
+  it("rejects polyglots and containers with trailing data", () => {
+    const html = Uint8Array.from(ascii("<html><script>alert(1)</script></html>"));
+    expect(validateImageFile(facts(concat(pngBytes(120, 80), html)), limits)).toEqual({
+      ok: false,
+      reason: "damaged",
+    });
+    expect(
+      validateImageFile(facts(concat(jpegBytes(120, 80), html), { type: "image/jpeg" }), limits),
+    ).toEqual({ ok: false, reason: "damaged" });
+    expect(
+      validateImageFile(facts(concat(webpBytes(120, 80), html), { type: "image/webp" }), limits),
+    ).toEqual({ ok: false, reason: "damaged" });
+  });
+
+  it("rejects truncated or structurally incomplete containers", () => {
+    expect(validateImageFile(facts(pngBytes(120, 80).subarray(0, 40)), limits)).toEqual({
+      ok: false,
+      reason: "damaged",
+    });
+    expect(
+      validateImageFile(facts(jpegBytes(120, 80).subarray(0, 10), { type: "image/jpeg" }), limits),
+    ).toEqual({ ok: false, reason: "damaged" });
+    const webp = webpBytes(120, 80);
+    expect(
+      validateImageFile(facts(webp.subarray(0, webp.length - 2), { type: "image/webp" }), limits),
+    ).toEqual({ ok: false, reason: "damaged" });
+  });
+
+  it("rejects decompression-bomb headers with safe pixel math", () => {
+    const huge = pngBytes(0xffffffff, 0xffffffff);
+    expect(validateImageFile(facts(huge), limits)).toEqual({ ok: false, reason: "pixels" });
+    const tall = pngBytes(60000, 60000);
+    expect(validateImageFile(facts(tall), limits)).toEqual({ ok: false, reason: "pixels" });
   });
 
   it("propagates EXIF orientation", () => {

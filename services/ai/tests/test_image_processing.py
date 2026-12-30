@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import io
+import struct
+import zlib
 
 import numpy as np
 import pytest
@@ -134,6 +136,80 @@ def test_prepare_image_enforces_pixel_limit() -> None:
         prepare_image(make_png(101, 100), settings)
     assert exc_info.value.status == 422
     assert exc_info.value.code == "IMAGE_DIMENSIONS"
+
+
+def _png_with_dimensions(width: int, height: int) -> bytes:
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        crc = zlib.crc32(kind + data) & 0xFFFFFFFF
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", crc)
+
+    ihdr = struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", ihdr)
+        + chunk(b"IDAT", zlib.compress(b"\x00"))
+        + chunk(b"IEND", b"")
+    )
+
+
+def test_prepare_image_rejects_decompression_bomb_headers() -> None:
+    settings = make_settings()
+    for width, height in ((50_000, 50_000), (5_000, 5_000)):
+        with pytest.raises(ApiError) as exc_info:
+            prepare_image(_png_with_dimensions(width, height), settings)
+        assert exc_info.value.status == 422
+        assert exc_info.value.code == "IMAGE_DIMENSIONS"
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        make_png() + b"<html><script>alert(1)</script></html>",
+        make_jpeg() + b"%PDF-1.7\n",
+        make_webp() + b"PK\x03\x04",
+    ],
+)
+def test_prepare_image_rejects_trailing_polyglot_data(payload: bytes) -> None:
+    with pytest.raises(ApiError) as exc_info:
+        prepare_image(payload, make_settings())
+    assert exc_info.value.status == 422
+    assert exc_info.value.code == "IMAGE_DECODE_FAILED"
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        make_png()[:30],
+        make_jpeg()[:10],
+        make_webp()[:20],
+    ],
+)
+def test_prepare_image_rejects_truncated_containers(payload: bytes) -> None:
+    with pytest.raises(ApiError) as exc_info:
+        prepare_image(payload, make_settings())
+    assert exc_info.value.status == 422
+    assert exc_info.value.code == "IMAGE_DECODE_FAILED"
+
+
+def test_prepare_image_rejects_upload_above_limit_directly() -> None:
+    settings = make_settings(max_upload_bytes=64 * 1024)
+    oversize = make_png() + b"\x00" * (70 * 1024)
+    with pytest.raises(ApiError) as exc_info:
+        prepare_image(oversize, settings)
+    assert exc_info.value.status == 413
+    assert exc_info.value.code == "FILE_TOO_LARGE"
+    assert exc_info.value.extra == {"maxBytes": 64 * 1024}
+
+
+def test_prepare_image_accepts_progressive_jpeg() -> None:
+    image = Image.new("RGB", (128, 128), (30, 120, 210))
+    output = io.BytesIO()
+    image.save(output, format="JPEG", progressive=True)
+    prepared = prepare_image(output.getvalue(), make_settings())
+    try:
+        assert (prepared.input_width, prepared.input_height) == (128, 128)
+    finally:
+        prepared.rgb.close()
 
 
 def test_prepare_image_rejects_animated_png() -> None:

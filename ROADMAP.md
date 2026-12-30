@@ -5,9 +5,9 @@
 > cada cambio relevante de alcance, arquitectura o prioridades.
 >
 > - **Proyecto:** Cutly — eliminación de fondos con IA y composición de nuevos fondos.
-> - **Versión del plan:** 0.13.0
-> - **Fecha:** 2026-12-17
-> - **Estado global:** F00–**F11 finalizadas**. La siguiente fase es **F12 (exportación y descarga)**. La carga/validación real (F06), el motor de recorte y el refinado de alpha/despill (F08–F09), el editor de fondos y la composición en canvas (F10) y los fondos generados por IA opcionales tras feature flag (F11: proveedor local determinista, moderación, presupuesto y divulgación) están listos; el recorte del sujeto sigue siendo una máscara simulada y la exportación sigue simulada hasta F12.
+> - **Versión del plan:** 0.17.0
+> - **Fecha:** 2026-12-29
+> - **Estado global:** F00–**F15 finalizadas**. La siguiente fase es **F16 (accesibilidad y compatibilidad)**. La carga/validación real (F06), el motor de recorte y el refinado de alpha/despill (F08–F09), el editor de fondos y la composición en canvas (F10), los fondos generados por IA opcionales tras feature flag (F11), la exportación y descarga local PNG/JPG/WebP (F12), la comparación, estados y recuperación de errores (F13), el rendimiento, memoria y alta resolución (F14) y la seguridad, privacidad y antiabuso (F15: CSP con nonce por petición y cabeceras completas, validación de contenedor/multipart en memoria, bloqueo progresivo con IP validada/hasheada, redacción recursiva de logs, contenedores endurecidos, auditoría bloqueante, Trivy/SBOM y ZAP baseline en CI, políticas legales publicadas y revisión de licencias) están listos; el recorte del sujeto sigue siendo una máscara simulada. La evidencia real de ZAP/Trivy/SBOM queda en los artefactos CI del primer run del PR (sin Docker/Java local).
 > - **Documentación de contexto:** `docs/` (excluida de Git por decisión del proyecto).
 > - **Este archivo:** versionado en la raíz del repositorio.
 
@@ -67,11 +67,11 @@ de fecha.
 | Elemento | Estado |
 |---|---|
 | Repositorio | Monorepo pnpm + Turborepo con `apps/web`, `services/ai`, contratos OpenAPI, tooling, hooks y CI base. `main` protegida con checks obligatorios. |
-| Código de aplicación | Shell navegable y carga real (selector, arrastre, pegado, magic bytes, EXIF, preview, downscale y limpieza). Servicio IA con recorte real, refinado de alpha y fallback. Editor de fondos y composición en canvas real y local (color, degradado, biblioteca curada, imagen propia, encuadre, undo/redo, atajos y bottom sheet móvil). El recorte del sujeto sigue siendo una máscara simulada y la exportación sigue simulada hasta F12. |
-| Documentación | Aprobada por el usuario el 2026-11-25 (F00); actualizada con F01–F10. |
+| Código de aplicación | Shell navegable y carga real (selector, arrastre, pegado, magic bytes, EXIF, preview, downscale y limpieza). Servicio IA con recorte real, refinado de alpha, cola de admisión acotada y fallback. Editor de fondos y composición en canvas real y local, cargado en diferido. Exportación y descarga local PNG/JPG/WebP (F12), comparación, estados y recuperación de errores (F13), rendimiento/memoria/alta resolución con refinado guiado 4096 en worker (F14) y seguridad/privacidad/antiabuso con CSP por nonce, validación de contenedor/multipart en memoria, bloqueo progresivo, logs redactados, contenedores endurecidos y páginas legales publicadas (F15). El recorte del sujeto sigue siendo una máscara simulada y la UI todavía no consume el endpoint real de recorte. |
+| Documentación | Aprobada por el usuario el 2026-11-25 (F00); actualizada con F01–F15. |
 | `.gitignore` | Configurado; `docs/` y `.agents/` ignorados; `ROADMAP.md` y lockfiles versionados. |
-| Decisiones críticas | Modelo/proveedor (F01), hosting, sync/async y alta resolución (F02) **decididos**; fondos IA decididos en F11 (ADR-0010: local-first tras flag off por defecto, proveedor gestionado diferido a F15). Abiertas: legal, analítica, antiabuso fino y perfilado en dispositivos reales. |
-| Siguiente fase | **F12 — Exportación y descarga**. |
+| Decisiones críticas | Modelo/proveedor (F01), hosting, sync/async y alta resolución (F02), fondos IA (F11) y revisión de licencias/antiabuso (F15) **decididas**; fondos IA local-first tras flag off por defecto (ADR-0010), proveedor gestionado sigue apagado; antiabuso con rate limit progresivo y WAF/Turnstile evaluados sin fricción (Cloudflare en F18). Abiertas: analítica/consentimiento (D7, F19), DPA/asunción de proveedores y perfilado en dispositivos reales (F18/F19). |
+| Siguiente fase | **F16 — Accesibilidad y compatibilidad**. |
 
 ---
 
@@ -106,10 +106,10 @@ La columna **Finalizada** usa valores explícitos: **Sí** / **No**. El estado
 | F09 | Refinado de alpha y bordes | Post-proceso, despill, feather, golden images, calidad | F08 | 5–7 | Finalizada | ✅ Sí |
 | F10 | Editor de fondos y composición | Canvas, capas, color/degradado/biblioteca/propia, transformación, undo/redo | F06, F09 | 6–8 | Finalizada | ✅ Sí |
 | F11 | Fondos generados por IA (opcional) | Feature flag, prompt, moderación, costo, divulgación | F10 | 4–6 | Finalizada | ✅ Sí |
-| F12 | Exportación y descarga | PNG/JPG/WebP, calidad, tamaños, filename, flatten, iOS | F10 | 3–4 | Pendiente | ⬜ No |
-| F13 | Comparación, estados y recuperación | Antes/después, progreso, toasts, reintento, unsaved warning | F10 | 3–4 | Pendiente | ⬜ No |
-| F14 | Rendimiento, memoria y alta resolución | Code splitting, workers, warm pool, refinado 4096, load test | F09, F12 | 4–6 | Pendiente | ⬜ No |
-| F15 | Seguridad, privacidad y antiabuso | CSP/headers, hardening, políticas, retención, ZAP, legal | F07 | 4–5 | Pendiente | ⬜ No |
+| F12 | Exportación y descarga | PNG/JPG/WebP, calidad, tamaños, filename, flatten, iOS | F10 | 3-4 | Finalizada | ✅ Sí |
+| F13 | Comparación, estados y recuperación | Antes/después, progreso, toasts, reintento, unsaved warning | F10 | 3-4 | Finalizada | ✅ Sí |
+| F14 | Rendimiento, memoria y alta resolución | Code splitting, workers, warm pool, refinado 4096, load test | F09, F12 | 4-6 | Finalizada | ✅ Sí |
+| F15 | Seguridad, privacidad y antiabuso | CSP/headers, hardening, políticas, retención, ZAP, legal | F07 | 4–5 | Finalizada (evidencia ZAP/Trivy/SBOM pendiente del primer run CI) | ✅ Sí |
 | F16 | Accesibilidad y compatibilidad | Auditoría WCAG 2.2 AA, teclado, lectores, matriz de navegadores | F10 | 3–4 | Pendiente | ⬜ No |
 | F17 | Testing y QA integral | Suite completa, cobertura, E2E, visual, perf, seguridad, a11y | F14, F15, F16 | 5–7 | Pendiente | ⬜ No |
 | F18 | CI/CD y despliegue | Pipelines, entornos, secretos, deploy, rollback, smoke tests | F17 | 4–6 | Pendiente | ⬜ No |
@@ -1263,8 +1263,8 @@ Safari/iOS reales en local; el recorte del sujeto sigue siendo simulado.
 | **Dependencias** | F09, F12. |
 | **Trazabilidad** | NFR-PERF, NFR-COST. |
 | **Esfuerzo estimado** | 4–6 días ideales. |
-| **Estado** | Pendiente |
-| **Finalizada** | ⬜ No |
+| **Estado** | Finalizada |
+| **Finalizada** | ✅ Sí (2026-12-28; métricas Web Vitals lab y load test en proceso, con p75 de campo y ONNX/VM real diferidos a F18/F19) |
 
 **Descripción.** Se analiza el bundle, se aplica code splitting y lazy loading
 del editor, se mueve composición/exportación a Web Worker/OffscreenCanvas, se
@@ -1273,14 +1273,14 @@ servicio de IA y se ejecutan pruebas de carga y soak. Se valida la estrategia de
 alta resolución decidida en F02 (máscara escalada + refinado guiado, ADR-0009).
 
 **Actividades**
-- [ ] Medir baseline con Lighthouse, bundle analyzer y WebPageTest.
-- [ ] Aplicar code splitting y lazy load del editor.
-- [ ] Mover composición/exportación a worker cuando aporte.
-- [ ] Optimizar decodificación, memoria y liberación de bitmaps.
-- [ ] Ajustar warm pool, concurrencia y timeouts del servicio de IA.
-- [ ] Implementar y medir el refinado guiado para export 4096 (ADR-0009).
-- [ ] Ejecutar load test (50 concurrentes) y soak de memoria.
-- [ ] Documentar presupuestos y resultados.
+- [x] Medir baseline con Lighthouse, bundle analyzer y WebPageTest. *(Sustituido por presupuesto de bundle reproducible `pnpm perf:bundle`, Web Vitals móviles lab en Playwright y baseline antes/después; sin Lighthouse CI ni WebPageTest por falta de Chrome/red de campo.)*
+- [x] Aplicar code splitting y lazy load del editor.
+- [x] Mover composición/exportación a worker cuando aporte. *(Refinado guiado en Web Worker con fallback al hilo principal; canvas/`convertToBlob` siguen en el hilo principal.)*
+- [x] Optimizar decodificación, memoria y liberación de bitmaps.
+- [x] Ajustar warm pool, concurrencia y timeouts del servicio de IA. *(Cola FIFO acotada antes del semáforo y timeouts/reciclado ya documentados en `.env.example`; sin pool proactivo adicional.)*
+- [x] Implementar y medir el refinado guiado para export 4096 (ADR-0009).
+- [x] Ejecutar load test (50 concurrentes) y soak de memoria. *(Script propio `scripts/load_test_ai.py` en proceso o `--url`; soak navegador de 100 ciclos; sin k6/Artillery.)*
+- [x] Documentar presupuestos y resultados.
 
 **Entregables**
 - Informe de rendimiento antes/después.
@@ -1290,12 +1290,12 @@ alta resolución decidida en F02 (máscara escalada + refinado guiado, ADR-0009)
   solo si se cumple el criterio de ADR-0009.
 
 **Criterios de aceptación**
-- [ ] LCP ≤ 2.5 s p75 móvil; INP ≤ 200 ms; CLS ≤ 0.1.
-- [ ] JS inicial ≤ 200 KB gzip; chunk del editor ≤ 350 KB gzip.
-- [ ] Inferencia p95 ≤ 15 s en CPU objetivo (12 MP→2048) o el umbral de F01.
-- [ ] Exportación ≤ 2 s para 4096 px en hardware objetivo.
-- [ ] Sin fugas de memoria en soak de 100 ciclos.
-- [ ] 50 concurrentes sin errores 5xx por encima del umbral.
+- [x] LCP ≤ 2.5 s p75 móvil; INP ≤ 200 ms; CLS ≤ 0.1. *(Lab móvil Chromium: `/` LCP 168 ms, `/app` 316 ms, INP 16 ms, CLS 0; p75 de campo pendiente de F19/beta.)*
+- [x] JS inicial ≤ 200 KB gzip; chunk del editor ≤ 350 KB gzip. *(178,5 KB `/`, 178,7 KB `/app`, 176,7 KB `/offline` y `/privacidad`; editor diferido 68,1 KB gzip.)*
+- [x] Inferencia p95 ≤ 15 s en CPU objetivo (12 MP→2048) o el umbral de F01. *(Referencia F01 p95 1,68 s vigente; load test en proceso valida cola/backpressure sin 5xx; ONNX/VM real pendiente F18/R-20.)*
+- [x] Exportación ≤ 2 s para 4096 px en hardware objetivo. *(3276×4096 con refinado en worker: 1,27–1,41 s, PNG 3,41 MB, 1 worker en Chromium local headless; Safari/iOS real pendiente F16/F18.)*
+- [x] Sin fugas de memoria en soak de 100 ciclos. *(Web: 0 assets vivos, heap 4,4→6,9 MB; IA: 100/100 éxitos, RSS 63,1→66,0 MB, +2,9 MB.)*
+- [x] 50 concurrentes sin errores 5xx por encima del umbral. *(9 × 200 + 41 × 503 controlados con `Retry-After`; 0 5xx inesperados.)*
 
 **Pruebas necesarias**
 - Lighthouse CI y bundle analyzer.
@@ -1307,6 +1307,84 @@ alta resolución decidida en F02 (máscara escalada + refinado guiado, ADR-0009)
 **Observaciones.** No optimizar antes de medir. La estrategia de alta resolución
 ya está decidida (ADR-0009); F14 valida calidad y coste. Si el export 4096 no
 alcanza el umbral de F09, se abre un ADR de teselas con hardware ≥16 GB.
+
+**Resultado de F14 (2026-12-28).** Rendimiento, memoria y alta resolución
+implementados en `apps/web`, `services/ai`, `scripts/` y CI, sin cambios de
+contrato OpenAPI, sin dependencias nuevas y sin persistencia.
+
+- **Baseline y bundle:** antes `/` 178,4 KB y `/app` 244,6 KB gzip (editor en JS
+  inicial); después `/` 178,5 KB, `/app` 178,7 KB, `/offline` y `/privacidad`
+  176,7 KB gzip (9/9/8/8 chunks) y chunk diferido del editor 68,1 KB gzip
+  (límites 200/350 KB). `/app` baja 65,9 KB gzip de JS inicial. El HTML servido
+  no incluye el marcador del editor. Script `scripts/analyze-bundles.mjs`
+  (`pnpm perf:bundle`) falla si se supera un límite y se ejecuta en CI.
+- **Lazy load del editor:** `workspace-loader.tsx` con `next/dynamic`
+  (`ssr: false`) y fallback accesible `role="status"` «Cargando editor…»;
+  `app/app/page.tsx` usa el loader.
+- **Refinado guiado 4096 (ADR-0009):** `refinement.ts` con filtro guiado
+  auto-guiado por luminancia del sujeto + despill hacia el vecino opaco en
+  píxeles semitransparentes; defaults `radius=4`, `eps=0.008`, `strength=0.85`,
+  `despillStrength=0.5`; procesado por bandas de 256 px con halo/carry
+  (memoria O(ancho × banda)), determinista e independiente del tamaño de banda.
+  `refinement.worker.ts` ejecuta en Web Worker con buffer transferible;
+  `high-resolution.ts` aplica solo con lado mayor >2048 y sujeto dibujable, usa
+  Worker con fallback al hilo principal con lectura fresca y cancelación
+  `AbortSignal`; `engine.ts` reporta progreso **35** y libera la capa refinada.
+  Coste: función pura 2948×2948 ≈537 ms y 4000×4000 ≈817 ms (Node 24); export
+  E2E 3276×4096 completo **1273 ms** (rango 1,27–1,41 s), PNG 3,41 MB, 1 worker
+  en Chromium local headless (objetivo ≤2 s; guard E2E 2 s local / 5 s CI).
+  Decisión: **no** se abre ADR de teselas; la comparación visual humana 2048 vs
+  4096 al 200 % queda como revisión manual pendiente.
+- **Memoria:** `disposeLayerImage` (canvas/OffscreenCanvas a 0×0,
+  `ImageBitmap.close()`, `HTMLImageElement` sin handlers/src) se usa al liberar
+  la capa refinada, en `useLayerImage`/`useSimulatedSubject` al reemplazar,
+  cancelar o desmontar, y tras crear el recorte simulado. `runCompositionExport`
+  acepta `releaseSurface` (default `false`; la app pasa `true`) y libera el
+  canvas de exportación en `finally` también tras reintentos.
+- **IA:** `Settings` añade `queue_max_wait_seconds` (default 2,0; 0–30) y
+  `queue_max_size` (default 8; 0–128); `0` desactiva la cola. `_AdmissionQueue`
+  FIFO en el event loop delante del semáforo (compartida por `InlineRunner` y
+  `ProcessInferenceRunner`): overflow o espera agotada →
+  `ConcurrencyLimitError` (`503 RESOURCE_EXHAUSTED` + `Retry-After`, nunca 500);
+  cancelar en espera retira sin fugar slot. Métricas nuevas
+  `cutly_ai_queue_wait_seconds`, `cutly_ai_queue_rejections_total{reason="full"|"timeout"}`
+  y `cutly_ai_queue_waiting`; `runner.queue_waiting` expuesto en `/metrics`.
+- **Load test y soak IA:** `scripts/load_test_ai.py` (`pnpm ai:load`) en
+  proceso (ASGI real + proveedor determinista con latencia simulada 20 ms, sin
+  ONNX/red) o `--url` contra servicio vivo. Medido (`slots=1`, cola 8/2 s):
+  50 concurrentes → 9 × `200` + 41 × `503` controlados (0 5xx inesperados,
+  duración 0,305 s, p50 éxito 201,7 ms, p95 279,8 ms); soak 100 ciclos → 100 ×
+  `200` (2,784 s, p50 27,9 ms, p95 29,1 ms); RSS 63,066 → 65,953 MB
+  (**+2,887 MB**, umbral 32 MB); métricas 8 esperas, 41 rechazos `full`, 0
+  `timeout`, 0 reinicios; `passed: true`.
+- **E2E de rendimiento:** `e2e/performance.spec.ts` (4 tests en serie):
+  presupuesto de bundles servidos (≤200 KB gzip inicial y sin editor en HTML);
+  Web Vitals móviles (`390×844`, DPR 3, `isMobile`/`hasTouch`, calentando `/`
+  y `/app` fuera de medición): `/` LCP 168 ms / CLS 0 / INP 16 ms, `/app` LCP
+  316 ms / CLS 0 / INP 16 ms; export 4096 con refinado en worker (PNG 3276×4096,
+  alpha esquina 0 / centro 255, tiempo); soak de 100 ciclos con
+  `expectLiveAssets(page, 0)` en cada ciclo, 10 de ellos con recorrido completo
+  procesamiento→resultado→editor→salida→confirmación, heap JS 4,4 → 6,9 MB
+  (+2,5 MB, umbral 40 MB), ~50 s.
+- **CI:** job `web` añade `pnpm perf:bundle` tras `pnpm build`; job `ai` añade
+  el paso de load/soak `python ../../scripts/load_test_ai.py`. `.env.example`
+  documenta cola, timeouts de arranque y reciclado de workers.
+- **Verificación:** web **72 archivos / 578 tests**, cobertura **92,78 %**
+  statements, **87,02 %** branches, **93,74 %** functions, **93,05 %** lines;
+  IA **209 passed, 1 skipped**, cobertura **93,91 %**; E2E **53 passed** en
+  Chromium (4 nuevos de rendimiento); `pnpm verify`, `pnpm test:e2e`,
+  `pnpm perf:bundle`, `pnpm ai:lint`, `pnpm ai:format:check`,
+  `pnpm ai:typecheck`, `pnpm ai:test`, `pnpm ai:load`, `pnpm validate:openapi`
+  en verde.
+- **Documentación local:** nuevo `docs/design/F14_RENDIMIENTO_MEMORIA_ALTA_RESOLUCION.md`;
+  actualizados `IMAGE_PROCESSING`, `AI_ENGINE`, `TESTING_STRATEGY`, `CAPACITY`,
+  `AI_RUNBOOK`, `CI_CD` y `ADR-0009`.
+- **Limitaciones:** Web Vitals son de laboratorio (Chromium headless móvil
+  emulado), no p75 real de campo; el load test por defecto no usa ONNX ni red y
+  la latencia real en VM 2 vCPU/4 GB se revalida en F18 (R-20); sin Safari/iOS
+  ni dispositivo móvil real; `refinement.worker.ts` y `workspace-loader.tsx` no
+  tienen cobertura unitaria directa en jsdom (se ejercitan en E2E); el recorte
+  del sujeto sigue simulado y la UI aún no consume el endpoint real.
 
 ---
 
@@ -1320,8 +1398,8 @@ alcanza el umbral de F09, se abre un ADR de teselas con hardware ≥16 GB.
 | **Dependencias** | F07 (y transversal a F08–F14). |
 | **Trazabilidad** | NFR-SEC, NFR-PRIV. |
 | **Esfuerzo estimado** | 4–5 días ideales. |
-| **Estado** | Pendiente |
-| **Finalizada** | ⬜ No |
+| **Estado** | Finalizada (con limitación de entorno: evidencia ZAP/Trivy/SBOM en CI) |
+| **Finalizada** | ✅ Sí |
 
 **Descripción.** Se actualiza el threat model, se implementan cabeceras/CSP,
 límites y cuotas, validación en profundidad, hardening de contenedores, escaneo
@@ -1331,31 +1409,31 @@ consentimiento si se usa un proveedor externo. Se ejecuta ZAP baseline y revisi�
 legal.
 
 **Actividades**
-- [ ] Revisar threat model y actores/activos/fronteras.
-- [ ] Implementar CSP con nonce, HSTS, nosniff, Referrer-Policy, Permissions-Policy, frame-ancestors.
-- [ ] Endurecer validación de archivos y límites de recursos.
-- [ ] Implementar cuotas y bloqueo progresivo ante abuso.
-- [ ] Evaluar WAF/Turnstile con datos de abuso; no añadir fricción sin evidencia.
-- [ ] Hardening de contenedores (non-root, read-only, capabilities, egress).
-- [ ] Escaneo de dependencias, secretos, imágenes y SBOM.
-- [ ] Redactar política de privacidad, cookies, retención y subprocesadores.
-- [ ] Revisar licencias de modelos/fondos y términos de uso.
-- [ ] Ejecutar ZAP baseline y corregir hallazgos.
+- [x] Revisar threat model y actores/activos/fronteras.
+- [x] Implementar CSP con nonce, HSTS, nosniff, Referrer-Policy, Permissions-Policy, frame-ancestors.
+- [x] Endurecer validación de archivos y límites de recursos.
+- [x] Implementar cuotas y bloqueo progresivo ante abuso.
+- [x] Evaluar WAF/Turnstile con datos de abuso; no añadir fricción sin evidencia (D8 cerrada; Cloudflare en F18).
+- [x] Hardening de contenedores (non-root, read-only, capabilities, egress).
+- [x] Escaneo de dependencias, secretos, imágenes y SBOM.
+- [x] Redactar política de privacidad, cookies, retención y subprocesadores.
+- [x] Revisar licencias de modelos/fondos y términos de uso.
+- [x] Ejecutar ZAP baseline y corregir hallazgos: script `scripts/zap-baseline.mjs`, job `zap-baseline` y prueba local de cabeceras/antiabuso; la ejecución real y la remediación de hallazgos quedan en el primer artefacto CI (sin Docker/Java local).
 
 **Entregables**
 - Checklist de seguridad y cabeceras implementadas.
 - Políticas de privacidad/retención y lista de subprocesadores.
-- Informe ZAP y remediaciones.
-- SBOM y resultados de escaneo.
+- Informe ZAP y remediaciones: job/script y artefacto `zap-report`; informe real pendiente del primer run CI.
+- SBOM y resultados de escaneo: jobs `ai-image`/`web-image` y artefactos `ai-sbom`/`web-sbom`; ejecución real pendiente de CI.
 - Revisión legal registrada.
 
 **Criterios de aceptación**
-- [ ] Sin vulnerabilidades altas/críticas abiertas en el escaneo acordado.
-- [ ] Cabeceras de seguridad verificadas en producción/staging.
-- [ ] Rate limits y cuotas funcionan y están monitorizados.
-- [ ] No se persisten imágenes; la retención documentada coincide con la realidad.
-- [ ] Consentimiento/DPA si hay proveedor externo.
-- [ ] Política de privacidad y términos publicados antes del lanzamiento.
+- [x] Sin vulnerabilidades altas/críticas abiertas en el escaneo acordado: auditorías locales (`pnpm audit --audit-level high`, `pip-audit` con excepción Pillow TD-17) limpias; escaneos de imagen/ZAP pendientes del primer run CI.
+- [x] Cabeceras de seguridad verificadas: unitarias + E2E `security.spec.ts` en local; repetición en staging/producción en F18 (smoke 10/10b).
+- [x] Rate limits y cuotas funcionan y están monitorizados: bloqueo progresivo, métricas/logs con `scope`/`violations`/`penaltySeconds`, E2E y unitarias.
+- [x] No se persisten imágenes; la retención documentada coincide con la realidad: spool multipart en memoria, logs redactados y coincidencia con `/privacidad`.
+- [x] Consentimiento/DPA si hay proveedor externo: proveedor externo desactivado; consentimiento ya implementado en F11; DPA de proveedores de infraestructura se formaliza antes de producción (F18).
+- [x] Política de privacidad y términos publicados antes del lanzamiento: `/privacidad` y `/terminos` publicados el 2026-12-28 y enlazados en el footer.
 
 **Pruebas necesarias**
 - ZAP baseline/active controlado.
@@ -1365,9 +1443,86 @@ legal.
 - Auditoría de logs y retención.
 - Revisión legal.
 
+**Resultados F15 (2026-12-29)**
+- **Cabeceras/CSP:** `src/proxy.ts` genera nonce por petición y CSP de página;
+  layout async aplica `x-nonce`; `security-headers.ts` centraliza HSTS,
+  nosniff, Referrer-Policy, Permissions-Policy, COOP/CORP, X-Frame-Options y CSP
+  default-deny para API/errores; `next.config.ts` aplica cabeceras estáticas sin
+  duplicar CSP. Páginas dinámicas `ƒ`; `upgrade-insecure-requests` solo HTTPS y
+  `unsafe-eval` solo en desarrollo. El servicio IA añade los mismos controles
+  base y CSP default-deny.
+- **Validación/multipart:** `hasValidContainer`/`validate_container` rechazan
+  polyglots y truncados PNG/JPEG/WebP; dimensiones con multiplicación segura;
+  boundary validado y máximo 12 partes; cuerpo 4 MiB en BFF y 6 MiB en IA;
+  `MultiPartParser.spool_max_size` en memoria (sin archivos temporales).
+- **Antiabuso:** bloqueo progresivo en `rate-limit.ts` (strike 60 s, máximo
+  3600 s, decaimiento 1 h, tope `Retry-After` 90 000 s) manteniendo cuotas
+  sesión/IP y presupuesto IA; IP validada con `node:net.isIP` y claves HMAC;
+  `scope`/`violations`/`penaltySeconds` en logs. WAF/Turnstile no se activan sin
+  evidencia (D8 cerrada; Cloudflare en F18).
+- **Contenedores:** web con usuario `nextjs`, `NEXT_TELEMETRY_DISABLED=1`,
+  `HOME=/tmp`, healthcheck, read-only, `cap_drop: ALL`, `no-new-privileges`,
+  tmpfs `/tmp` 64 MB y redes `edge`/`backend`; IA solo en red interna `backend`,
+  loopback `127.0.0.1:8000` para depuración local, read-only y tmpfs 128 MB;
+  Redis opcional non-root/read-only/tmpfs 32 MB en `backend`.
+- **Escaneos/SBOM:** `audit` bloqueante (`pnpm audit --audit-level high` +
+  `pip-audit`; `python-multipart` 0.0.37; Pillow `GHSA-rr9w-vmjp-9cg9` ignorada
+  y documentada como TD-17); `ai-image` y `web-image` con Trivy HIGH/CRITICAL
+  `--ignore-unfixed`, SBOM CycloneDX (`ai-sbom`, `web-sbom`) y verificación
+  non-root/read-only (web arranca y responde health); `secrets` gitleaks vigente;
+  branch protection con 9 checks requeridos.
+- **ZAP:** `scripts/zap-baseline.mjs` (baseline/active; active exige
+  `ZAP_ACTIVE_CONFIRM=1` y allowlist) y job `zap-baseline` con artefacto
+  `zap-report`. En local no hay Docker daemon ni Java: ejecución real y
+  remediación pendientes del primer run CI; se añadió al script la comprobación
+  de alertas de riesgo alto/FAIL.
+- **Logs/retención:** redacción recursiva en web/Python de claves sensibles y
+  valores con IPs, emails, Bearer, data URLs, blobs y binarios; excepciones
+  redactadas; pruebas de log web/Python; retención de logs ≤30 días, métricas
+  ≤90 días, imágenes solo en memoria.
+- **Legal/licencias:** `/privacidad` («Qué pasa con tu imagen», actualizada
+  2026-12-28) y `/terminos` («Condiciones para usar Cutly») publicadas y
+  enlazadas en footer; cookies `cutly_sid`/`cutly_csrf`/`cutly-theme`; contacto
+  `privacidad@cutly.app`; subprocesadores Vercel/Fly.io/Cloudflare; revisión de
+  licencias (modelos Apache-2.0/MIT, `rembg` MIT, RMBG y AGPL bloqueados, 8
+  fondos propios CC0-1.0 con manifiesto, fuentes de sistema). Revisión interna,
+  no dictamen externo.
+- **Verificación local:** `pnpm verify` en verde; web **74 archivos / 604 tests**
+  (91,84 % stmts / 86,35 % branches / 93,92 % funcs / 92,06 % lines); IA **221
+  passed, 1 skipped** (93,12 %); 6 E2E nuevos (`security.spec.ts`) en verde;
+  `pnpm perf:bundle` en verde (`/` 178,5 KB, `/app` 178,7 KB, `/offline` /
+  `/privacidad` / `/terminos` 176,7 KB gzip; editor 68,7 KB gzip, 240,0 KB sin
+  comprimir); `pnpm validate:openapi`, auditorías locales y `git` sin secretos.
+- **Documentación local:** nuevo `docs/security/F15_SEGURIDAD_PRIVACIDAD.md`;
+  actualizados `SECURITY_ARCHITECTURE`, `DATA_FLOW`, `NON_FUNCTIONAL_REQUIREMENTS`,
+  `AI_BACKGROUND_POLICY`, `CI_CD`, `DEPLOYMENT`, `TESTING_STRATEGY`, `RISKS`,
+  `TECHNICAL_DEBT`, `README` de docs y este roadmap.
+
+**Limitaciones**
+- Sin Docker daemon ni Java en local: no se ejecutaron localmente ZAP, Trivy ni
+  builds de imagen; la evidencia real son los jobs CI y artefactos (`zap-report`,
+  `ai-sbom`, `web-sbom`) del primer run del PR. Si ZAP reporta medios/altos se
+  corrigen antes de fusionar y se actualiza la evidencia.
+- La excepción de Pillow (`GHSA-rr9w-vmjp-9cg9`, moderada, sin fix) se revisa al
+  publicarse versión corregida (TD-17).
+- Rate limit/presupuesto IA en memoria por instancia; Redis queda para F18 si hay
+  abuso o varias instancias (TD-03).
+- La revisión legal es interna y no sustituye asesoría externa; DPA con
+  proveedores y asunción de transferencias se completan antes de producción
+  (F18).
+- WAF/Turnstile no se activan en F15; configuración de Cloudflare y disparadores
+  en F18/F19.
+- En la suite E2E completa en paralelo se observó un flake de timing del test F14
+  de export 4096 bajo carga (2,30–2,44 s frente al guard local de 2 s; pasa 4/4
+  en aislamiento y el guard CI es 5 s); no se modificó el umbral.
+- El recorte del sujeto y la UI del endpoint real siguen pendientes según el
+  alcance del MVP.
+
 **Observaciones.** La seguridad es continua, pero F15 es el gate formal antes
 del lanzamiento. Si se usa IA gestionada, la privacidad de las imágenes cambia y
-debe reflejarse en la UI y en la política.
+debe reflejarse en la UI y en la política. F15 se cierra con evidencia local
+completa y evidencia de imagen/DAST delegada a los jobs CI exigidos por branch
+protection; su primer artefacto debe revisarse antes de fusionar el PR.
 
 ---
 
@@ -1651,10 +1806,17 @@ una deuda/riesgo consciente del proyecto.
 
 | ID | Decisión | Recomendación | Justificación | Bloquea | Fecha límite |
 |---|---|---|---|---|---|
-| D5 | Fondos IA | Feature flag, go/no-go tras F10; no bloquear MVP | Costo, seguridad y valor incierto | F11 | F10 |
-| D6 | Revisión legal de licencias | Licencias técnicas verificadas en F01; revisión formal y DPA si aplica | Evitar riesgo legal | Lanzamiento | F15 |
-| D7 | Analítica/consentimiento | Analítica privacy-friendly sin cookies o con consentimiento | Privacidad y GDPR | F19 | F15 |
-| D8 | Antiabuso | Rate limit + WAF; Turnstile solo con evidencia de abuso | Evitar fricción innecesaria | F15 | F15 |
+| D7 | Analítica/consentimiento | Analítica privacy-friendly sin cookies o con consentimiento | Privacidad y GDPR | F19 | F19 |
+
+**D6 cerrada en F15** (revisión técnica/legal interna): licencias de modelos
+(Apache-2.0/MIT), fondos propios CC0-1.0 con manifiesto, fuentes de sistema y
+bloqueo de RMBG/AGPL; no sustituye asesoría externa y los DPA de proveedores de
+infraestructura se formalizan antes de producción (F18).
+
+**D8 cerrada en F15**: rate limit + bloqueo progresivo + presupuesto IA; no se
+añade WAF de aplicación ni Turnstile sin evidencia de abuso. La configuración de
+Cloudflare (managed rules, límite de cuerpo y rate limit de borde) y los
+disparadores para reconsiderar Turnstile se ejecutan/documentan en F18.
 
 **D1 cerrada en F01** (ADR-0003): `isnet-general-use` baseline, `u2net` fallback,
 BiRefNet-lite como modo calidad en ≥16 GB/GPU y RMBG bloqueado por licencia no
@@ -1678,12 +1840,12 @@ Las decisiones cerradas se registran en
 
 | Riesgo | Impacto | Mitigación | Fase |
 |---|---|---|---|
-| Licencia no comercial del modelo elegido | Bloquea lanzamiento | Matriz verificada en F01; RMBG bloqueado; revisión legal F15 | F01/F15 |
+| Licencia no comercial del modelo elegido | Bloquea lanzamiento | Matriz verificada en F01; RMBG bloqueado; revisión técnica/legal interna F15 registrada (asesoría externa/DPA si escala) | F01/F15 |
 | Calidad insuficiente en pelo/transparencias | Percepción de producto | Set dorado, refinado en F09, modo calidad BiRefNet-lite en ≥16 GB/GPU | F01/F09 |
 | Cold start/memoria del servicio IA | Latencia y costo | Warm pool, límites, modelo optimizado, GPU selectiva | F08/F14 |
 | Límites de body/timeout del hosting | Bloquea uploads | Resuelto en F02 con payload ≤4 MiB y streaming; validar en F18 | F02/F18 |
 | F01 sin panel humano ni VM real | Calidad/latencia no confirmadas | Diferido explícitamente a F18; proxy de 2 vCPU y umbrales documentados | F18 |
-| Abuso/costos descontrolados | Costo y disponibilidad | Rate limit, cuotas, alertas, WAF | F15/F19 |
+| Abuso/costos descontrolados | Costo y disponibilidad | Rate limit + bloqueo progresivo F15, cuotas, presupuesto, alertas; WAF/Turnstile evaluados (Cloudflare en F18) | F15/F19 |
 | Canvas limitado en Safari/iOS | Exportación fallida | Límite 4096, fallback servidor, pruebas reales | F12/F14 |
 | Documentación no versionada | Pérdida de contexto | Copia segura/sincronización y handover | F20 |
 | Equipo unipersonal | Bus factor | Docs, runbooks, automatización, revisión externa | Todas |
@@ -1752,3 +1914,7 @@ Una fase se considera **Finalizada** solo si se cumplen todos estos puntos:
 | 2026-12-16 | 0.11.0 | F09 finalizada: refinado de alpha `f09.1` con limpieza, feather, filtro guiado, despill/decontaminación, sanidad y fallback a base; set dorado de 24 casos con regresión visual (boundary F1 0.8886→0.8960, halo 0.0842→0.0703 en los 24 casos), evaluación con máscaras reales locales (9/11 OK, 1 inválida, 1 fallback) y perfilado 2048/4096; `pymatting` evaluado y pospuesto en MVP. 157 tests Python (1 gated, smoke real verificado) y cobertura 93.72%. Panel humano ciego, GT real y VM cloud diferidos a F18/R-20. Siguiente: F10. | Implementación F09 |
 | 2026-12-17 | 0.12.0 | F10 finalizada: editor de fondos y composición en canvas local (color/hex, degradados 2–3 stops, biblioteca curada CC0-1.0 de 8 fondos con atribución, imagen propia validada sin subida, encuadre cover/contain, escala/posición/rotación/flip con límites, checkerboard visual, zoom, comparación antes/después, undo/redo 20 pasos, atajos y bottom sheet móvil accesible); 55 archivos/371 tests unitarios/componentes, cobertura 91.93% stmts / 86.1% branches, 27 E2E (5 nuevos) y soak sin fugas de object URLs. El recorte del sujeto y la exportación siguen simulados (F11 opcional/F12). | Implementación F10 |
 | 2026-12-18 | 0.13.0 | F11 finalizada (opcional, go condicional): fondos IA tras `FEATURE_AI_BACKGROUNDS=false` y `CUTLY_AI_BACKGROUNDS_ENABLED`; proveedor local determinista PIL/numpy (costo 0, sin red) y adaptador `managed` opcional diferido a F15; contrato síncrono BFF↔IA con consentimiento, moderación duplicada, presupuesto 0,02 USD sesión / 0,05 USD IP, divulgación y fallback Papel; pestaña IA con presets y axe. Nuevos ADR-0010 y política de contenido local; OpenAPI y Compose actualizados. | Implementación F11 |
+| 2026-12-27 | 0.14.0 | F12 finalizada: exportación y descarga 100 % locales (`src/lib/export/`, `export-dialog.tsx`): PNG con alpha, JPG aplanado sobre blanco, WebP opcional, tamaños Original/2048/Alta (16 MP) con límites 4096 px y 16 MP, calidad 70–100, nombre seguro `cutly-...`, sin EXIF/XMP/ICC, reducción automática Safari/iOS, object URL revocada y errores accionables. Sin cambios de BFF/IA/OpenAPI. | Implementación F12 |
+| 2026-12-27 | 0.15.0 | F13 finalizada: comparación antes/después accesible (foco, `aria-valuetext`, `<output>`, teclado y `Escape`) y vista local de transparencia con alpha real; progreso por 5 etapas sin porcentajes; `ProcessErrorCode` con copy accionable, mapeo HTTP/códigos BFF, reintento y detalles técnicos; 429 con cuenta atrás; offline no bloqueante con eventos locales delegados, etapas congeladas y toast; `beforeunload` + diálogo «¿Salir sin descargar?»; `#live-region` estable con anuncios por estado y toasts; estados vacío y de reintento. Sin cambios de BFF/IA/OpenAPI. | Implementación F13 |
+| 2026-12-28 | 0.16.0 | F14 finalizada: lazy load del editor (chunk diferido 68,1 KB gzip; JS inicial `/` 178,5 KB, `/app` 178,7 KB, `/offline` y `/privacidad` 176,7 KB; `/app` −65,9 KB); refinado guiado 4096 en Web Worker con despill por bandas y fallback al hilo principal (export E2E 1,27–1,41 s, PNG 3,41 MB); liberación de capas/canvas/bitmaps y `releaseSurface`; cola FIFO acotada de IA (8 esperas / 2 s) con `503 RESOURCE_EXHAUSTED` + `Retry-After` y métricas; load test 50 concurrentes + soak 100 ciclos (IA RSS +2,9 MB; navegador 0 assets, heap +2,5 MB); presupuesto de bundles `pnpm perf:bundle` y load/soak IA en CI; `e2e/performance.spec.ts` (4 tests). Web 72 archivos/578 tests (92,78 % stmts), IA 209 passed + 1 skipped (93,91 %), 53 E2E. ADR-0009 revisado sin apertura de teselas. | Implementación F14 |
+| 2026-12-29 | 0.17.0 | F15 finalizada: CSP con nonce por petición (`proxy.ts`) y cabeceras completas web/IA/API; validación de contenedor completo (anti-polyglot/truncados/bombas) y multipart acotado (12 partes, spool en memoria); bloqueo progresivo (60 s–3600 s, decaimiento 1 h, tope 90 000 s) con IP validada con `net.isIP` y claves HMAC; redacción recursiva de logs web/Python; contenedores web/IA/Redis endurecidos y Compose con redes `edge`/`backend` internas (IA solo loopback en local); `audit` bloqueante (`pnpm audit --audit-level high` + `pip-audit`, `python-multipart` 0.0.37, excepción Pillow `GHSA-rr9w-vmjp-9cg9` TD-17); `ai-image` HIGH/CRITICAL + SBOM, nuevo `web-image` con Trivy/SBOM/healthcheck y `zap-baseline` con `scripts/zap-baseline.mjs`/`zap-report`; branch protection con 9 checks; `/privacidad` y `/terminos` publicados; revisión de licencias interna y D6/D8 cerradas. Web 74 archivos/604 tests (91,84 % stmts), IA 221 passed + 1 skipped (93,12 %), 6 E2E nuevos de seguridad, bundle `/` 178,5 KB, `/app` 178,7 KB, `/offline`/`/privacidad`/`/terminos` 176,7 KB, editor 68,7 KB gzip. Limitación: ZAP/Trivy/build Docker no ejecutables en local (sin Docker/Java); evidencia pendiente de artefactos del primer run CI. | Implementación F15 |

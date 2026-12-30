@@ -191,6 +191,146 @@ async def test_inline_runner_rejects_concurrent_request_when_full() -> None:
         await runner.stop()
 
 
+async def test_inline_runner_queue_waits_and_rejects_when_queue_full() -> None:
+    provider = BlockingProvider()
+    metrics = Metrics()
+    runner = InlineRunner(
+        provider,
+        settings=make_settings(
+            concurrency_slots=1,
+            queue_max_wait_seconds=2.0,
+            queue_max_size=1,
+        ),
+        metrics=metrics,
+    )
+    await runner.start()
+    try:
+        first = asyncio.create_task(runner.infer(request_bytes()))
+        started = await asyncio.to_thread(provider.started.wait, 2.0)
+        assert started
+        second = asyncio.create_task(runner.infer(request_bytes()))
+        await wait_until(lambda: runner.queue_waiting == 1)
+
+        assert "cutly_ai_queue_waiting 1" in metrics.render(runner=runner)
+        with pytest.raises(ConcurrencyLimitError):
+            await runner.infer(request_bytes())
+
+        provider.release.set()
+        results = await asyncio.gather(first, second)
+        assert all(result.mask_png.startswith(b"\x89PNG") for result in results)
+        assert runner.queue_waiting == 0
+        assert runner.in_flight == 0
+
+        text = metrics.render(runner=runner)
+        assert "cutly_ai_queue_wait_seconds_count 1" in text
+        assert 'cutly_ai_queue_rejections_total{reason="full"} 1' in text
+        assert "cutly_ai_queue_waiting 0" in text
+    finally:
+        provider.release.set()
+        await runner.stop()
+
+
+async def test_inline_runner_queue_rejects_after_max_wait() -> None:
+    provider = BlockingProvider()
+    metrics = Metrics()
+    runner = InlineRunner(
+        provider,
+        settings=make_settings(
+            concurrency_slots=1,
+            queue_max_wait_seconds=0.05,
+            queue_max_size=1,
+        ),
+        metrics=metrics,
+    )
+    await runner.start()
+    try:
+        first = asyncio.create_task(runner.infer(request_bytes()))
+        started = await asyncio.to_thread(provider.started.wait, 2.0)
+        assert started
+
+        with pytest.raises(ConcurrencyLimitError):
+            await runner.infer(request_bytes())
+
+        assert runner.queue_waiting == 0
+        provider.release.set()
+        result = await first
+        assert result.mask_png.startswith(b"\x89PNG")
+        text = metrics.render(runner=runner)
+        assert 'cutly_ai_queue_rejections_total{reason="timeout"} 1' in text
+        assert "cutly_ai_queue_wait_seconds_count 0" in text
+    finally:
+        provider.release.set()
+        await runner.stop()
+
+
+async def test_inline_runner_cancelled_waiter_does_not_leak_slot() -> None:
+    provider = BlockingProvider()
+    runner = InlineRunner(
+        provider,
+        settings=make_settings(
+            concurrency_slots=1,
+            queue_max_wait_seconds=2.0,
+            queue_max_size=1,
+        ),
+    )
+    await runner.start()
+    try:
+        first = asyncio.create_task(runner.infer(request_bytes()))
+        started = await asyncio.to_thread(provider.started.wait, 2.0)
+        assert started
+        waiter = asyncio.create_task(runner.infer(request_bytes()))
+        await wait_until(lambda: runner.queue_waiting == 1)
+        waiter.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await waiter
+        assert runner.queue_waiting == 0
+
+        provider.release.set()
+        result = await first
+        assert result.mask_png.startswith(b"\x89PNG")
+        assert runner.in_flight == 0
+
+        later = await runner.infer(request_bytes())
+        assert later.mask_png.startswith(b"\x89PNG")
+    finally:
+        provider.release.set()
+        await runner.stop()
+
+
+async def test_process_runner_queue_waits_for_busy_worker() -> None:
+    metrics = Metrics()
+    runner = ProcessInferenceRunner(
+        runner_config("test-slow"),
+        settings=make_settings(
+            concurrency_slots=1,
+            queue_max_wait_seconds=5.0,
+            queue_max_size=1,
+            inference_timeout_seconds=5.0,
+            startup_timeout_seconds=20.0,
+            worker_retry_seconds=0.1,
+        ),
+        metrics=metrics,
+        factory_spec=FACTORY_SPEC,
+    )
+    await runner.start()
+    try:
+        first = asyncio.create_task(runner.infer(request_bytes()))
+        await wait_until(lambda: runner.in_flight == 1)
+        second = asyncio.create_task(runner.infer(request_bytes()))
+        await wait_until(lambda: runner.queue_waiting == 1)
+        with pytest.raises(ConcurrencyLimitError):
+            await runner.infer(request_bytes())
+
+        results = await asyncio.gather(first, second)
+        assert all(result.mask_png.startswith(b"\x89PNG") for result in results)
+        assert runner.queue_waiting == 0
+        text = metrics.render(runner=runner)
+        assert "cutly_ai_queue_wait_seconds_count 1" in text
+        assert 'cutly_ai_queue_rejections_total{reason="full"} 1' in text
+    finally:
+        await runner.stop()
+
+
 async def test_process_runner_start_infer_and_stop() -> None:
     metrics = Metrics()
     runner = process_runner("test-ok", metrics=metrics)

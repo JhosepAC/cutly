@@ -4,12 +4,13 @@ Aplicación web anónima para eliminar el fondo de imágenes con IA y reemplazar
 por colores, degradados, imágenes de una biblioteca, imágenes propias o fondos
 generados por IA.
 
-> **Estado: F00–F13 finalizadas.** El monorepo, la calidad de código, los tests,
+> **Estado: F00–F15 finalizadas.** El monorepo, la calidad de código, los tests,
 > el CI, la protección de `main`, el design system, el shell de aplicación, la
 > carga de imágenes, el BFF, el motor de eliminación de fondos con IA, el
 > refinado de alpha/despill, el editor de fondos y composición en canvas, los
-> fondos opcionales generados por IA, la exportación local PNG/JPG/WebP y la
-> comparación, estados y recuperación de errores están listos. En `/app` la
+> fondos opcionales generados por IA, la exportación local PNG/JPG/WebP, la
+> comparación, estados y recuperación de errores, el rendimiento, memoria y
+> alta resolución y la seguridad, privacidad y antiabuso están listos. En `/app` la
 > selección, la
 > validación por magic bytes, la orientación EXIF, la preview y el downscale son
 > **reales y locales**; el BFF expone sesión anónima, CSRF, límites y proxy de
@@ -28,8 +29,20 @@ generados por IA.
 > comparación antes/después accesible, la vista de transparencia local, el
 > progreso por etapas sin porcentajes inventados, el mapeo de errores con
 > reintento, el modo sin conexión no bloqueante, la advertencia de cambios sin
-> exportar y los anuncios `aria-live`/toasts. La UI todavía no consume el
-> endpoint real de recorte.
+> exportar y los anuncios `aria-live`/toasts. F14 carga el editor en diferido
+> (el JS inicial de `/app` baja de 244,6 a 178,7 KB gzip), añade refinado guiado
+> 4096 en Web Worker con despill y fallback al hilo principal, libera
+> capas/canvas/bitmaps tras cada exportación y reemplazo, dota al servicio de IA
+> de una cola de admisión FIFO acotada con rechazo controlado `503` +
+> `Retry-After` y métricas, y fija presupuestos de bundle, Web Vitals lab,
+> export 4096, load/soak de IA y soak de navegador en CI. F15 añade CSP con
+> nonce por petición y cabeceras completas, validación de contenedores completos
+> y multipart acotado en memoria, bloqueo progresivo con IP validada/hasheada,
+> redacción recursiva de logs, contenedores endurecidos, auditorías bloqueantes,
+> Trivy/SBOM y ZAP baseline en CI, y publica `/privacidad` y `/terminos`; la
+> ejecución real de ZAP/Trivy/SBOM queda como artefacto del primer run CI (en
+> local no hay Docker daemon ni Java). La UI todavía no consume el endpoint real
+> de recorte.
 
 ## Alcance del producto
 
@@ -55,7 +68,7 @@ services/ai/       FastAPI + motor rembg/ONNX Runtime (workers, métricas, Docke
 openapi/           Contratos OpenAPI 3.1 versionados (web y servicio IA)
 benchmarks/f01/    Arnés reproducible del benchmark de IA
 benchmarks/f09/    Set dorado, regresión visual y evaluación de refinado F09
-scripts/           Utilidades de repositorio (validación de contratos)
+scripts/           Utilidades de repositorio (contratos, presupuesto de bundles, load test IA)
 docs/              Documentación de ingeniería (no versionada)
 ROADMAP.md         Plan maestro (versionado)
 ```
@@ -129,24 +142,26 @@ y `/metrics` son operativos).
 
 ## Comandos
 
-| Comando                               | Qué hace                                     |
-| ------------------------------------- | -------------------------------------------- |
-| `pnpm dev`                            | Arranca el workspace en modo desarrollo.     |
-| `pnpm build`                          | Build de producción (Turborepo).             |
-| `pnpm lint`                           | ESLint en la web.                            |
-| `pnpm typecheck`                      | `next typegen` + TypeScript estricto.        |
-| `pnpm test`                           | Vitest + cobertura (umbrales en config).     |
-| `pnpm test:e2e`                       | Playwright (build + start + Chromium).       |
-| `pnpm format` / `pnpm format:check`   | Prettier.                                    |
-| `pnpm ai:lint`                        | Ruff.                                        |
-| `pnpm ai:typecheck`                   | mypy estricto.                               |
-| `pnpm ai:test`                        | pytest con cobertura.                        |
-| `pnpm validate:openapi`               | Valida ambos contratos OpenAPI.              |
-| `pnpm design:check`                   | Tokens (42/42 AA) y prototipo F04.           |
-| `pnpm design:check:tokens`            | Contraste WCAG de los tokens.                |
-| `pnpm design:check:prototype`         | 17 estados, responsive, teclado y a11y.      |
-| `pnpm verify`                         | Formato, tokens, lint, tipos, tests y build. |
-| `pnpm docker:up` / `pnpm docker:down` | Levanta/para el stack de Compose.            |
+| Comando                               | Qué hace                                          |
+| ------------------------------------- | ------------------------------------------------- |
+| `pnpm dev`                            | Arranca el workspace en modo desarrollo.          |
+| `pnpm build`                          | Build de producción (Turborepo).                  |
+| `pnpm lint`                           | ESLint en la web.                                 |
+| `pnpm typecheck`                      | `next typegen` + TypeScript estricto.             |
+| `pnpm test`                           | Vitest + cobertura (umbrales en config).          |
+| `pnpm test:e2e`                       | Playwright (build + start + Chromium).            |
+| `pnpm format` / `pnpm format:check`   | Prettier.                                         |
+| `pnpm ai:lint`                        | Ruff.                                             |
+| `pnpm ai:typecheck`                   | mypy estricto.                                    |
+| `pnpm ai:test`                        | pytest con cobertura.                             |
+| `pnpm perf:bundle`                    | Presupuesto de bundles gzip (tras `build`).       |
+| `pnpm ai:load`                        | Load test 50 concurrentes + soak IA (100 ciclos). |
+| `pnpm validate:openapi`               | Valida ambos contratos OpenAPI.                   |
+| `pnpm design:check`                   | Tokens (42/42 AA) y prototipo F04.                |
+| `pnpm design:check:tokens`            | Contraste WCAG de los tokens.                     |
+| `pnpm design:check:prototype`         | 17 estados, responsive, teclado y a11y.           |
+| `pnpm verify`                         | Formato, tokens, lint, tipos, tests y build.      |
+| `pnpm docker:up` / `pnpm docker:down` | Levanta/para el stack de Compose.                 |
 
 ## Docker Compose
 
@@ -155,13 +170,24 @@ docker compose up --build          # web + IA
 docker compose --profile redis up  # añade Redis (opcional)
 ```
 
-El servicio de IA no se expone a Internet en producción; en local publica el
-puerto 8000 para depuración. Su imagen es multi-stage: descarga el modelo
-`isnet-general-use`, comprueba el SHA-256 y lo hornea en `/opt/rembg`; el
-contenedor corre como usuario no-root (uid 10001) con sistema de archivos de
-solo lectura (`tmpfs` efímero en `/tmp`) y sin capabilities. El job CI
-`ai-image` construye la imagen, la escanea con Trivy (`CRITICAL`, ignorando no
-corregibles) y verifica usuario/modelo.
+Endurecimiento F15:
+
+- **Web:** imagen multi-stage con usuario `nextjs` no-root,
+  `NEXT_TELEMETRY_DISABLED=1`, `HOME=/tmp` y `HEALTHCHECK` contra
+  `/api/v1/health`. En Compose: `read_only`, `tmpfs /tmp` de 64 MB,
+  `cap_drop: ALL`, `no-new-privileges` y redes `edge` (público) + `backend`
+  (interna).
+- **IA:** imagen multi-stage que descarga `isnet-general-use`, verifica SHA-256
+  y lo hornea en `/opt/rembg`; usuario no-root `cutly` (uid 10001), read-only,
+  `cap_drop: ALL`, `no-new-privileges`, `tmpfs /tmp` 128 MB. En Compose solo está
+  en la red interna `backend` (sin salida a Internet) y publica el puerto 8000
+  solo en loopback `127.0.0.1` para depuración local. En producción no se expone.
+- **Redis (opcional):** usuario `999:999`, read-only, `tmpfs /data` 32 MB,
+  `cap_drop: ALL`, `no-new-privileges`, solo loopback y red `backend`.
+- **CI:** `ai-image` y `web-image` construyen la imagen, escanean HIGH/CRITICAL
+  con Trivy (`--ignore-unfixed`), generan SBOM CycloneDX (`ai-sbom`/`web-sbom`)
+  y comprueban non-root/read-only (web además arranca y responde
+  `/api/v1/health`). Sin Docker local, la evidencia es el primer run CI.
 
 ## Fondos generados por IA (F11, opcional)
 
@@ -226,8 +252,9 @@ corregibles) y verifica usuario/modelo.
   metadatos), estado «Descargado» con nombre/tamaño/formato y acción «Nueva
   imagen»; axe WCAG 2.1 A/AA sin violaciones y targets ≥44 px en móvil.
 - **Límites:** sin dispositivos Safari/iOS reales en local (límites simulados
-  en tests; matriz real en F16/CI multi-navegador); el fallback de composición
-  en servidor para alta resolución queda para F14.
+  en tests; matriz real en F16/CI multi-navegador); la alta resolución se
+  resuelve en F14 en el cliente (máscara escalada + refinado guiado en Worker),
+  sin fallback de composición en servidor.
 - Detalle local en `docs/design/F12_EXPORTACION.md` y
   `docs/architecture/IMAGE_PROCESSING.md`.
 
@@ -273,15 +300,136 @@ corregibles) y verifica usuario/modelo.
   baselines binarios.
 - Detalle local en `docs/design/F13_ESTADOS_RECUPERACION.md`.
 
+## Rendimiento, memoria y alta resolución (F14)
+
+- **Presupuesto de bundles:** JS inicial gzip ≤200 KB por ruta y chunk diferido
+  del editor ≤350 KB. Medido con `pnpm perf:bundle` (gzip nivel 9 sobre HTML
+  prerenderizado): `/` 178,5 KB, `/app` 178,7 KB, `/offline` 176,7 KB,
+  `/privacidad` 176,7 KB; editor diferido **68,1 KB** (238,0 KB sin comprimir).
+  Antes `/app` pesaba 244,6 KB gzip: baja **65,9 KB** al sacar el editor del JS
+  inicial.
+- **Lazy load:** `workspace-loader.tsx` carga `workspace.tsx` con
+  `next/dynamic` (`ssr: false`) y fallback accesible «Cargando editor…». El HTML
+  servido de `/` y `/app` no incluye el editor.
+- **Refinado guiado 4096 (ADR-0009):** solo con lado mayor >2048 px y sujeto
+  dibujable; filtro guiado auto-guiado por la luminancia del sujeto + despill en
+  píxeles semitransparentes, por bandas de 256 px con halo (memoria acotada),
+  ejecutado en Web Worker con buffer transferible (`refinement.worker.ts`) y
+  fallback al hilo principal con lectura fresca si no hay Worker o falla. El
+  progreso de exportación marca 35 al refinar; cancelación con `AbortSignal`.
+  Coste: 2948×2948 ≈537 ms y 4000×4000 ≈817 ms en la función pura; export E2E
+  3276×4096 completo **1,27–1,41 s** (PNG 3,41 MB, 1 worker, Chromium local
+  headless; objetivo ≤2 s, guard E2E 2 s local / 5 s CI).
+- **Memoria:** `disposeLayerImage` libera canvas/OffscreenCanvas/`ImageBitmap`/
+  imagen al reemplazar, cancelar o desmontar capas; el motor libera la capa
+  refinada y, con `releaseSurface: true` (lo activa la app), la superficie de
+  exportación también tras errores y reintentos.
+- **Servicio de IA:** cola FIFO acotada delante del semáforo
+  (`CUTLY_AI_QUEUE_MAX_WAIT_SECONDS=2`, `CUTLY_AI_QUEUE_MAX_SIZE=8`; `0`
+  desactiva). Si la cola está llena o la espera se agota responde
+  `503 RESOURCE_EXHAUSTED` + `Retry-After` (nunca 500); cancelar en espera no
+  fuga el slot. Métricas nuevas `cutly_ai_queue_wait_seconds`,
+  `cutly_ai_queue_rejections_total{reason}` y `cutly_ai_queue_waiting`.
+- **Load test y soak de IA (`pnpm ai:load`):** `scripts/load_test_ai.py` en
+  proceso (ASGI real + proveedor determinista con latencia simulada, sin
+  ONNX/red) o `--url` contra un servicio vivo. Medido: 50 concurrentes → 9 ×
+  `200` + 41 × `503` controlados (0 5xx inesperados, p95 de éxitos 0,28 s);
+  soak 100 ciclos → 100 × `200` (p95 0,029 s); RSS 63,1 → 66,0 MB (+2,9 MB,
+  umbral 32 MB).
+- **E2E de rendimiento (`e2e/performance.spec.ts`, 4 tests en serie):**
+  presupuesto de bundles servidos; Web Vitals móviles lab (`/` LCP 168 ms / CLS
+  0 / INP 16 ms; `/app` LCP 316 ms / CLS 0 / INP 16 ms); export 4096 con
+  refinado en worker (PNG 3276×4096, alpha esquina 0 / centro 255); soak de 100
+  ciclos con 0 assets vivos en cada ciclo y heap 4,4 → 6,9 MB (+2,5 MB).
+- **CI:** `pnpm perf:bundle` en el job `web`, load/soak IA en el job `ai` y los
+  4 E2E F14 dentro de `pnpm test:e2e`.
+- **Límites:** las Web Vitals son de laboratorio (Chromium headless móvil
+  emulado), no p75 real de campo (pendiente F19/beta); el load test por defecto
+  no usa ONNX ni red y la latencia real en VM 2 vCPU/4 GB se revalida en F18
+  (R-20); sin Safari/iOS ni dispositivo móvil real; el recorte del sujeto sigue
+  simulado.
+- Detalle local en
+  `docs/design/F14_RENDIMIENTO_MEMORIA_ALTA_RESOLUCION.md`,
+  `docs/architecture/IMAGE_PROCESSING.md`, `docs/architecture/AI_ENGINE.md` y
+  `docs/operations/AI_RUNBOOK.md`.
+
+## Seguridad, privacidad y antiabuso (F15)
+
+- **Cabeceras y CSP:** CSP con nonce aleatorio por petición en páginas
+  (`src/proxy.ts` + layout async que lee `x-nonce`), `strict-dynamic`, sin
+  `unsafe-eval` en producción y `upgrade-insecure-requests` solo sobre HTTPS;
+  API y errores con CSP default-deny (`default-src 'none'`). HSTS, nosniff,
+  Referrer-Policy, Permissions-Policy, COOP/CORP y X-Frame-Options en todas las
+  respuestas; el servicio IA añade los mismos controles base. Las páginas son
+  dinámicas (`ƒ`) para emitir un nonce distinto por petición.
+- **Validación de archivos:** solo PNG/JPEG/WebP; se valida el contenedor
+  completo (PNG IEND, JPEG EOI, WebP RIFF exacto) para rechazar polyglots y
+  truncados; producto de píxeles con `Number.isSafeInteger`; límites 15 MB
+  original, 4 MiB red, 6 MiB IA, 20 MP, 64×64 y 4096 px. Multipart con boundary
+  validado y máximo 12 partes; error 413/400 sin reflejar contenido. En IA el
+  `MultiPartParser` de Starlette spool-ea en memoria (`spool_max_size >=
+max_body_bytes`), sin archivos temporales.
+- **Antiabuso:** se mantienen 10/h y 30/día por sesión, 30/h y 100/día por IP,
+  buckets IA y presupuesto de fondos IA. Bloqueo progresivo: strike base 60 s,
+  máximo 3600 s, decaimiento 1 h, `Retry-After` total acotado a 90 000 s; la IP
+  se valida con `node:net.isIP` y las claves se hashean con HMAC-SHA256. Se
+  registran `scope`/`violations`/`penaltySeconds` sin IP/sesión en claro.
+  WAF/Turnstile **no** se añaden sin evidencia de abuso (D8 cerrada); la
+  configuración de Cloudflare y los disparadores quedan documentados para F18.
+- **Contenedores y egress:** ver sección Docker Compose; la red `backend` de IA
+  y Redis es interna en Compose, y el proveedor local no realiza llamadas
+  salientes.
+- **Escaneos y SBOM:** `audit` es bloqueante (`pnpm audit --audit-level high` y
+  `pip-audit`); `python-multipart` actualizado a 0.0.37; excepción temporal
+  documentada para Pillow 13.0.0 (`GHSA-rr9w-vmjp-9cg9`, moderada, sin fix;
+  afecta a TIFF modo I/`ImageMath`, no alcanzable en Cutly; TD-17). Los jobs
+  `ai-image` y `web-image` ejecutan Trivy HIGH/CRITICAL y generan SBOM
+  CycloneDX; `secrets` ejecuta gitleaks y `zap-baseline` ejecuta
+  `scripts/zap-baseline.mjs` (baseline; soporta `--mode active` con
+  `ZAP_ACTIVE_CONFIRM=1` y allowlist de host).
+- **Logs y retención:** redacción recursiva de claves/valores sensibles en web
+  (`log.ts`) y Python (`logging_config.py`), incluidas excepciones: nunca
+  imágenes, nombres de archivo, IP completa, cookies, tokens ni prompts. Logs de
+  aplicación ≤30 días; métricas agregadas sin PII ≤90 días; imágenes solo en
+  memoria.
+- **Legal/licencias:** `/privacidad` («Qué pasa con tu imagen») y `/terminos`
+  («Condiciones para usar Cutly») publicadas y enlazadas en el footer, con
+  responsable, contacto `privacidad@cutly.app`, cookies (`cutly_sid`,
+  `cutly_csrf`, tema en `localStorage`), retención, derechos y subprocesadores
+  (Vercel, Fly.io, Cloudflare). Proveedor externo de IA apagado; cualquier
+  activación futura requiere consentimiento, DPA y actualización de la política.
+  Revisión de licencias registrada (modelos Apache-2.0/MIT, RMBG y AGPL
+  bloqueados, 8 fondos propios CC0-1.0, fuentes de sistema).
+- **Verificación local (2026-12-29):** `pnpm verify` en verde; web 74 archivos /
+  604 tests (91,84 % stmts / 86,35 % branches / 93,92 % funcs / 92,06 % lines),
+  IA 221 passed + 1 skipped (93,12 %), 6 E2E nuevos de seguridad en verde
+  (`security.spec.ts`), `pnpm perf:bundle` en verde (`/` 178,5 KB, `/app`
+  178,7 KB, `/offline`/`/privacidad`/`/terminos` 176,7 KB; editor 68,7 KB gzip),
+  `pnpm validate:openapi` y auditorías locales sin hallazgos altos/críticos.
+  En la suite E2E completa en paralelo se observó un flake de timing del test
+  F14 de export 4096 bajo carga (pasa 4/4 en aislamiento).
+- **Limitaciones:** sin Docker daemon ni Java en local, no se ejecutaron
+  localmente ZAP, Trivy ni builds de imagen: la evidencia real son los jobs CI y
+  sus artefactos (`zap-report`, `ai-sbom`, `web-sbom`) en el primer run del PR,
+  y la remediación de hallazgos ZAP queda pendiente de ese informe. La revisión
+  legal es interna y no sustituye asesoría externa; los DPA con proveedores se
+  formalizan antes de producción (F18). El rate limit sigue siendo en memoria
+  por instancia (TD-03).
+- Detalle local en `docs/security/F15_SEGURIDAD_PRIVACIDAD.md` y
+  `docs/architecture/SECURITY_ARCHITECTURE.md`.
+
 ## Calidad y CI
 
 - Hooks de Git: Husky ejecuta `lint-staged` antes de commit y `commitlint`
   valida Conventional Commits.
-- CI (`.github/workflows/ci.yml`): formato, lint, tipos, tests, build, E2E,
-  Ruff/mypy/pytest, validación de OpenAPI, escaneo de secretos y auditoría de
-  dependencias.
-- `main` se protege con checks obligatorios; el comando está en
-  `.github/branch-protection.json` y `docs/operations/CI_CD.md`.
+- CI (`.github/workflows/ci.yml`): formato, lint, tipos, tests, build y
+  presupuesto de bundles (`pnpm perf:bundle`), E2E (incluye
+  `performance.spec.ts` y `security.spec.ts`), Ruff/mypy/pytest, load/soak de IA
+  (50 concurrentes + 100 ciclos), imágenes IA/web con Trivy HIGH/CRITICAL y SBOM
+  CycloneDX, ZAP baseline, validación de OpenAPI, gitleaks y auditoría
+  bloqueante de dependencias (`pnpm audit` + `pip-audit`).
+- `main` se protege con 9 checks obligatorios; la regla está en
+  `.github/branch-protection.json` y en `docs/operations/CI_CD.md`.
 
 ## Documentación
 
@@ -296,11 +444,17 @@ corregibles) y verifica usuario/modelo.
   [`docs/design/F12_EXPORTACION.md`](./docs/design/F12_EXPORTACION.md) con
   formatos, tamaños, límites, errores y pruebas de exportación,
   [`docs/design/F13_ESTADOS_RECUPERACION.md`](./docs/design/F13_ESTADOS_RECUPERACION.md)
-  con comparación, estados, mapa de errores, recuperación y pruebas, y
+  con comparación, estados, mapa de errores, recuperación y pruebas,
+  [`docs/design/F14_RENDIMIENTO_MEMORIA_ALTA_RESOLUCION.md`](./docs/design/F14_RENDIMIENTO_MEMORIA_ALTA_RESOLUCION.md)
+  con baseline y presupuesto de bundles, refinado 4096, memoria, cola de IA,
+  load/soak y resultados, y
   [`docs/product/AI_BACKGROUND_POLICY.md`](./docs/product/AI_BACKGROUND_POLICY.md)
   con la política de contenido, moderación, costo y límites de los fondos IA
   (F11), además del ADR local
-  [`docs/decisions/ADR-0010-ai-backgrounds-optional.md`](./docs/decisions/ADR-0010-ai-backgrounds-optional.md).
+  [`docs/decisions/ADR-0010-ai-backgrounds-optional.md`](./docs/decisions/ADR-0010-ai-backgrounds-optional.md),
+  y [`docs/security/F15_SEGURIDAD_PRIVACIDAD.md`](./docs/security/F15_SEGURIDAD_PRIVACIDAD.md)
+  con la evidencia, limitaciones y checklist de seguridad/privacidad/antiabuso
+  (F15).
 - [`openapi/`](./openapi/): contratos públicos e internos versionados.
 
 ## Restricciones clave
@@ -312,20 +466,21 @@ corregibles) y verifica usuario/modelo.
 
 ## Próximo paso
 
-F13 completa la comparación y la recuperación de errores: slider antes/después
-accesible (foco, `aria-valuetext`, `<output>`, teclado y `Escape`), vista local
-de transparencia con alpha real, progreso por 5 etapas sin porcentajes
-inventados, `ProcessErrorCode` con copy accionable y mapeo HTTP/códigos BFF,
-límite 429 con cuenta atrás, offline no bloqueante con etapas congeladas y
-edición/exportación, advertencia `beforeunload`/diálogo de cambios sin
-exportar, `#live-region` estable con anuncios por estado, toasts y estados vacío
-y de reintento. Pruebas: 69 archivos / 551 tests unitarios y de componente
-(cobertura 92,18 % statements / 86,9 % branches / 93,65 % functions / 92,49 %
-lines), pruebas Python del servicio IA (204 passed, 1 skipped) y 49 E2E en
-Chromium (7 nuevos de estados/recuperación: errores y reintento, 429/archivo
-inválido, transparencia, auditoría `aria-live`/axe/teclado, `beforeunload`,
-offline y regresión visual determinista). La siguiente fase es F14
-(rendimiento, memoria y alta resolución).
+F15 completa la seguridad, privacidad y prevención de abuso: CSP con nonce por
+petición y cabeceras verificadas, validación de contenedor/multipart en memoria,
+bloqueo progresivo con IP validada/hasheada, redacción recursiva de logs web e
+IA, contenedores web/IA/Redis endurecidos con redes `edge`/`backend`, auditoría
+de dependencias bloqueante, Trivy HIGH/CRITICAL + SBOM CycloneDX y ZAP baseline
+en CI, y políticas `/privacidad` y `/terminos` publicadas con revisión de
+licencias registrada. Pruebas: 74 archivos / 604 tests unitarios y de componente
+(cobertura 91,84 % statements / 86,35 % branches / 93,92 % functions / 92,06 %
+lines), servicio IA 221 passed + 1 skipped (93,12 %), 6 E2E nuevos de seguridad,
+`pnpm perf:bundle` en verde (`/` 178,5 KB, `/app` 178,7 KB, `/offline` /
+`/privacidad` / `/terminos` 176,7 KB, editor 68,7 KB gzip). Limitación
+registrada: ZAP/Trivy/build de imagen no se ejecutan en esta máquina (sin Docker
+daemon ni Java); su evidencia y la remediación de hallazgos quedan en los
+artefactos CI del primer run del PR. La siguiente fase es **F16 (accesibilidad y
+compatibilidad)**.
 
 Para el detalle operativo (límites, errores, métricas, fallback y rollback) hay
 un runbook local en `docs/operations/AI_RUNBOOK.md` y el contrato interno en

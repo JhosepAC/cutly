@@ -54,6 +54,130 @@ def sniff_format(data: bytes) -> str:
     )
 
 
+def _decode_failed_error() -> ApiError:
+    return ApiError(
+        422,
+        "IMAGE_DECODE_FAILED",
+        "El archivo está dañado o no es una imagen válida.",
+    )
+
+
+def _png_container_is_complete(data: bytes) -> bool:
+    if not data.startswith(PNG_SIGNATURE):
+        return False
+    offset = 8
+    seen_ihdr = False
+    while offset + 12 <= len(data):
+        length = int.from_bytes(data[offset : offset + 4], "big")
+        chunk_type = data[offset + 4 : offset + 8]
+        if not all(65 <= value <= 90 or 97 <= value <= 122 for value in chunk_type):
+            return False
+        end = offset + 12 + length
+        if end > len(data):
+            return False
+        if not seen_ihdr:
+            if chunk_type != b"IHDR" or length != 13:
+                return False
+            seen_ihdr = True
+        if chunk_type == b"IEND":
+            return length == 0 and end == len(data)
+        offset = end
+    return False
+
+
+def _webp_container_is_complete(data: bytes) -> bool:
+    if len(data) < 12 or data[:4] != b"RIFF" or data[8:12] != b"WEBP":
+        return False
+    riff_size = int.from_bytes(data[4:8], "little")
+    if riff_size < 4 or 8 + riff_size != len(data):
+        return False
+    offset = 12
+    seen_image_chunk = False
+    while offset < len(data):
+        if offset + 8 > len(data):
+            return False
+        chunk_type = data[offset : offset + 4]
+        if not all(
+            65 <= value <= 90 or 97 <= value <= 122 or 48 <= value <= 57 or value == 32
+            for value in chunk_type
+        ):
+            return False
+        length = int.from_bytes(data[offset + 4 : offset + 8], "little")
+        padded = length + (length % 2)
+        end = offset + 8 + padded
+        if end > len(data):
+            return False
+        if chunk_type in (b"VP8 ", b"VP8L", b"VP8X"):
+            seen_image_chunk = True
+        offset = end
+    return seen_image_chunk and offset == len(data)
+
+
+def _jpeg_container_is_complete(data: bytes) -> bool:
+    if not data.startswith(JPEG_SIGNATURE):
+        return False
+    offset = 2
+    while offset < len(data):
+        if data[offset] != 0xFF:
+            return False
+        marker_offset = offset + 1
+        while marker_offset < len(data) and data[marker_offset] == 0xFF:
+            marker_offset += 1
+        if marker_offset >= len(data):
+            return False
+        marker = data[marker_offset]
+        if marker == 0xD9:
+            return marker_offset + 1 == len(data)
+        if marker == 0x00 or marker == 0x01 or 0xD0 <= marker <= 0xD7:
+            offset = marker_offset + 1
+            continue
+        if marker_offset + 2 >= len(data):
+            return False
+        length = int.from_bytes(data[marker_offset + 1 : marker_offset + 3], "big")
+        if length < 2:
+            return False
+        if marker == 0xDA:
+            position = marker_offset + 1 + length
+            if position > len(data):
+                return False
+            next_segment = False
+            while position + 1 < len(data):
+                if data[position] != 0xFF:
+                    position += 1
+                    continue
+                following = data[position + 1]
+                if following == 0xD9:
+                    return position + 2 == len(data)
+                if following == 0x00 or following == 0xFF:
+                    position += 1 if following == 0xFF else 2
+                    continue
+                if 0xD0 <= following <= 0xD7:
+                    position += 2
+                    continue
+                offset = position
+                next_segment = True
+                break
+            if next_segment:
+                continue
+            return False
+        end = marker_offset + 1 + length
+        if end > len(data):
+            return False
+        offset = end
+    return False
+
+
+def validate_container(data: bytes, fmt: str) -> None:
+    """Rechaza contenedores truncados o con datos extra (polyglots) antes de decodificar."""
+    complete = {
+        "PNG": _png_container_is_complete,
+        "JPEG": _jpeg_container_is_complete,
+        "WEBP": _webp_container_is_complete,
+    }.get(fmt)
+    if complete is None or not complete(data):
+        raise _decode_failed_error()
+
+
 def _to_neutral_rgb(image: Image.Image) -> Image.Image:
     """Compone alpha previo sobre gris neutro para no confundir transparencia con fondo."""
     has_alpha = image.mode in {"RGBA", "LA"} or "transparency" in image.info
@@ -80,7 +204,17 @@ def prepare_image(
     *,
     max_edge: int | None = None,
 ) -> PreparedImage:
-    sniff_format(data)
+    if not data:
+        raise _decode_failed_error()
+    if len(data) > settings.max_upload_bytes:
+        raise ApiError(
+            413,
+            "FILE_TOO_LARGE",
+            "La imagen supera el límite de 6 MiB.",
+            extra={"maxBytes": settings.max_upload_bytes},
+        )
+    fmt = sniff_format(data)
+    validate_container(data, fmt)
     effective_max_edge = settings.max_edge if max_edge is None else min(max_edge, settings.max_edge)
     try:
         with warnings.catch_warnings():

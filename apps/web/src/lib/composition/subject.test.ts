@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { buildSimulatedCutout, loadLayerImage } from "@/lib/composition/subject";
+import { buildSimulatedCutout, disposeLayerImage, loadLayerImage } from "@/lib/composition/subject";
 
 class FakeImage {
   naturalWidth = 0;
@@ -85,6 +85,84 @@ describe("loadLayerImage", () => {
 
     vi.stubGlobal("Image", undefined);
     await expect(loadLayerImage("blob:sin-image")).rejects.toThrow(/Image no disponible/);
+  });
+});
+
+describe("disposeLayerImage", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("libera canvas DOM y OffscreenCanvas reduciendo su superficie", () => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 512;
+    canvas.height = 512;
+    disposeLayerImage({ source: canvas, width: 512, height: 512 });
+    expect(canvas.width).toBe(0);
+    expect(canvas.height).toBe(0);
+
+    class FakeOffscreenCanvas {
+      width = 256;
+      height = 128;
+    }
+    vi.stubGlobal("OffscreenCanvas", FakeOffscreenCanvas);
+    const offscreen = new FakeOffscreenCanvas();
+    disposeLayerImage({
+      source: offscreen as unknown as CanvasImageSource,
+      width: 256,
+      height: 128,
+    });
+    expect(offscreen.width).toBe(0);
+    expect(offscreen.height).toBe(0);
+  });
+
+  it("cierra ImageBitmap y limpia HTMLImageElement", () => {
+    const close = vi.fn();
+    class FakeImageBitmap {
+      close = close;
+    }
+    vi.stubGlobal("ImageBitmap", FakeImageBitmap);
+    const bitmap = new FakeImageBitmap();
+    disposeLayerImage({
+      source: bitmap as unknown as CanvasImageSource,
+      width: 64,
+      height: 64,
+    });
+    expect(close).toHaveBeenCalledTimes(1);
+
+    const image = new Image();
+    image.src = "https://example.test/fondo.png";
+    expect(image.getAttribute("src")).toBeTruthy();
+    disposeLayerImage({ source: image, width: 64, height: 64 });
+    expect(image.getAttribute("src")).toBeNull();
+  });
+
+  it("es idempotente y tolera fuentes desconocidas, nulas o errores al liberar", () => {
+    expect(() => disposeLayerImage(null)).not.toThrow();
+    expect(() => disposeLayerImage(undefined)).not.toThrow();
+    const fake = { source: { tag: "fake" } as unknown as CanvasImageSource, width: 1, height: 1 };
+    expect(() => disposeLayerImage(fake)).not.toThrow();
+    expect(() => disposeLayerImage(fake)).not.toThrow();
+
+    const throwing = document.createElement("canvas");
+    Object.defineProperty(throwing, "width", {
+      configurable: true,
+      get: () => 10,
+      set: () => {
+        throw new Error("bloqueado");
+      },
+    });
+    expect(() => disposeLayerImage({ source: throwing, width: 10, height: 10 })).not.toThrow();
+
+    const canvas = document.createElement("canvas");
+    canvas.width = 4;
+    canvas.height = 4;
+    const layer = { source: canvas, width: 4, height: 4 };
+    disposeLayerImage(layer);
+    disposeLayerImage(layer);
+    expect(canvas.width).toBe(0);
+    expect(canvas.height).toBe(0);
   });
 });
 

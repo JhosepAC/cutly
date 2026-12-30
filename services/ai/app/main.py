@@ -12,6 +12,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.formparsers import MultiPartParser
 
 from app.api.backgrounds import router as backgrounds_router
 from app.api.health import router as health_router
@@ -115,6 +116,10 @@ def create_app(
 ) -> FastAPI:
     """Construye la aplicación con dependencias inyectables para tests."""
     resolved_settings = settings or get_settings()
+    # Los uploads deben permanecer en memoria (nunca en disco): el límite de
+    # spool de Starlette cubre el cuerpo completo permitido, con un mínimo de
+    # 1 MiB para no bajar el comportamiento por defecto.
+    MultiPartParser.spool_max_size = max(1_048_576, resolved_settings.max_body_bytes)
     metrics = Metrics()
     resolved_runner: InferenceRunner
     if runner is not None:

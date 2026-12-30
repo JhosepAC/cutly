@@ -49,8 +49,12 @@ class Settings(BaseSettings):
     min_dimension: int = Field(default=64, ge=1)
     max_edge: int = Field(default=2048, ge=512, le=2048)
 
-    # Semáforo, timeout y gestión de workers.
+    # Semáforo, cola de admisión, timeout y gestión de workers.
     concurrency_slots: int = Field(default=1, ge=1, le=8)
+    # Cola acotada entre la llegada de la petición y el semáforo. `0` en
+    # cualquiera de los dos límites desactiva la cola y rechaza al instante.
+    queue_max_wait_seconds: float = Field(default=2.0, ge=0.0, le=30.0)
+    queue_max_size: int = Field(default=8, ge=0, le=128)
     inference_timeout_seconds: float = Field(default=60.0, gt=0, le=300)
     startup_timeout_seconds: float = Field(default=120.0, gt=0, le=600)
     worker_retry_seconds: float = Field(default=5.0, ge=0.1, le=120)

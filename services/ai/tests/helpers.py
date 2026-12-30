@@ -22,6 +22,9 @@ def make_settings(**overrides: Any) -> Settings:
         "inference_timeout_seconds": 5.0,
         "startup_timeout_seconds": 5.0,
         "worker_retry_seconds": 0.2,
+        # Los tests de saturación existentes esperan rechazo inmediato; los
+        # tests de cola activan explícitamente wait/size.
+        "queue_max_wait_seconds": 0.0,
     }
     values.update(overrides)
     return Settings(**values)

@@ -41,6 +41,52 @@ def test_json_formatter_sanitizes_sensitive_fields() -> None:
         assert forbidden not in payload
     assert "secret-token" not in json.dumps(payload)
     assert "203.0.113.5" not in json.dumps(payload)
+    assert payload["extra"] == {"nested": 1}
+
+
+def test_sanitizer_drops_nested_sensitive_keys_and_scrubs_pii() -> None:
+    record = logging.LogRecord(
+        name="cutly_ai.test",
+        level=logging.INFO,
+        pathname=__file__,
+        lineno=1,
+        msg="abuse",
+        args=(),
+        exc_info=None,
+    )
+    record.fields = {
+        "request_id": "req_abc",
+        "inputWidth": 120,
+        "nested": {
+            "serviceToken": "secret-token",
+            "remote_ip": "203.0.113.6",
+            "safe": "ok",
+        },
+        "listSafe": [{"cookie": "sid=1"}, {"keep": 2}],
+        "contactText": "contacto persona@example.com",
+        "address": "desde 198.51.100.7",
+        "auth": "Bearer abc.def.ghi",
+        "inline": "data:image/png;base64,AAAA",
+        "binary": b"raw-image-bytes",
+        "huge": "x" * 500,
+    }
+    payload = json.loads(JsonFormatter().format(record))
+
+    assert payload["request_id"] == "req_abc"
+    assert payload["inputWidth"] == 120
+    assert payload["nested"] == {"safe": "ok"}
+    assert payload["listSafe"] == [{}, {"keep": 2}]
+    assert payload["contactText"] == "contacto [redacted-email]"
+    assert payload["address"] == "desde [redacted-ip]"
+    assert payload["auth"] == "Bearer [redacted]"
+    assert payload["inline"] == "[redacted-image]"
+    assert payload["binary"] == "[binary]"
+    assert len(payload["huge"]) == 200
+    serialized = json.dumps(payload)
+    assert "secret-token" not in serialized
+    assert "persona@example.com" not in serialized
+    assert "198.51.100.7" not in serialized
+    assert "raw-image-bytes" not in serialized
 
 
 def test_log_event_sanitizes_and_serializes() -> None:
@@ -96,6 +142,11 @@ def test_metrics_render_counts_histograms_and_restarts() -> None:
     metrics.record_restart("timeout")
     metrics.record_restart("timeout")
     metrics.record_restart("recycle")
+    metrics.record_queue_wait(0.05)
+    metrics.record_queue_wait(1.2)
+    metrics.record_queue_rejection("full")
+    metrics.record_queue_rejection("timeout")
+    metrics.record_queue_rejection("full")
 
     text = metrics.render(runner=None, process_rss_bytes=1234)
 
@@ -107,7 +158,12 @@ def test_metrics_render_counts_histograms_and_restarts() -> None:
     assert "cutly_ai_inference_duration_seconds_count 1" in text
     assert 'cutly_ai_worker_restarts_total{reason="timeout"} 2' in text
     assert 'cutly_ai_worker_restarts_total{reason="recycle"} 1' in text
+    assert "cutly_ai_queue_wait_seconds_count 2" in text
+    assert 'cutly_ai_queue_wait_seconds_bucket{le="0.1"} 1' in text
+    assert 'cutly_ai_queue_rejections_total{reason="full"} 2' in text
+    assert 'cutly_ai_queue_rejections_total{reason="timeout"} 1' in text
     assert "cutly_ai_capacity 0" in text
+    assert "cutly_ai_queue_waiting 0" in text
     assert "cutly_ai_model_ready 0" in text
     assert "cutly_ai_process_rss_bytes 1234" in text
 

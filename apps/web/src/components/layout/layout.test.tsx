@@ -29,11 +29,11 @@ describe("layout primitives", () => {
   it("renders a footer with legal and health links", () => {
     render(<SiteFooter />);
     expect(screen.getByRole("link", { name: "Privacidad" })).toHaveAttribute("href", "/privacidad");
+    expect(screen.getByRole("link", { name: "Términos" })).toHaveAttribute("href", "/terminos");
     expect(screen.getByRole("link", { name: "Estado del servicio" })).toHaveAttribute(
       "href",
       "/api/v1/health",
     );
-    expect(screen.getByText("Términos · F15")).toBeInTheDocument();
   });
 
   it("wraps content in a container and section", () => {

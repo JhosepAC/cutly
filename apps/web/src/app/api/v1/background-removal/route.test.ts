@@ -256,6 +256,48 @@ describe("POST /api/v1/background-removal", () => {
     expect((await problem(response)).code).toBe("UNSUPPORTED_MEDIA_TYPE");
   });
 
+  it("rejects polyglots with trailing data and structural corruption", async () => {
+    const trailing = new Uint8Array([
+      ...pngBytes(120, 80),
+      ...new TextEncoder().encode("<html><script>alert(1)</script></html>"),
+    ]);
+    const polyglot = await POST(formRequest({ bytes: trailing }));
+    expect(polyglot.status).toBe(422);
+    expect((await problem(polyglot)).code).toBe("IMAGE_DECODE_FAILED");
+
+    const truncated = await POST(formRequest({ bytes: pngBytes(120, 80).subarray(0, 30) }));
+    expect(truncated.status).toBe(422);
+    expect((await problem(truncated)).code).toBe("IMAGE_DECODE_FAILED");
+  });
+
+  it("rejects malformed multipart boundaries and excessive parts", async () => {
+    const badBoundary = await POST(
+      new Request(URL, {
+        method: "POST",
+        headers: authHeaders({ "content-type": "multipart/form-data; boundary=bad boundary!" }),
+        body: "--bad boundary!",
+      }),
+    );
+    expect(badBoundary.status).toBe(400);
+    expect((await problem(badBoundary)).code).toBe("INVALID_REQUEST");
+
+    const boundary = "cutlyboundary";
+    const parts = Array.from({ length: 20 }, (_, index) => {
+      return `--${boundary}\r\nContent-Disposition: form-data; name="f${index}"\r\n\r\nv${index}\r\n`;
+    });
+    const tooMany = await POST(
+      new Request(URL, {
+        method: "POST",
+        headers: authHeaders({
+          "content-type": `multipart/form-data; boundary=${boundary}`,
+        }),
+        body: `${parts.join("")}--${boundary}--\r\n`,
+      }),
+    );
+    expect(tooMany.status).toBe(400);
+    expect((await problem(tooMany)).code).toBe("INVALID_REQUEST");
+  });
+
   it("rejects damaged, tiny and oversized images", async () => {
     const damaged = await POST(
       formRequest({
@@ -342,6 +384,31 @@ describe("POST /api/v1/background-removal", () => {
 
     expect(response.headers.get("x-request-id")).not.toBe(clientId);
     expect(response.headers.get("x-request-id")).toMatch(/^req_/);
+  });
+
+  it("logs progressive rate-limit fields without PII", async () => {
+    const info = vi.spyOn(console, "info").mockImplementation(() => undefined);
+    for (let index = 0; index < 10; index += 1) {
+      await POST(formRequest());
+    }
+    const blocked = await POST(formRequest({ headers: { "cf-connecting-ip": "203.0.113.70" } }));
+    expect(blocked.status).toBe(429);
+
+    const lines = info.mock.calls
+      .map((call) => call[0])
+      .filter((line): line is string => typeof line === "string");
+    const parsed = lines
+      .map((line) => JSON.parse(line) as Record<string, unknown>)
+      .filter((line) => line.rateLimited === true);
+    expect(parsed.length).toBeGreaterThan(0);
+    const last = parsed.at(-1);
+    expect(last).toMatchObject({
+      rateLimited: true,
+      rateLimitScope: "session",
+      rateLimitViolations: 1,
+      rateLimitPenaltySeconds: expect.any(Number),
+    });
+    expect(JSON.stringify(last)).not.toContain("203.0.113.70");
   });
 
   it("limits 50 concurrent requests to the session quota", async () => {

@@ -177,7 +177,13 @@ export async function POST(request: Request): Promise<Response> {
           retryAfter,
           headers: rateHeaders,
         }),
-        { rateLimited: true },
+        {
+          rateLimited: true,
+          rateLimitScope: rate.scope,
+          rateLimitViolations: rate.violations,
+          rateLimitPenaltySeconds: rate.penaltySeconds,
+          retryAfter,
+        },
       );
     }
 
@@ -334,6 +340,8 @@ export async function POST(request: Request): Promise<Response> {
       model: ai.model,
       costUsd: ai.costUsd,
       budgetRemainingUsd: budget.remainingUsd,
+      rateLimitRemaining: rate.remaining,
+      rateLimitReset: rate.reset,
     });
   } catch (cause) {
     return finish(problemResponse("INTERNAL_ERROR", { requestId, instance }), {
