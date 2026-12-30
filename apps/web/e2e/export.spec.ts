@@ -468,7 +468,7 @@ test.describe("F12 · exportación y descarga", () => {
 
     const analyze = async () => {
       const results = await new AxeBuilder({ page })
-        .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+        .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
         .analyze();
       return results.violations.map((violation) => ({
         id: violation.id,
