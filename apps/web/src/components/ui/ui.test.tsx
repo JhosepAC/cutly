@@ -35,6 +35,24 @@ describe("Button", () => {
     render(<Button disabled>No disponible</Button>);
     expect(screen.getByRole("button", { name: "No disponible" })).toBeDisabled();
   });
+
+  it("keeps at least a 44 px touch target in every size", () => {
+    render(
+      <>
+        <Button>Normal</Button>
+        <Button size="compact">Compacto</Button>
+        <Button size="large">Grande</Button>
+        <Button size="icon" aria-label="Icono">
+          ×
+        </Button>
+      </>,
+    );
+    for (const name of ["Normal", "Compacto", "Grande", "Icono"]) {
+      const button = screen.getByRole("button", { name });
+      expect(button.className).toMatch(/min-h-11|min-h-13|size-11/);
+      expect(button.className).toMatch(/min-w-11|size-11/);
+    }
+  });
 });
 
 describe("Badge, Spinner and TextLink", () => {

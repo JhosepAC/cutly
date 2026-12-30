@@ -509,7 +509,11 @@ function PanelBody({
   return (
     <div>
       <p className="text-xs font-semibold tracking-[0.08em] text-link uppercase">{eyebrow}</p>
-      <h2 className="mt-1 text-[length:var(--text-h3)] leading-[var(--text-h3-line)] font-semibold text-ink">
+      <h2
+        tabIndex={-1}
+        data-panel-heading=""
+        className="mt-1 text-[length:var(--text-h3)] leading-[var(--text-h3-line)] font-semibold text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)]"
+      >
         {title}
       </h2>
       <div className="mt-3">{children}</div>

@@ -210,6 +210,7 @@ export function BackgroundEditor({
   const aiPromptHintId = useId();
   const aiConsentHintId = useId();
   const aiErrorTitleId = useId();
+  const aiErrorDetailId = useId();
 
   // Sincroniza el hex con cambios externos (presets, undo/redo) durante el
   // render, sin un efecto que provoque renders en cascada.
@@ -503,6 +504,9 @@ export function BackgroundEditor({
     !aiBusy;
   const selectedLibraryItem = selectedLibraryId ? getLibraryItem(selectedLibraryId) : undefined;
   const activeGradient = displayedGradient;
+  const aiErrorCode = aiState.status === "error" ? aiState.failure.code : null;
+  const aiPromptInvalid = aiErrorCode === "PROMPT_REJECTED";
+  const aiConsentInvalid = aiErrorCode === "CONSENT_REQUIRED";
 
   function handleTabKeyDown(event: React.KeyboardEvent<HTMLButtonElement>): void {
     const index = tabs.findIndex((tab) => tab.id === activeTab);
@@ -902,6 +906,8 @@ export function BackgroundEditor({
             type="file"
             accept="image/jpeg,image/png,image/webp"
             aria-label="Subir una imagen de fondo"
+            aria-invalid={uploadState.status === "error" || undefined}
+            aria-describedby={uploadState.status === "error" ? uploadErrorTitleId : undefined}
             className="sr-only"
             onChange={(event) => {
               const file = event.currentTarget.files?.[0];
@@ -1006,7 +1012,10 @@ export function BackgroundEditor({
               rows={3}
               maxLength={AI_BACKGROUND_PROMPT_MAX_LENGTH}
               value={aiPrompt}
-              aria-describedby={aiPromptHintId}
+              aria-invalid={aiPromptInvalid || undefined}
+              aria-describedby={
+                aiPromptInvalid ? `${aiPromptHintId} ${aiErrorDetailId}` : aiPromptHintId
+              }
               onChange={(event) => {
                 setAiPrompt(event.target.value);
                 if (aiState.status === "error") {
@@ -1074,18 +1083,21 @@ export function BackgroundEditor({
             </label>
           </div>
 
-          <label className="mt-4 flex items-start gap-2 text-xs text-ink-secondary">
+          <label className="mt-4 flex min-h-11 cursor-pointer items-start gap-2 py-1.5 text-xs text-ink-secondary">
             <input
               type="checkbox"
               checked={aiConsent}
-              aria-describedby={aiConsentHintId}
+              aria-invalid={aiConsentInvalid || undefined}
+              aria-describedby={
+                aiConsentInvalid ? `${aiConsentHintId} ${aiErrorDetailId}` : aiConsentHintId
+              }
               onChange={(event) => {
                 setAiConsent(event.target.checked);
                 if (aiState.status === "error" && aiState.failure.code === "CONSENT_REQUIRED") {
                   setAiState({ status: "idle" });
                 }
               }}
-              className="mt-0.5 size-4 accent-[var(--color-action)]"
+              className="mt-0.5 size-6 shrink-0 accent-[var(--color-action)]"
             />
             <span>
               Acepto que mi prompt se envíe al servicio de IA y que la imagen se identifique como
@@ -1133,7 +1145,9 @@ export function BackgroundEditor({
               <p id={aiErrorTitleId} className="font-semibold">
                 {aiFailureTitle(aiState.failure)}
               </p>
-              <p className="mt-1">{aiState.failure.detail}</p>
+              <p id={aiErrorDetailId} className="mt-1">
+                {aiState.failure.detail}
+              </p>
               <div className="mt-3 flex flex-wrap gap-2">
                 <Button
                   type="button"

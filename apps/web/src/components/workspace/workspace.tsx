@@ -258,6 +258,24 @@ export function Workspace() {
   const base = visibleState(state);
   useImagePaste(handleFile, canSelectFile(base));
 
+  // Si el cambio de estado desmonta el control enfocado (el panel se remonta
+  // por estado), el foco cae al body: lo llevamos al título del panel. Los
+  // efectos de hijos (InlineError, comparación, diálogos) ya han decidido su
+  // propio foco antes de llegar aquí.
+  const previousPanelStatus = useRef(base.status);
+  useEffect(() => {
+    const previous = previousPanelStatus.current;
+    previousPanelStatus.current = base.status;
+    if (previous === base.status) {
+      return;
+    }
+    if (document.activeElement !== document.body) {
+      return;
+    }
+    const heading = sheetRef.current?.querySelector<HTMLElement>("[data-panel-heading]");
+    heading?.focus();
+  }, [base.status]);
+
   useEffect(() => {
     function onBeforeUnload(event: BeforeUnloadEvent) {
       if (!unsavedChanges) {
@@ -470,7 +488,14 @@ export function Workspace() {
         container.querySelectorAll<HTMLElement>(
           'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
         ),
-      ).filter((element) => !element.hasAttribute("hidden"));
+      ).filter(
+        (element) =>
+          !element.hasAttribute("disabled") &&
+          !element.hasAttribute("hidden") &&
+          !element.closest("[hidden]") &&
+          !element.closest("[inert]") &&
+          element.getAttribute("aria-hidden") !== "true",
+      );
     }
     const initial =
       container.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]') ?? container;
@@ -788,7 +813,7 @@ export function Workspace() {
     "inline-flex min-h-11 flex-1 cursor-pointer items-center justify-center rounded-[var(--radius-md)] px-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:text-ink-muted";
 
   return (
-    <main id="contenido" className="pb-28 lg:pb-16">
+    <main id="contenido" tabIndex={-1} className="pb-28 outline-none lg:pb-16">
       <h1 className="sr-only">Editor de Cutly</h1>
       <div className="mx-auto w-full max-w-[var(--container-max)] px-[var(--container-pad)] pt-6">
         <div className="flex flex-wrap items-center gap-2 rounded-[var(--radius-md)] border border-line bg-subtle p-3 text-sm text-ink-secondary">
@@ -936,6 +961,9 @@ export function Workspace() {
               <button
                 ref={sheetTriggerRef}
                 type="button"
+                aria-expanded={sheetOpen}
+                aria-controls="editor-sheet"
+                aria-haspopup="dialog"
                 onClick={openFondoSheet}
                 className={`${mobileActionClasses} bg-brand text-brand-ink hover:bg-brand-hover`}
               >
@@ -966,6 +994,9 @@ export function Workspace() {
             <button
               ref={sheetTriggerRef}
               type="button"
+              aria-expanded={sheetOpen}
+              aria-controls="editor-sheet"
+              aria-haspopup="dialog"
               onClick={() => setSheetOpen(true)}
               className={`${mobileActionClasses} bg-brand text-brand-ink hover:bg-brand-hover`}
             >

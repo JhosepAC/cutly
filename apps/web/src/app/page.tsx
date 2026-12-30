@@ -72,7 +72,7 @@ const faqs = [
 
 export default function HomePage() {
   return (
-    <main id="contenido">
+    <main id="contenido" tabIndex={-1}>
       <section className="relative overflow-hidden py-14 sm:py-20">
         <Container className="grid items-center gap-12 lg:grid-cols-[1.05fr_0.95fr]">
           <div>

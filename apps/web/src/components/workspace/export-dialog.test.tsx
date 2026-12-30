@@ -221,6 +221,21 @@ describe("ExportDialog", () => {
     expect(props.error?.title).toBe(error.title);
   });
 
+  it("moves focus to the progress heading and then to the error alert", () => {
+    const { props, rerender } = renderDialog({ exporting: true, progress: 10 });
+    const heading = screen.getByRole("heading", { name: "Preparando la descarga…" });
+    expect(heading).toHaveFocus();
+
+    const error: ExportErrorCopy = {
+      title: "No se pudo exportar",
+      body: "Inténtalo de nuevo.",
+      canRetry: true,
+      canReduce: false,
+    };
+    rerender(<ExportDialog {...props} exporting={false} error={error} />);
+    expect(screen.getByRole("alert")).toHaveFocus();
+  });
+
   it("renders nothing when closed", () => {
     renderDialog({ open: false });
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();

@@ -22,7 +22,7 @@ export function ThemeToggle() {
       type="button"
       onClick={handleClick}
       aria-label={`${labels[preference]}. Cambiar tema`}
-      className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-[var(--radius-sm)] px-2 text-sm font-medium text-ink-secondary hover:bg-subtle hover:text-ink"
+      className="inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center gap-2 rounded-[var(--radius-sm)] px-2 text-sm font-medium text-ink-secondary hover:bg-subtle hover:text-ink"
     >
       <span aria-hidden="true" className="text-base">
         {preference === "dark" ? "☾" : preference === "light" ? "☀" : "◐"}

@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 
 export default function OfflinePage() {
   return (
-    <main id="contenido" className="py-16">
+    <main id="contenido" tabIndex={-1} className="py-16 outline-none">
       <Container
         narrow
         className="rounded-[var(--radius-xl)] border border-line bg-panel p-8 text-center sm:p-12"

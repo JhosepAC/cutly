@@ -13,7 +13,7 @@ const UPDATED_AT = "28 de diciembre de 2026";
 
 export default function PrivacyPage() {
   return (
-    <main id="contenido" className="py-12 sm:py-16">
+    <main id="contenido" tabIndex={-1} className="py-12 outline-none sm:py-16">
       <Container narrow>
         <Badge tone="info">Política de privacidad</Badge>
         <h1 className="mt-4 text-[length:var(--text-h1)] leading-[var(--text-h1-line)] font-semibold tracking-[var(--text-h1-tracking)] text-balance text-ink">

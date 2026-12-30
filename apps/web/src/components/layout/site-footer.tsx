@@ -13,16 +13,28 @@ export function SiteFooter() {
           </p>
         </div>
         <nav aria-label="Enlaces legales y de estado" className="flex flex-wrap gap-x-4 gap-y-1">
-          <Link className="min-h-11 content-center underline underline-offset-4" href="/privacidad">
+          <Link
+            className="inline-flex min-h-11 min-w-11 items-center underline underline-offset-4"
+            href="/privacidad"
+          >
             Privacidad
           </Link>
-          <Link className="min-h-11 content-center underline underline-offset-4" href="/terminos">
+          <Link
+            className="inline-flex min-h-11 min-w-11 items-center underline underline-offset-4"
+            href="/terminos"
+          >
             Términos
           </Link>
-          <Link className="min-h-11 content-center underline underline-offset-4" href="/offline">
+          <Link
+            className="inline-flex min-h-11 min-w-11 items-center underline underline-offset-4"
+            href="/offline"
+          >
             Modo sin conexión
           </Link>
-          <a className="min-h-11 content-center underline underline-offset-4" href="/api/v1/health">
+          <a
+            className="inline-flex min-h-11 min-w-11 items-center underline underline-offset-4"
+            href="/api/v1/health"
+          >
             Estado del servicio
           </a>
         </nav>

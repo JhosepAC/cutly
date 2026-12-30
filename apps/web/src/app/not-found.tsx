@@ -3,7 +3,7 @@ import { Container } from "@/components/layout/container";
 
 export default function NotFound() {
   return (
-    <main id="contenido" className="py-16">
+    <main id="contenido" tabIndex={-1} className="py-16 outline-none">
       <Container
         narrow
         className="rounded-[var(--radius-xl)] border border-line bg-panel p-8 text-center sm:p-12"

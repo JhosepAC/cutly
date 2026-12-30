@@ -27,7 +27,7 @@ export default function GlobalError({
           padding: "24px",
         }}
       >
-        <main style={{ maxWidth: "32rem", textAlign: "center" }}>
+        <main tabIndex={-1} style={{ maxWidth: "32rem", textAlign: "center", outline: "none" }}>
           <p style={{ letterSpacing: "0.12em", textTransform: "uppercase", color: "#f87171" }}>
             Error crítico
           </p>

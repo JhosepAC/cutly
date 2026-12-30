@@ -16,7 +16,7 @@ export default function ErrorPage({
   }, [error.digest]);
 
   return (
-    <main id="contenido" className="py-16">
+    <main id="contenido" tabIndex={-1} className="py-16 outline-none">
       <div className="mx-auto w-full max-w-3xl px-[var(--container-pad)]">
         <div className="rounded-[var(--radius-xl)] border border-line bg-panel p-8 text-center sm:p-12">
           <p className="text-sm font-semibold tracking-[0.12em] text-danger uppercase">Error 500</p>
