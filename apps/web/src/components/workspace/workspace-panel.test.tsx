@@ -733,6 +733,22 @@ describe("WorkspaceStage", () => {
     expect(screen.getByText("130%")).toBeInTheDocument();
   });
 
+  it("offers a detailed textual alternative for the composition canvas", () => {
+    render(
+      <WorkspaceStage
+        image={image}
+        background={{ kind: "color", value: "#c6f24e" }}
+        transform={{ scale: 1.5, x: 0.1, y: -0.2, rotation: 30, flipX: true }}
+        simulated
+      />,
+    );
+    const canvas = screen.getByRole("img", { name: /Composición de retrato-estudio.png/ });
+    expect(canvas).toHaveAccessibleDescription(
+      /El recorte del sujeto es una máscara simulada.*escala 150 %.*posición horizontal 10 %.*posición vertical -20 %.*rotación 30°, volteado horizontalmente/,
+    );
+    expect(canvas).toHaveTextContent(/Vista previa de la composición en canvas/);
+  });
+
   it("renders the comparison slider, labels and simulated badge", () => {
     render(
       <WorkspaceStage
@@ -778,6 +794,13 @@ describe("WorkspaceStage", () => {
     expect(screen.getByText("Antes")).toBeInTheDocument();
     expect(screen.getByText("Después (simulado)")).toBeInTheDocument();
     expect(screen.getByText("Recorte simulado")).toBeInTheDocument();
+    expect(
+      screen.getByRole("group", { name: "Antes: imagen original retrato-estudio.png" }),
+    ).toBeInTheDocument();
+    expect(screen.getByAltText("Imagen original: retrato-estudio.png")).toBeInTheDocument();
+    expect(
+      screen.getByRole("group", { name: "Después: composición con recorte simulado" }),
+    ).toBeInTheDocument();
   });
 
   it("toggles the local transparency view without altering the composition", () => {

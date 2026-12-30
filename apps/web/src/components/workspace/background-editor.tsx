@@ -1215,6 +1215,7 @@ export function BackgroundEditor({
             size="compact"
             className="min-h-11"
             data-action="reset-transform"
+            aria-keyshortcuts="Alt+R"
             onClick={() => transformChange(resetTransform(geometry))}
           >
             Restablecer
@@ -1309,7 +1310,7 @@ export function BackgroundEditor({
             size="compact"
             className="min-h-11 flex-1"
             disabled={!undoAvailable}
-            aria-keyshortcuts="Control+Z"
+            aria-keyshortcuts="Control+Z Meta+Z"
             onClick={() => dispatch({ type: "undo" })}
           >
             Deshacer
@@ -1319,7 +1320,7 @@ export function BackgroundEditor({
             size="compact"
             className="min-h-11 flex-1"
             disabled={!redoAvailable}
-            aria-keyshortcuts="Control+Shift+Z"
+            aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z"
             onClick={() => dispatch({ type: "redo" })}
           >
             Rehacer
