@@ -822,7 +822,7 @@ export function Workspace() {
           <Badge tone="brand">F12</Badge>
           <Badge tone="brand">F10</Badge>
           <Badge tone="brand">F06</Badge>
-          <p className="min-w-0 flex-1">
+          <p className="min-w-0 flex-1 basis-64">
             Carga, validación, orientación EXIF y preview son reales y locales (F06). El editor de
             fondos y la composición en canvas funcionan en tiempo real (F10), la exportación local
             PNG, JPG o WebP está disponible (F12) y la comparación, los estados y la recuperación de
@@ -862,7 +862,7 @@ export function Workspace() {
 
         {state.status === "offline" ? (
           <div className="mt-4 flex flex-wrap items-center gap-3 rounded-[var(--radius-md)] border border-line bg-warning-bg p-3 text-sm text-warning">
-            <p className="min-w-0 flex-1">
+            <p className="min-w-0 flex-1 basis-64">
               <strong>Sigues dentro</strong>. Sin conexión. Puedes seguir editando y exportar el
               resultado que ya tienes.
             </p>

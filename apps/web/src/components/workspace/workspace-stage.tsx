@@ -257,7 +257,11 @@ function WorkspaceStageView({
             showComposition ? (
               comparing ? (
                 <>
-                  <div role="group" aria-label={`Antes: imagen original ${image.name}`}>
+                  <div
+                    role="group"
+                    aria-label={`Antes: imagen original ${image.name}`}
+                    className="absolute inset-0"
+                  >
                     <PreviewImage image={image} alt={`Imagen original: ${image.name}`} />
                   </div>
                   <div

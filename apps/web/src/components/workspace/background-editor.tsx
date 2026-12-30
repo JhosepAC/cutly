@@ -682,7 +682,7 @@ export function BackgroundEditor({
           </div>
         </fieldset>
 
-        <fieldset className="mt-4">
+        <fieldset className="mt-4 min-w-0">
           <legend className="text-sm font-semibold text-ink">Editar degradado</legend>
           <div className="mt-2 space-y-3">
             {activeGradient.stops.map((stop, index) => (
@@ -705,7 +705,7 @@ export function BackgroundEditor({
                     }
                     className="h-11 w-12 cursor-pointer rounded-[var(--radius-sm)] border border-line bg-panel p-1"
                   />
-                  <label className="flex min-h-11 flex-1 items-center gap-2 text-xs text-ink-secondary">
+                  <label className="flex min-h-11 min-w-0 flex-1 items-center gap-2 text-xs text-ink-secondary">
                     <span className="whitespace-nowrap">Posición {index + 1}</span>
                     <input
                       type="range"
