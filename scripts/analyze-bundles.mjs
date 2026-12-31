@@ -29,7 +29,7 @@ const MAX_EDITOR_CHUNK_BYTES = 350 * 1024;
 /** Marcador exclusivo del editor cargado en diferido. */
 const EDITOR_MARKER = "Herramientas de demo (nunca en producto)";
 
-const ROUTES = ["/", "/app", "/offline", "/privacidad", "/terminos"];
+const ROUTES = ["/", "/app", "/offline", "/privacidad", "/terminos", "/accesibilidad"];
 
 function formatKb(bytes) {
   return `${(bytes / 1024).toFixed(1)} KB`;

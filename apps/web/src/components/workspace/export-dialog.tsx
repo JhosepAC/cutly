@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Spinner } from "@/components/ui/spinner";
@@ -80,6 +81,36 @@ export function ExportDialog({
         ? "Sí (WebP)"
         : "Sí (transparencia)";
   const normalizedProgress = Math.min(100, Math.max(0, Math.round(progress)));
+  const progressHeadingRef = useRef<HTMLHeadingElement>(null);
+  const alertRef = useRef<HTMLDivElement>(null);
+  const wasExporting = useRef(false);
+  const hadError = useRef(false);
+
+  // Al empezar a exportar desaparece el botón Descargar: el foco pasa al
+  // encabezado de progreso para no perderse en el body.
+  useEffect(() => {
+    if (!open) {
+      wasExporting.current = false;
+      return;
+    }
+    if (exporting && !wasExporting.current) {
+      progressHeadingRef.current?.focus();
+    }
+    wasExporting.current = exporting;
+  }, [open, exporting]);
+
+  // Los errores de exportación se enfocan para que el lector los anuncie y el
+  // teclado quede dentro de las acciones de recuperación.
+  useEffect(() => {
+    if (!open) {
+      hadError.current = false;
+      return;
+    }
+    if (!exporting && error && !hadError.current) {
+      alertRef.current?.focus();
+    }
+    hadError.current = Boolean(error);
+  }, [open, exporting, error]);
 
   return (
     <Dialog
@@ -107,7 +138,13 @@ export function ExportDialog({
       {exporting ? (
         <div className="mt-4 text-center">
           <Spinner size="lg" className="text-brand" />
-          <h3 className="mt-3 text-base font-semibold text-ink">Preparando la descarga…</h3>
+          <h3
+            ref={progressHeadingRef}
+            tabIndex={-1}
+            className="mt-3 text-base font-semibold text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)]"
+          >
+            Preparando la descarga…
+          </h3>
           <p className="mt-1">Componiendo la imagen en tu navegador. No se sube nada.</p>
           <div className="mt-4 text-left">
             <div className="flex items-center justify-between text-xs text-ink-secondary">
@@ -133,8 +170,10 @@ export function ExportDialog({
         <div className="mt-4 space-y-4">
           {error ? (
             <div
+              ref={alertRef}
               role="alert"
-              className="rounded-[var(--radius-md)] border border-danger bg-danger-bg p-4 text-sm text-danger"
+              tabIndex={-1}
+              className="rounded-[var(--radius-md)] border border-danger bg-danger-bg p-4 text-sm text-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-danger)]"
             >
               <p className="font-semibold">{error.title}</p>
               <p className="mt-1 text-ink-secondary">{error.body}</p>

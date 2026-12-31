@@ -162,14 +162,25 @@ function WorkspaceStageView({
           compositionTransform.flipX ? ", volteado horizontalmente" : ""
         }`
     : "Composición vacía";
+  const transformSummary = `escala ${Math.round(
+    compositionTransform.scale * 100,
+  )} %, posición horizontal ${Math.round(
+    compositionTransform.x * 100,
+  )} %, posición vertical ${Math.round(
+    compositionTransform.y * 100,
+  )} %, rotación ${Math.round(compositionTransform.rotation)}°${
+    compositionTransform.flipX ? ", volteado horizontalmente" : ", sin volteo"
+  }`;
   const description = image
     ? transparencyActive
       ? `Vista de transparencia del recorte de ${image.name} (${formatDimensions(
           image,
-        )}). El fondo se oculta solo en esta vista; la composición no cambia.`
+        )}). El fondo se oculta solo en esta vista; la composición no cambia. Encuadre: ${transformSummary}.`
       : `Vista previa de la composición en canvas con la imagen ${image.name} (${formatDimensions(
           image,
-        )}). Fondo: ${backgroundLabel(compositionBackground)}. Usa los controles de encuadre para ajustar escala, posición, rotación y volteo.`
+        )}). Fondo: ${backgroundLabel(compositionBackground)}. ${
+          simulated ? "El recorte del sujeto es una máscara simulada. " : ""
+        }${background?.kind === "ai" ? "Fondo generado por IA. " : ""}Encuadre: ${transformSummary}. Usa los controles de encuadre para ajustar escala, posición, rotación y volteo.`
     : "Elige, arrastra o pega una imagen para ver la composición aquí.";
 
   const clampedZoom = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, zoom));
@@ -246,12 +257,28 @@ function WorkspaceStageView({
             showComposition ? (
               comparing ? (
                 <>
-                  <PreviewImage image={image} alt="Imagen original" />
-                  <div className="absolute inset-0" style={{ clipPath: `inset(0 0 0 ${split}%)` }}>
+                  <div
+                    role="group"
+                    aria-label={`Antes: imagen original ${image.name}`}
+                    className="absolute inset-0"
+                  >
+                    <PreviewImage image={image} alt={`Imagen original: ${image.name}`} />
+                  </div>
+                  <div
+                    role="group"
+                    aria-label={
+                      simulated
+                        ? "Después: composición con recorte simulado"
+                        : "Después: composición"
+                    }
+                    className="absolute inset-0"
+                    style={{ clipPath: `inset(0 0 0 ${split}%)` }}
+                  >
                     <CompositionCanvas
                       canvasRef={canvasRef}
                       label={canvasLabel}
                       descriptionId={descriptionId}
+                      description={description}
                     />
                   </div>
                   <div
@@ -259,10 +286,16 @@ function WorkspaceStageView({
                     className="pointer-events-none absolute inset-y-0 w-0.5 bg-brand"
                     style={{ left: `${split}%` }}
                   />
-                  <span className="absolute top-3 left-3 rounded-full bg-canvas/85 px-2 py-1 text-[11px] font-bold uppercase">
+                  <span
+                    aria-hidden="true"
+                    className="absolute top-3 left-3 rounded-full bg-canvas/85 px-2 py-1 text-[11px] font-bold uppercase"
+                  >
                     Antes
                   </span>
-                  <span className="absolute top-3 right-3 rounded-full bg-canvas/85 px-2 py-1 text-[11px] font-bold uppercase">
+                  <span
+                    aria-hidden="true"
+                    className="absolute top-3 right-3 rounded-full bg-canvas/85 px-2 py-1 text-[11px] font-bold uppercase"
+                  >
                     {simulated ? "Después (simulado)" : "Después"}
                   </span>
                 </>
@@ -271,6 +304,7 @@ function WorkspaceStageView({
                   canvasRef={canvasRef}
                   label={canvasLabel}
                   descriptionId={descriptionId}
+                  description={description}
                 />
               )
             ) : (
@@ -385,10 +419,12 @@ function CompositionCanvas({
   canvasRef,
   label,
   descriptionId,
+  description,
 }: {
   readonly canvasRef: React.RefObject<HTMLCanvasElement | null>;
   readonly label: string;
   readonly descriptionId: string;
+  readonly description: string;
 }) {
   return (
     <canvas
@@ -400,7 +436,7 @@ function CompositionCanvas({
       aria-describedby={descriptionId}
       className="absolute inset-0 h-full w-full"
     >
-      {label}
+      {label}. {description}
     </canvas>
   );
 }

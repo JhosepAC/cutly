@@ -34,6 +34,16 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
         <script nonce={nonce} dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
       <body className="min-h-dvh bg-canvas text-ink antialiased">
+        <noscript>
+          <div
+            role="alert"
+            className="border-b border-danger bg-danger-bg px-[var(--container-pad)] py-3 text-center text-sm text-danger"
+          >
+            <strong>Cutly necesita JavaScript.</strong> La carga, la edición y la exportación de
+            imágenes ocurren en tu navegador. Activa JavaScript o prueba con un navegador que lo
+            permita para usar el editor.
+          </div>
+        </noscript>
         <SkipLink />
         <AppChrome>{children}</AppChrome>
       </body>

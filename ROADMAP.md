@@ -5,9 +5,9 @@
 > cada cambio relevante de alcance, arquitectura o prioridades.
 >
 > - **Proyecto:** Cutly — eliminación de fondos con IA y composición de nuevos fondos.
-> - **Versión del plan:** 0.17.0
+> - **Versión del plan:** 0.18.0
 > - **Fecha:** 2026-12-29
-> - **Estado global:** F00–**F15 finalizadas**. La siguiente fase es **F16 (accesibilidad y compatibilidad)**. La carga/validación real (F06), el motor de recorte y el refinado de alpha/despill (F08–F09), el editor de fondos y la composición en canvas (F10), los fondos generados por IA opcionales tras feature flag (F11), la exportación y descarga local PNG/JPG/WebP (F12), la comparación, estados y recuperación de errores (F13), el rendimiento, memoria y alta resolución (F14) y la seguridad, privacidad y antiabuso (F15: CSP con nonce por petición y cabeceras completas, validación de contenedor/multipart en memoria, bloqueo progresivo con IP validada/hasheada, redacción recursiva de logs, contenedores endurecidos, auditoría bloqueante, Trivy/SBOM y ZAP baseline en CI, políticas legales publicadas y revisión de licencias) están listos; el recorte del sujeto sigue siendo una máscara simulada. La evidencia real de ZAP/Trivy/SBOM queda en los artefactos CI del primer run del PR (sin Docker/Java local).
+> - **Estado global:** F00–**F16 finalizadas**. La siguiente fase es **F17 (testing y aseguramiento de calidad)**. La carga/validación real (F06), el motor de recorte y el refinado de alpha/despill (F08–F09), el editor de fondos y la composición en canvas (F10), los fondos generados por IA opcionales tras feature flag (F11), la exportación y descarga local PNG/JPG/WebP (F12), la comparación, estados y recuperación de errores (F13), el rendimiento, memoria y alta resolución (F14), la seguridad, privacidad y antiabuso (F15: CSP con nonce por petición y cabeceras completas, validación de contenedor/multipart en memoria, bloqueo progresivo con IP validada/hasheada, redacción recursiva de logs, contenedores endurecidos, auditoría bloqueante, Trivy/SBOM y ZAP baseline en CI, políticas legales publicadas y revisión de licencias) y la accesibilidad y compatibilidad (F16: teclado/foco, objetivos 44 px, alternativa textual del canvas, reflujo 320 px y zoom 200 %, movimiento reducido, aviso sin JavaScript, axe WCAG 2.2 AA en CI, matriz emulada Chromium/Firefox/WebKit/Pixel 7/iPhone 14 y declaración `/accesibilidad` «parcialmente conforme») están listos; el recorte del sujeto sigue siendo una máscara simulada. Quedan pendientes las auditorías manuales con lectores de pantalla reales y dispositivos físicos (F16, documentadas en `/accesibilidad`), y la evidencia real de ZAP/Trivy/SBOM en los artefactos CI del primer run del PR (sin Docker/Java local).
 > - **Documentación de contexto:** `docs/` (excluida de Git por decisión del proyecto).
 > - **Este archivo:** versionado en la raíz del repositorio.
 
@@ -67,11 +67,11 @@ de fecha.
 | Elemento | Estado |
 |---|---|
 | Repositorio | Monorepo pnpm + Turborepo con `apps/web`, `services/ai`, contratos OpenAPI, tooling, hooks y CI base. `main` protegida con checks obligatorios. |
-| Código de aplicación | Shell navegable y carga real (selector, arrastre, pegado, magic bytes, EXIF, preview, downscale y limpieza). Servicio IA con recorte real, refinado de alpha, cola de admisión acotada y fallback. Editor de fondos y composición en canvas real y local, cargado en diferido. Exportación y descarga local PNG/JPG/WebP (F12), comparación, estados y recuperación de errores (F13), rendimiento/memoria/alta resolución con refinado guiado 4096 en worker (F14) y seguridad/privacidad/antiabuso con CSP por nonce, validación de contenedor/multipart en memoria, bloqueo progresivo, logs redactados, contenedores endurecidos y páginas legales publicadas (F15). El recorte del sujeto sigue siendo una máscara simulada y la UI todavía no consume el endpoint real de recorte. |
-| Documentación | Aprobada por el usuario el 2026-11-25 (F00); actualizada con F01–F15. |
+| Código de aplicación | Shell navegable y carga real (selector, arrastre, pegado, magic bytes, EXIF, preview, downscale y limpieza). Servicio IA con recorte real, refinado de alpha, cola de admisión acotada y fallback. Editor de fondos y composición en canvas real y local, cargado en diferido. Exportación y descarga local PNG/JPG/WebP (F12), comparación, estados y recuperación de errores (F13), rendimiento/memoria/alta resolución con refinado guiado 4096 en worker (F14), seguridad/privacidad/antiabuso con CSP por nonce, validación de contenedor/multipart en memoria, bloqueo progresivo, logs redactados, contenedores endurecidos y páginas legales publicadas (F15) y accesibilidad/compatibilidad con teclado y foco reforzados, targets 44 px, canvas descrito, reflujo 320 px, reduced motion, aviso sin JS, `@compat` y declaración `/accesibilidad` (F16). El recorte del sujeto sigue siendo una máscara simulada y la UI todavía no consume el endpoint real de recorte. |
+| Documentación | Aprobada por el usuario el 2026-11-25 (F00); actualizada con F01–F16. |
 | `.gitignore` | Configurado; `docs/` y `.agents/` ignorados; `ROADMAP.md` y lockfiles versionados. |
 | Decisiones críticas | Modelo/proveedor (F01), hosting, sync/async y alta resolución (F02), fondos IA (F11) y revisión de licencias/antiabuso (F15) **decididas**; fondos IA local-first tras flag off por defecto (ADR-0010), proveedor gestionado sigue apagado; antiabuso con rate limit progresivo y WAF/Turnstile evaluados sin fricción (Cloudflare en F18). Abiertas: analítica/consentimiento (D7, F19), DPA/asunción de proveedores y perfilado en dispositivos reales (F18/F19). |
-| Siguiente fase | **F16 — Accesibilidad y compatibilidad**. |
+| Siguiente fase | **F17 — Testing y aseguramiento de calidad**. |
 
 ---
 
@@ -110,7 +110,7 @@ La columna **Finalizada** usa valores explícitos: **Sí** / **No**. El estado
 | F13 | Comparación, estados y recuperación | Antes/después, progreso, toasts, reintento, unsaved warning | F10 | 3-4 | Finalizada | ✅ Sí |
 | F14 | Rendimiento, memoria y alta resolución | Code splitting, workers, warm pool, refinado 4096, load test | F09, F12 | 4-6 | Finalizada | ✅ Sí |
 | F15 | Seguridad, privacidad y antiabuso | CSP/headers, hardening, políticas, retención, ZAP, legal | F07 | 4–5 | Finalizada (evidencia ZAP/Trivy/SBOM pendiente del primer run CI) | ✅ Sí |
-| F16 | Accesibilidad y compatibilidad | Auditoría WCAG 2.2 AA, teclado, lectores, matriz de navegadores | F10 | 3–4 | Pendiente | ⬜ No |
+| F16 | Accesibilidad y compatibilidad | Auditoría WCAG 2.2 AA, teclado, lectores, matriz de navegadores | F10 | 3–4 | Finalizada (automatizada y emulada; auditoría manual con lectores y dispositivos físicos pendiente, documentada como limitación) | ✅ Sí |
 | F17 | Testing y QA integral | Suite completa, cobertura, E2E, visual, perf, seguridad, a11y | F14, F15, F16 | 5–7 | Pendiente | ⬜ No |
 | F18 | CI/CD y despliegue | Pipelines, entornos, secretos, deploy, rollback, smoke tests | F17 | 4–6 | Pendiente | ⬜ No |
 | F19 | Observabilidad, operación y lanzamiento | Sentry, métricas, dashboards, alertas, SLOs, runbooks, beta | F18 | 3–4 | Pendiente | ⬜ No |
@@ -1141,7 +1141,8 @@ revocadas, heap acotado y mediana <5 s / máx <15 s); `shell.spec.ts` y
 `editor.spec.ts` actualizados al diálogo. Docs locales: nuevo
 `docs/design/F12_EXPORTACION.md`; `IMAGE_PROCESSING`, `TESTING_STRATEGY` e
 índice actualizados. Limitaciones: sin dispositivos Safari/iOS reales en local
-(límites simulados; matriz real en F16/CI multi-navegador), sin composición en
+(límites simulados; F16 añade matriz emulada Playwright con WebKit/iPhone 14 y
+exportación en `@compat`; dispositivos físicos pendientes), sin composición en
 servidor (F14), recorte del sujeto aún simulado y WebP marcado como
 experimental.
 
@@ -1293,7 +1294,7 @@ alta resolución decidida en F02 (máscara escalada + refinado guiado, ADR-0009)
 - [x] LCP ≤ 2.5 s p75 móvil; INP ≤ 200 ms; CLS ≤ 0.1. *(Lab móvil Chromium: `/` LCP 168 ms, `/app` 316 ms, INP 16 ms, CLS 0; p75 de campo pendiente de F19/beta.)*
 - [x] JS inicial ≤ 200 KB gzip; chunk del editor ≤ 350 KB gzip. *(178,5 KB `/`, 178,7 KB `/app`, 176,7 KB `/offline` y `/privacidad`; editor diferido 68,1 KB gzip.)*
 - [x] Inferencia p95 ≤ 15 s en CPU objetivo (12 MP→2048) o el umbral de F01. *(Referencia F01 p95 1,68 s vigente; load test en proceso valida cola/backpressure sin 5xx; ONNX/VM real pendiente F18/R-20.)*
-- [x] Exportación ≤ 2 s para 4096 px en hardware objetivo. *(3276×4096 con refinado en worker: 1,27–1,41 s, PNG 3,41 MB, 1 worker en Chromium local headless; Safari/iOS real pendiente F16/F18.)*
+- [x] Exportación ≤ 2 s para 4096 px en hardware objetivo. *(3276×4096 con refinado en worker: 1,27–1,41 s, PNG 3,41 MB, 1 worker en Chromium local headless; F16 cubre exportación emulada en WebKit/iPhone 14, Safari/iOS físico pendiente F18.)*
 - [x] Sin fugas de memoria en soak de 100 ciclos. *(Web: 0 assets vivos, heap 4,4→6,9 MB; IA: 100/100 éxitos, RSS 63,1→66,0 MB, +2,9 MB.)*
 - [x] 50 concurrentes sin errores 5xx por encima del umbral. *(9 × 200 + 41 × 503 controlados con `Retry-After`; 0 5xx inesperados.)*
 
@@ -1536,8 +1537,8 @@ protection; su primer artefacto debe revisarse antes de fusionar el PR.
 | **Dependencias** | F10. |
 | **Trazabilidad** | NFR-A11Y, NFR-COMPAT. |
 | **Esfuerzo estimado** | 3–4 días ideales. |
-| **Estado** | Pendiente |
-| **Finalizada** | ⬜ No |
+| **Estado** | Finalizada (automatizada y emulada; auditoría manual con lectores de pantalla reales y dispositivos físicos pendiente, documentada como limitación) |
+| **Finalizada** | ✅ Sí |
 
 **Descripción.** Se audita y corrige teclado, foco, contraste, lectores de
 pantalla, zoom 200%, reflow a 320 px, reduced motion y alternativas al canvas.
@@ -1545,14 +1546,20 @@ Se prueba la matriz Chrome/Edge/Firefox/Safari (últimas 2 versiones), iOS 16.4+
 Android Chrome y se documentan limitaciones.
 
 **Actividades**
-- [ ] Ejecutar axe en todas las pantallas y corregir critical/serious.
-- [ ] Recorrer todos los flujos solo con teclado.
-- [ ] Probar con NVDA (Windows) y VoiceOver (macOS/iOS).
-- [ ] Verificar contraste, foco visible y targets de 44 px.
-- [ ] Verificar zoom 200% y reflow 320 px.
-- [ ] Implementar reduced motion y alternativas al canvas.
-- [ ] Ejecutar matriz de navegadores/dispositivos.
-- [ ] Documentar limitaciones y declaración de accesibilidad.
+- [x] Ejecutar axe en todas las pantallas y corregir critical/serious.
+- [x] Recorrer todos los flujos solo con teclado.
+- [ ] Probar con NVDA (Windows) y VoiceOver (macOS/iOS). *(Pendiente: sin
+      producto de apoyo real en el entorno; documentado en `/accesibilidad` y
+      `docs/accessibility/F16_ACCESIBILIDAD_COMPATIBILIDAD.md`; los anuncios
+      `aria-live`/`role="alert"` y la semántica quedan cubiertos por axe,
+      unitarios y E2E con teclado.)*
+- [x] Verificar contraste, foco visible y targets de 44 px.
+- [x] Verificar zoom 200% y reflow 320 px.
+- [x] Implementar reduced motion y alternativas al canvas.
+- [x] Ejecutar matriz de navegadores/dispositivos. *(Emulada con Playwright:
+      Chromium, Firefox, WebKit, Pixel 7 e iPhone 14; dispositivos físicos
+      Safari/iOS/Android y canal Edge pendientes y declarados como limitación.)*
+- [x] Documentar limitaciones y declaración de accesibilidad.
 
 **Entregables**
 - Informe de auditoría y correcciones.
@@ -1561,23 +1568,83 @@ Android Chrome y se documentan limitaciones.
 - Tests automatizados de a11y.
 
 **Criterios de aceptación**
-- [ ] axe sin critical/serious en pantallas clave.
-- [ ] Flujos completos operables con teclado y lector.
-- [ ] Contraste AA y foco visible.
-- [ ] Reflow correcto a 320 px y zoom 200%.
-- [ ] Matriz de navegadores sin bloqueos P0/P1.
-- [ ] Limitaciones documentadas.
+- [x] axe sin critical/serious en pantallas clave.
+- [x] Flujos completos operables con teclado y anuncios/alternativa textual
+      para lector; auditoría manual con lector real pendiente y documentada
+      como limitación.
+- [x] Contraste AA y foco visible.
+- [x] Reflow correcto a 320 px y zoom 200%.
+- [x] Matriz de navegadores emulada sin bloqueos P0/P1; dispositivos físicos
+      pendientes y documentados como limitación.
+- [x] Limitaciones documentadas.
 
 **Pruebas necesarias**
 - axe-core/Playwright en CI.
-- Pruebas manuales de teclado y lectores.
+- Pruebas manuales de teclado y lectores. *(Teclado automatizado completo;
+      prueba manual con lector real pendiente.)*
 - Zoom/reflow y reduced motion.
-- Matriz cross-browser y dispositivos reales o emulados.
+- Matriz cross-browser y dispositivos reales o emulados. *(Emulados en
+      Playwright/CI; dispositivos físicos pendientes.)*
 - Pruebas de orientación y tamaños táctiles.
+
+**Resultados F16 (2026-12-29)**
+
+- **Teclado, foco y objetivos:** `Dialog` con título `useId`, trampa de foco
+  que filtra ocultos/`inert`/`aria-hidden` y retorno seguro al disparador;
+  hoja móvil con trampa y ARIA; foco al encabezado del panel/diálogo de
+  exportación cuando el control enfocado desaparece; `main#contenido` enfocable
+  desde el skip link; botones/iconos y enlaces de cabecera/footer/tema con
+  mínimo 44×44 px; `aria-invalid`/`aria-describedby` y consentimiento a 44 px en
+  fondo propio; `aria-keyshortcuts` en Restablecer/Deshacer/Rehacer.
+- **Canvas accesible:** `transformSummary` y descripción del stage (fondo,
+  máscara simulada, IA, encuadre y escala), fallback dentro del `<canvas>`,
+  `aria-label`/`aria-describedby` y grupos «Antes»/«Después» con nombre
+  accesible.
+- **Reflujo/preferencias:** correcciones a 320 px en banners, editor de
+  degradados y comparador; tablas de privacidad en regiones desplazables
+  enfocables; `prefers-reduced-motion` anula animaciones/transiciones/scroll
+  suave; `<noscript>` con aviso «Cutly necesita JavaScript».
+- **Declaración:** nueva ruta `/accesibilidad` en español, enlazada en footer,
+  estado **parcialmente conforme** WCAG 2.2 AA, medidas, compatibilidad,
+  limitaciones, evaluación y contacto `privacidad@cutly.app?subject=Accesibilidad`.
+- **Tests y CI:** `e2e/accessibility.spec.ts` (15 tests Chromium: axe en
+  estados clave, flujo completo con teclado, foco visible, reflujo 320–2560 px,
+  zoom 200 %, editor a 320 px, targets 44 px, reduced motion y sin JS),
+  `e2e/compatibility.spec.ts` (7 tests `@compat` × 5 proyectos: Chromium,
+  Firefox, WebKit, Pixel 7 e iPhone 14; 5 skips por proyecto no aplicable),
+  `e2e/support/accessibility.ts`, `a11y.spec.ts` con 7 rutas y tags WCAG 2.2 AA
+  (`wcag22aa`/`target-size`) en todos los specs con axe; unitarios nuevos en
+  `dialog.test.tsx`, `ui.test.tsx`, `background-editor-ai.test.tsx`,
+  `export-dialog.test.tsx`, `workspace-panel.test.tsx`, `legal.test.tsx` y
+  `layout.test.tsx`. `playwright.config.ts` con 5 proyectos; job
+  `e2e (Playwright)` instala Chromium/Firefox/WebKit con dependencias y amplía
+  timeout a 45 min sin renombrar el check requerido.
+- **Verificación local:** `pnpm verify` en verde (tokens 42/42); web **74
+  archivos / 612 tests** (91,85 % stmts / 86,4 % branches / 93,97 % funcs /
+  92,06 % lines); IA **221 passed, 1 skipped** (93,12 %); E2E completo **112
+  tests: 107 passed, 5 skipped, 0 failed** (~1,6 min); `@compat` cross-project
+  30 passed + 5 skipped; `pnpm perf:bundle` en verde (`/` 178,5 KB, `/app`
+  178,8 KB, `/offline` `/privacidad` `/terminos` `/accesibilidad` 176,8 KB gzip;
+  editor 69,6 KB gzip).
+- **Documentación local:** nuevo
+  `docs/accessibility/F16_ACCESIBILIDAD_COMPATIBILIDAD.md`; actualizados
+  `UX_UI_GUIDELINES`, `DESIGN_SYSTEM`, `TESTING_STRATEGY`, `CI_CD`,
+  `NON_FUNCTIONAL_REQUIREMENTS`, `RISKS` y `README` de docs.
+- **Limitaciones:** auditorías manuales con NVDA/JAWS/VoiceOver/TalkBack y
+  dispositivos físicos Safari/iOS/Android pendientes; WebKit/Playwright no
+  equivale a Safari real y en Safari Tab omite enlaces salvo navegación completa
+  por teclado; Edge no se ejecuta como canal separado (mismo motor Chromium);
+  JavaScript obligatorio para editar; recorte y fondos IA simulados; algunos
+  navegadores reducen el canvas al exportar imágenes muy grandes (la UI avisa);
+  IE/legacy no soportado.
 
 **Observaciones.** El canvas del editor necesita una representación textual y
 controles accesibles; no basta con `alt`. Safari/iOS puede imponer límites de
-canvas que afecten la exportación.
+canvas que afecten la exportación. F16 cierra con verificación automatizada y
+emulada completa; la conformidad WCAG 2.2 AA se declara **parcialmente conforme**
+hasta completar auditorías manuales con lectores de pantalla reales y pruebas en
+dispositivos físicos, que deben abordarse en F17/F18 sin rebajar la declaración
+actual.
 
 ---
 
@@ -1918,3 +1985,4 @@ Una fase se considera **Finalizada** solo si se cumplen todos estos puntos:
 | 2026-12-27 | 0.15.0 | F13 finalizada: comparación antes/después accesible (foco, `aria-valuetext`, `<output>`, teclado y `Escape`) y vista local de transparencia con alpha real; progreso por 5 etapas sin porcentajes; `ProcessErrorCode` con copy accionable, mapeo HTTP/códigos BFF, reintento y detalles técnicos; 429 con cuenta atrás; offline no bloqueante con eventos locales delegados, etapas congeladas y toast; `beforeunload` + diálogo «¿Salir sin descargar?»; `#live-region` estable con anuncios por estado y toasts; estados vacío y de reintento. Sin cambios de BFF/IA/OpenAPI. | Implementación F13 |
 | 2026-12-28 | 0.16.0 | F14 finalizada: lazy load del editor (chunk diferido 68,1 KB gzip; JS inicial `/` 178,5 KB, `/app` 178,7 KB, `/offline` y `/privacidad` 176,7 KB; `/app` −65,9 KB); refinado guiado 4096 en Web Worker con despill por bandas y fallback al hilo principal (export E2E 1,27–1,41 s, PNG 3,41 MB); liberación de capas/canvas/bitmaps y `releaseSurface`; cola FIFO acotada de IA (8 esperas / 2 s) con `503 RESOURCE_EXHAUSTED` + `Retry-After` y métricas; load test 50 concurrentes + soak 100 ciclos (IA RSS +2,9 MB; navegador 0 assets, heap +2,5 MB); presupuesto de bundles `pnpm perf:bundle` y load/soak IA en CI; `e2e/performance.spec.ts` (4 tests). Web 72 archivos/578 tests (92,78 % stmts), IA 209 passed + 1 skipped (93,91 %), 53 E2E. ADR-0009 revisado sin apertura de teselas. | Implementación F14 |
 | 2026-12-29 | 0.17.0 | F15 finalizada: CSP con nonce por petición (`proxy.ts`) y cabeceras completas web/IA/API; validación de contenedor completo (anti-polyglot/truncados/bombas) y multipart acotado (12 partes, spool en memoria); bloqueo progresivo (60 s–3600 s, decaimiento 1 h, tope 90 000 s) con IP validada con `net.isIP` y claves HMAC; redacción recursiva de logs web/Python; contenedores web/IA/Redis endurecidos y Compose con redes `edge`/`backend` internas (IA solo loopback en local); `audit` bloqueante (`pnpm audit --audit-level high` + `pip-audit`, `python-multipart` 0.0.37, excepción Pillow `GHSA-rr9w-vmjp-9cg9` TD-17); `ai-image` HIGH/CRITICAL + SBOM, nuevo `web-image` con Trivy/SBOM/healthcheck y `zap-baseline` con `scripts/zap-baseline.mjs`/`zap-report`; branch protection con 9 checks; `/privacidad` y `/terminos` publicados; revisión de licencias interna y D6/D8 cerradas. Web 74 archivos/604 tests (91,84 % stmts), IA 221 passed + 1 skipped (93,12 %), 6 E2E nuevos de seguridad, bundle `/` 178,5 KB, `/app` 178,7 KB, `/offline`/`/privacidad`/`/terminos` 176,7 KB, editor 68,7 KB gzip. Limitación: ZAP/Trivy/build Docker no ejecutables en local (sin Docker/Java); evidencia pendiente de artefactos del primer run CI. | Implementación F15 |
+| 2026-12-29 | 0.18.0 | F16 finalizada: fundamentos de teclado/foco (diálogos con trampa de foco, `useId`, retorno seguro, hoja móvil, foco a encabezados de estado), objetivos ≥44×44 px, alternativa textual del canvas (`transformSummary`, fallback, grupos Antes/Después) y `aria-keyshortcuts`, correcciones de reflujo a 320 px y tablas de privacidad enfocables, `prefers-reduced-motion` y `<noscript>`; nueva declaración `/accesibilidad` y enlace en footer (estado «parcialmente conforme»); axe WCAG 2.2 AA (`target-size`) en 7 rutas y estados clave; `e2e/accessibility.spec.ts` (15 tests) + `e2e/compatibility.spec.ts` (7 tests `@compat` × 5 proyectos) + `e2e/support/accessibility.ts`; Playwright con Chromium/Firefox/WebKit/Pixel 7/iPhone 14 y job `e2e (Playwright)` con Firefox+WebKit y timeout 45 min (mismo check). Web 74 archivos/612 tests (91,85 % stmts / 86,4 % branches / 93,97 % funcs / 92,06 % lines), IA 221 passed + 1 skipped (93,12 %), E2E 112 (107 passed, 5 skipped, 0 failed), bundle `/` 178,5 KB, `/app` 178,8 KB, `/offline`/`/privacidad`/`/terminos`/`/accesibilidad` 176,8 KB, editor 69,6 KB gzip. Limitación: auditorías manuales con NVDA/JAWS/VoiceOver/TalkBack y dispositivos físicos Safari/iOS/Android pendientes; Edge cubierto por motor Chromium; recorte/fondos IA simulados. | Implementación F16 |

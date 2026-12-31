@@ -14,7 +14,7 @@ export function AppHeader() {
       <div className="mx-auto flex min-h-16 w-full max-w-[var(--container-max)] items-center gap-2 px-[var(--container-pad)]">
         <Link
           href="/"
-          className="mr-auto inline-flex min-h-11 items-center gap-2 rounded-[var(--radius-sm)] text-lg font-bold tracking-tight text-ink"
+          className="mr-auto inline-flex min-h-11 min-w-11 items-center gap-2 rounded-[var(--radius-sm)] text-lg font-bold tracking-tight text-ink"
         >
           <span aria-hidden="true" className="size-3 rounded-full bg-brand" />
           cutly
@@ -40,7 +40,7 @@ export function AppHeader() {
         {!isWorkspace ? (
           <Link
             href="/app"
-            className="ml-1 hidden min-h-10 items-center rounded-[var(--radius-md)] bg-brand px-4 text-sm font-semibold text-brand-ink hover:bg-brand-hover sm:inline-flex"
+            className="ml-1 hidden min-h-11 min-w-11 items-center justify-center rounded-[var(--radius-md)] bg-brand px-4 text-sm font-semibold text-brand-ink hover:bg-brand-hover sm:inline-flex"
           >
             Subir imagen
           </Link>

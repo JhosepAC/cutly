@@ -268,6 +268,37 @@ describe("BackgroundEditor AI tab", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
+  it("associates prompt and consent errors with their fields", async () => {
+    requestAiBackground.mockResolvedValueOnce({
+      ok: false,
+      status: 422,
+      code: "PROMPT_REJECTED",
+      detail: "El prompt infringe la política.",
+      category: "safety",
+    });
+    const first = renderEditor();
+    fillConsentAndGenerate("Fondo con contenido dañino");
+    await screen.findByRole("alert");
+    const prompt = screen.getByLabelText("Prompt");
+    expect(prompt).toHaveAttribute("aria-invalid", "true");
+    const describedBy = (prompt.getAttribute("aria-describedby") ?? "").split(" ");
+    expect(describedBy).toContain(screen.getByText("El prompt infringe la política.").id);
+    first.unmount();
+
+    requestAiBackground.mockResolvedValueOnce({
+      ok: false,
+      status: 403,
+      code: "CONSENT_REQUIRED",
+      detail: "Acepta el aviso de privacidad.",
+    });
+    renderEditor();
+    fillConsentAndGenerate();
+    await screen.findByRole("alert");
+    const consent = screen.getByRole("checkbox");
+    expect(consent).toHaveAttribute("aria-invalid", "true");
+    expect(consent.getAttribute("aria-describedby")).toBeTruthy();
+  });
+
   it("retries after an error and clears the error when editing", async () => {
     requestAiBackground
       .mockResolvedValueOnce({

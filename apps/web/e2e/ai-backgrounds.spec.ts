@@ -201,7 +201,7 @@ test.describe("F11 flag on: generación y divulgación", () => {
     await prepareGeneration(page);
 
     const results = await new AxeBuilder({ page })
-      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
       .analyze();
 
     expect(

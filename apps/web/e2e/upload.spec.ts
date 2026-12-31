@@ -119,7 +119,7 @@ test.describe("F06 · carga y validación reales", () => {
     await expect(page.getByRole("heading", { name: readyTitle })).toBeVisible();
 
     const results = await new AxeBuilder({ page })
-      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
       .analyze();
 
     expect(

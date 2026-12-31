@@ -13,7 +13,7 @@ const UPDATED_AT = "28 de diciembre de 2026";
 
 export default function PrivacyPage() {
   return (
-    <main id="contenido" className="py-12 sm:py-16">
+    <main id="contenido" tabIndex={-1} className="py-12 outline-none sm:py-16">
       <Container narrow>
         <Badge tone="info">Política de privacidad</Badge>
         <h1 className="mt-4 text-[length:var(--text-h1)] leading-[var(--text-h1-line)] font-semibold tracking-[var(--text-h1-tracking)] text-balance text-ink">
@@ -70,7 +70,12 @@ export default function PrivacyPage() {
         </p>
 
         <h2 className="mt-8 text-xl font-semibold text-ink">2. Qué datos tratamos y para qué</h2>
-        <div className="mt-3 overflow-x-auto">
+        <div
+          role="region"
+          aria-label="Tabla de datos tratados, finalidad y conservación"
+          tabIndex={0}
+          className="mt-3 overflow-x-auto rounded-[var(--radius-sm)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)]"
+        >
           <table className="w-full min-w-[36rem] border-collapse text-left text-sm text-ink-secondary">
             <thead>
               <tr className="border-b border-line text-ink">
@@ -155,7 +160,12 @@ export default function PrivacyPage() {
           Solo establecemos cookies técnicas estrictamente necesarias para que el BFF funcione y
           puedas enviar peticiones de forma segura:
         </p>
-        <div className="mt-3 overflow-x-auto">
+        <div
+          role="region"
+          aria-label="Tabla de cookies y almacenamiento local"
+          tabIndex={0}
+          className="mt-3 overflow-x-auto rounded-[var(--radius-sm)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)]"
+        >
           <table className="w-full min-w-[32rem] border-collapse text-left text-sm text-ink-secondary">
             <thead>
               <tr className="border-b border-line text-ink">
