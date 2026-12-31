@@ -4,13 +4,14 @@ Aplicación web anónima para eliminar el fondo de imágenes con IA y reemplazar
 por colores, degradados, imágenes de una biblioteca, imágenes propias o fondos
 generados por IA.
 
-> **Estado: F00–F15 finalizadas.** El monorepo, la calidad de código, los tests,
+> **Estado: F00–F16 finalizadas.** El monorepo, la calidad de código, los tests,
 > el CI, la protección de `main`, el design system, el shell de aplicación, la
 > carga de imágenes, el BFF, el motor de eliminación de fondos con IA, el
 > refinado de alpha/despill, el editor de fondos y composición en canvas, los
 > fondos opcionales generados por IA, la exportación local PNG/JPG/WebP, la
 > comparación, estados y recuperación de errores, el rendimiento, memoria y
-> alta resolución y la seguridad, privacidad y antiabuso están listos. En `/app` la
+> alta resolución, la seguridad, privacidad y antiabuso y la accesibilidad y
+> compatibilidad entre navegadores están listos. En `/app` la
 > selección, la
 > validación por magic bytes, la orientación EXIF, la preview y el downscale son
 > **reales y locales**; el BFF expone sesión anónima, CSRF, límites y proxy de
@@ -41,8 +42,14 @@ generados por IA.
 > redacción recursiva de logs, contenedores endurecidos, auditorías bloqueantes,
 > Trivy/SBOM y ZAP baseline en CI, y publica `/privacidad` y `/terminos`; la
 > ejecución real de ZAP/Trivy/SBOM queda como artefacto del primer run CI (en
-> local no hay Docker daemon ni Java). La UI todavía no consume el endpoint real
-> de recorte.
+> local no hay Docker daemon ni Java). F16 refuerza teclado, foco, objetivos
+> táctiles de 44 px, alternativa textual del canvas, reflujo a 320 px y zoom
+> 200 %, movimiento reducido y aviso sin JavaScript; añade axe WCAG 2.2 AA en
+> estados clave, pruebas E2E de accesibilidad y compatibilidad en Chromium,
+> Firefox, WebKit, Pixel 7 e iPhone 14 emulados (CI instala los tres motores),
+> y publica la declaración `/accesibilidad` (estado «parcialmente conforme»:
+> faltan auditorías manuales con lectores de pantalla reales y dispositivos
+> físicos). La UI todavía no consume el endpoint real de recorte.
 
 ## Alcance del producto
 
@@ -142,26 +149,26 @@ y `/metrics` son operativos).
 
 ## Comandos
 
-| Comando                               | Qué hace                                          |
-| ------------------------------------- | ------------------------------------------------- |
-| `pnpm dev`                            | Arranca el workspace en modo desarrollo.          |
-| `pnpm build`                          | Build de producción (Turborepo).                  |
-| `pnpm lint`                           | ESLint en la web.                                 |
-| `pnpm typecheck`                      | `next typegen` + TypeScript estricto.             |
-| `pnpm test`                           | Vitest + cobertura (umbrales en config).          |
-| `pnpm test:e2e`                       | Playwright (build + start + Chromium).            |
-| `pnpm format` / `pnpm format:check`   | Prettier.                                         |
-| `pnpm ai:lint`                        | Ruff.                                             |
-| `pnpm ai:typecheck`                   | mypy estricto.                                    |
-| `pnpm ai:test`                        | pytest con cobertura.                             |
-| `pnpm perf:bundle`                    | Presupuesto de bundles gzip (tras `build`).       |
-| `pnpm ai:load`                        | Load test 50 concurrentes + soak IA (100 ciclos). |
-| `pnpm validate:openapi`               | Valida ambos contratos OpenAPI.                   |
-| `pnpm design:check`                   | Tokens (42/42 AA) y prototipo F04.                |
-| `pnpm design:check:tokens`            | Contraste WCAG de los tokens.                     |
-| `pnpm design:check:prototype`         | 17 estados, responsive, teclado y a11y.           |
-| `pnpm verify`                         | Formato, tokens, lint, tipos, tests y build.      |
-| `pnpm docker:up` / `pnpm docker:down` | Levanta/para el stack de Compose.                 |
+| Comando                               | Qué hace                                                                                               |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `pnpm dev`                            | Arranca el workspace en modo desarrollo.                                                               |
+| `pnpm build`                          | Build de producción (Turborepo).                                                                       |
+| `pnpm lint`                           | ESLint en la web.                                                                                      |
+| `pnpm typecheck`                      | `next typegen` + TypeScript estricto.                                                                  |
+| `pnpm test`                           | Vitest + cobertura (umbrales en config).                                                               |
+| `pnpm test:e2e`                       | Playwright 5 proyectos: Chromium (suite completa) y `@compat` en Firefox, WebKit, Pixel 7 e iPhone 14. |
+| `pnpm format` / `pnpm format:check`   | Prettier.                                                                                              |
+| `pnpm ai:lint`                        | Ruff.                                                                                                  |
+| `pnpm ai:typecheck`                   | mypy estricto.                                                                                         |
+| `pnpm ai:test`                        | pytest con cobertura.                                                                                  |
+| `pnpm perf:bundle`                    | Presupuesto de bundles gzip (tras `build`).                                                            |
+| `pnpm ai:load`                        | Load test 50 concurrentes + soak IA (100 ciclos).                                                      |
+| `pnpm validate:openapi`               | Valida ambos contratos OpenAPI.                                                                        |
+| `pnpm design:check`                   | Tokens (42/42 AA) y prototipo F04.                                                                     |
+| `pnpm design:check:tokens`            | Contraste WCAG de los tokens.                                                                          |
+| `pnpm design:check:prototype`         | 17 estados, responsive, teclado y a11y.                                                                |
+| `pnpm verify`                         | Formato, tokens, lint, tipos, tests y build.                                                           |
+| `pnpm docker:up` / `pnpm docker:down` | Levanta/para el stack de Compose.                                                                      |
 
 ## Docker Compose
 
@@ -251,10 +258,11 @@ Endurecimiento F15:
   tamaño, calidad, resumen de dimensiones/peso/transparencia, aviso de
   metadatos), estado «Descargado» con nombre/tamaño/formato y acción «Nueva
   imagen»; axe WCAG 2.1 A/AA sin violaciones y targets ≥44 px en móvil.
-- **Límites:** sin dispositivos Safari/iOS reales en local (límites simulados
-  en tests; matriz real en F16/CI multi-navegador); la alta resolución se
-  resuelve en F14 en el cliente (máscara escalada + refinado guiado en Worker),
-  sin fallback de composición en servidor.
+- **Límites:** sin dispositivos Safari/iOS reales en local; F16 añade matriz
+  emulada con Playwright (WebKit, iPhone 14, Pixel 7, Firefox) y pruebas de
+  exportación en `@compat`, pero los dispositivos físicos siguen pendientes. La
+  alta resolución se resuelve en F14 en el cliente (máscara escalada + refinado
+  guiado en Worker), sin fallback de composición en servidor.
 - Detalle local en `docs/design/F12_EXPORTACION.md` y
   `docs/architecture/IMAGE_PROCESSING.md`.
 
@@ -418,16 +426,73 @@ max_body_bytes`), sin archivos temporales.
 - Detalle local en `docs/security/F15_SEGURIDAD_PRIVACIDAD.md` y
   `docs/architecture/SECURITY_ARCHITECTURE.md`.
 
+## Accesibilidad y compatibilidad (F16)
+
+- **Estado:** **parcialmente conforme** con WCAG 2.2 AA. Los flujos principales
+  se han diseñado y verificado de forma automatizada y emulada; las auditorías
+  manuales con lectores de pantalla reales y los dispositivos físicos siguen
+  pendientes y se declaran como limitación en `/accesibilidad`.
+- **Teclado y foco:** diálogos con `aria-labelledby` estable (`useId`) y trampa
+  de foco que filtra ocultos/`inert`/`aria-hidden`, cierre con `Escape` y
+  retorno seguro al disparador; hoja móvil con trampa y atributos ARIA; foco al
+  encabezado del panel/diálogo de exportación cuando el control enfocado
+  desaparece; `main#contenido` recibe el foco del enlace «Saltar al contenido»;
+  `aria-keyshortcuts` en Restablecer/Deshacer/Rehacer.
+- **Canvas accesible:** descripción textual de la composición (fondo, máscara
+  simulada, IA, encuadre y escala), texto fallback dentro del `<canvas>`,
+  `aria-label`/`aria-describedby`, grupos «Antes»/«Después» con nombre accesible
+  y atajos declarados en los controles.
+- **Objetivos, contraste y foco:** botones/iconos y enlaces de cabecera, footer y
+  tema con mínimo 44×44 px; 42/42 pares de tokens AA en claro y oscuro; foco
+  visible de alto contraste en todos los interactivos.
+- **Reflujo y zoom:** correcciones a 320 px en banners, editor de degradados y
+  comparador; tablas de privacidad como regiones desplazables enfocables
+  (`role="region"`, `aria-label`, `tabIndex=0`); sin scroll horizontal entre
+  320 y 2560 px y texto al 200 % sin pérdida.
+- **Movimiento y sin JavaScript:** `prefers-reduced-motion` anula animaciones,
+  transiciones y scroll suave; `<noscript>` muestra el aviso «Cutly necesita
+  JavaScript» y las páginas informativas siguen disponibles.
+- **Declaración de accesibilidad:** ruta `/accesibilidad` en español, enlazada
+  desde el footer, con compromiso WCAG 2.2 AA, medidas, compatibilidad,
+  limitaciones, evaluación y contacto (`privacidad@cutly.app`,
+  asunto «Accesibilidad»).
+- **Matriz y CI:** Playwright con `chromium` (suite completa), `firefox`,
+  `webkit`, `mobile-chrome` (Pixel 7) y `mobile-safari` (iPhone 14) para
+  `@compat`; `e2e/accessibility.spec.ts` (15 tests Chromium: axe WCAG 2.2 AA en
+  estados clave, flujo completo solo con teclado, foco visible, reflujo, zoom,
+  targets, reduced motion y sin JS) y `e2e/compatibility.spec.ts` (7 tests
+  `@compat`: axe, flujo completo, teclado, reflujo 320/640/2560 px, movimiento
+  reducido, sin JS y targets móviles); `a11y.spec.ts` cubre 7 rutas con tags
+  WCAG 2.2 AA (incluye `target-size`). El job `e2e (Playwright)` instala
+  Chromium, Firefox y WebKit con dependencias y amplía su timeout a 45 min sin
+  cambiar el nombre del check requerido.
+- **Verificación local (2026-12-29):** `pnpm verify` en verde; web 74 archivos /
+  612 tests (91,85 % stmts / 86,4 % branches / 93,97 % funcs / 92,06 % lines),
+  IA 221 passed + 1 skipped (93,12 %), E2E completo 112 tests (107 passed, 5
+  skipped, 0 failed), `@compat` cross-project 30 passed + 5 skipped, y
+  `pnpm perf:bundle` en verde (`/` 178,5 KB, `/app` 178,8 KB, `/offline`,
+  `/privacidad`, `/terminos` y `/accesibilidad` 176,8 KB; editor 69,6 KB gzip).
+- **Limitaciones:** auditorías manuales con NVDA/JAWS/VoiceOver/TalkBack y
+  dispositivos físicos Safari/iOS/Android pendientes; WebKit/Playwright no
+  equivale a Safari real; en Safari, Tab omite enlaces salvo que se active la
+  navegación completa por teclado; Edge no se ejecuta como canal separado (mismo
+  motor Chromium); JavaScript es obligatorio para editar; el recorte y los
+  fondos IA siguen simulados; algunos navegadores reducen el canvas al exportar
+  imágenes muy grandes (la UI avisa); IE/legacy no soportado.
+- Detalle local en `docs/accessibility/F16_ACCESIBILIDAD_COMPATIBILIDAD.md`.
+
 ## Calidad y CI
 
 - Hooks de Git: Husky ejecuta `lint-staged` antes de commit y `commitlint`
   valida Conventional Commits.
 - CI (`.github/workflows/ci.yml`): formato, lint, tipos, tests, build y
-  presupuesto de bundles (`pnpm perf:bundle`), E2E (incluye
-  `performance.spec.ts` y `security.spec.ts`), Ruff/mypy/pytest, load/soak de IA
-  (50 concurrentes + 100 ciclos), imágenes IA/web con Trivy HIGH/CRITICAL y SBOM
-  CycloneDX, ZAP baseline, validación de OpenAPI, gitleaks y auditoría
-  bloqueante de dependencias (`pnpm audit` + `pip-audit`).
+  presupuesto de bundles (`pnpm perf:bundle`), E2E en Chromium y `@compat` en
+  Firefox/WebKit/Pixel 7/iPhone 14 (incluye `performance.spec.ts`,
+  `security.spec.ts`, `accessibility.spec.ts` y `compatibility.spec.ts`),
+  Ruff/mypy/pytest, load/soak de IA (50 concurrentes + 100 ciclos), imágenes
+  IA/web con Trivy HIGH/CRITICAL y SBOM CycloneDX, ZAP baseline, validación de
+  OpenAPI, gitleaks y auditoría bloqueante de dependencias (`pnpm audit` +
+  `pip-audit`).
 - `main` se protege con 9 checks obligatorios; la regla está en
   `.github/branch-protection.json` y en `docs/operations/CI_CD.md`.
 
@@ -452,9 +517,12 @@ max_body_bytes`), sin archivos temporales.
   con la política de contenido, moderación, costo y límites de los fondos IA
   (F11), además del ADR local
   [`docs/decisions/ADR-0010-ai-backgrounds-optional.md`](./docs/decisions/ADR-0010-ai-backgrounds-optional.md),
-  y [`docs/security/F15_SEGURIDAD_PRIVACIDAD.md`](./docs/security/F15_SEGURIDAD_PRIVACIDAD.md)
+  [`docs/security/F15_SEGURIDAD_PRIVACIDAD.md`](./docs/security/F15_SEGURIDAD_PRIVACIDAD.md)
   con la evidencia, limitaciones y checklist de seguridad/privacidad/antiabuso
-  (F15).
+  (F15), y
+  [`docs/accessibility/F16_ACCESIBILIDAD_COMPATIBILIDAD.md`](./docs/accessibility/F16_ACCESIBILIDAD_COMPATIBILIDAD.md)
+  con la auditoría WCAG 2.2 AA, matriz de compatibilidad, resultados y
+  limitaciones de accesibilidad (F16).
 - [`openapi/`](./openapi/): contratos públicos e internos versionados.
 
 ## Restricciones clave
@@ -466,21 +534,25 @@ max_body_bytes`), sin archivos temporales.
 
 ## Próximo paso
 
-F15 completa la seguridad, privacidad y prevención de abuso: CSP con nonce por
-petición y cabeceras verificadas, validación de contenedor/multipart en memoria,
-bloqueo progresivo con IP validada/hasheada, redacción recursiva de logs web e
-IA, contenedores web/IA/Redis endurecidos con redes `edge`/`backend`, auditoría
-de dependencias bloqueante, Trivy HIGH/CRITICAL + SBOM CycloneDX y ZAP baseline
-en CI, y políticas `/privacidad` y `/terminos` publicadas con revisión de
-licencias registrada. Pruebas: 74 archivos / 604 tests unitarios y de componente
-(cobertura 91,84 % statements / 86,35 % branches / 93,92 % functions / 92,06 %
-lines), servicio IA 221 passed + 1 skipped (93,12 %), 6 E2E nuevos de seguridad,
-`pnpm perf:bundle` en verde (`/` 178,5 KB, `/app` 178,7 KB, `/offline` /
-`/privacidad` / `/terminos` 176,7 KB, editor 68,7 KB gzip). Limitación
-registrada: ZAP/Trivy/build de imagen no se ejecutan en esta máquina (sin Docker
-daemon ni Java); su evidencia y la remediación de hallazgos quedan en los
-artefactos CI del primer run del PR. La siguiente fase es **F16 (accesibilidad y
-compatibilidad)**.
+F16 completa la accesibilidad y compatibilidad entre navegadores: fundamentos
+de teclado y foco (diálogos y hoja móvil con trampa de foco, retorno seguro,
+foco a encabezados de estado), objetivos táctiles ≥44×44 px, alternativa
+textual del canvas y `aria-keyshortcuts`, reflujo a 320 px y zoom 200 %,
+`prefers-reduced-motion`, aviso sin JavaScript, axe WCAG 2.2 AA en 7 rutas y
+estados clave, suites E2E `accessibility.spec.ts` (15 tests) y
+`compatibility.spec.ts` (7 tests `@compat` × 5 proyectos: Chromium, Firefox,
+WebKit, Pixel 7 e iPhone 14), CI con los tres motores instalados y declaración
+pública `/accesibilidad` (estado «parcialmente conforme»). Pruebas: 74 archivos
+/ 612 tests unitarios y de componente (cobertura 91,85 % statements / 86,4 %
+branches / 93,97 % functions / 92,06 % lines), servicio IA 221 passed + 1
+skipped (93,12 %), E2E completo 112 tests (107 passed, 5 skipped, 0 failed),
+`pnpm perf:bundle` en verde (`/` 178,5 KB, `/app` 178,8 KB, `/offline` /
+`/privacidad` / `/terminos` / `/accesibilidad` 176,8 KB, editor 69,6 KB gzip).
+Limitación registrada: faltan auditorías manuales con lectores de pantalla
+reales (NVDA/JAWS/VoiceOver/TalkBack) y pruebas en dispositivos físicos
+Safari/iOS/Android; ZAP/Trivy/build de imagen tampoco se ejecutan en local (sin
+Docker daemon ni Java) y su evidencia queda en los artefactos CI del primer run
+del PR. La siguiente fase es **F17 (testing y aseguramiento de calidad)**.
 
 Para el detalle operativo (límites, errores, métricas, fallback y rollback) hay
 un runbook local en `docs/operations/AI_RUNBOOK.md` y el contrato interno en
